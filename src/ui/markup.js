@@ -1,11 +1,14 @@
 // 页面上所有的壳子。文字和按钮在这里，行为在 ui.js / homeview.js / closeview.js
-import { ICONS, portrait } from '../icons.js';
+import { ICONS, portrait, shade } from '../icons.js';
 import { PETS, HOMES } from '../pets.js';
 import { DECOR, SHELTERS } from '../store.js';
 
 // 亲密度的五格。now：正在涨的那一格
 export const dots = (b) => `<span class="dots" role="img" aria-label="亲密度 ${b.level}，最高 5">${Array.from({ length: 5 }, (_, k) => `<i${k === b.level ? ' class="now"' : ''} style="--v:${k < b.level ? 1 : k === b.level ? b.progress.toFixed(3) : 0}"></i>`).join('')}</span>`;
 export const face = (i) => `<span class="portrait">${portrait(PETS[i], i)}</span>`;
+// 下一位的位置：没到只有个剪影和进度，到了就是一只纸箱
+const slot = '<button class="pet next" data-next hidden></button>';
+export const nextUp = (q) => `<span class="portrait">${q.ready ? ICONS.parcel : shade(!!PETS[q.i].hamster)}</span><span class="say"><b>${q.label}</b><small>${q.text}</small></span><i class="bar" style="--v:${q.progress.toFixed(2)}"></i>`;
 const round = (id, icon, label, dot) => `<button class="cream round" id="${id}" title="${label}" aria-label="${label}">${ICONS[icon]}${dot ? '<span class="dot" hidden></span>' : ''}</button>`;
 const top = (id, title, balance) => `<div class="shopTop"><h2 id="${id}Title">${title}</h2>${balance ? `<div class="balance">${ICONS.seed}<strong data-seeds></strong> 颗瓜子</div>` : ''}<button class="shut" aria-label="关闭">${ICONS.close}</button></div>`;
 
@@ -17,7 +20,6 @@ export const PLAYS = [
   { key: 'scale', name: '称体重', icon: 'scale' }, { key: 'wash', name: '洗脸', icon: 'wash' }, { key: 'sleep', name: '哄睡', icon: 'moon' },
 ];
 export const TOOLS = [
-  { key: 'hand', name: '手', label: '把手伸进窝里', icon: 'hand', say: '点一下地面，手就放到那儿。熟的会自己过来。' },
   { key: 'treat', name: '零食', label: '撒零食', icon: 'seed', say: '点一下地面，放一颗。' },
   { key: 'toy', name: '逗逗棒', label: '拿逗逗棒陪它们玩', icon: 'wand', say: '在窝里慢慢拖，它们会追。' },
   { key: 'paper', name: '纸巾', label: '撒点纸巾', icon: 'tissue', say: '点一下地面，撒几条，看谁搬回家。' },
@@ -51,10 +53,11 @@ export const markup = () => `
   <span id="tag" aria-hidden="true" hidden></span>
 
   <section id="card" class="paper" aria-label="这只鼠鼠" hidden></section>
+  <section id="fresh" class="paper" aria-label="新来的" hidden></section>
 
   <footer id="homeBar">
     <nav class="homes" aria-label="去谁家看看">${HOMES.map((h) => `
-      <button class="pet" data-home="${h.key}" aria-label="${h.name}">${face(h.solo ? h.pets[0] : 5)}<b>${h.solo ? PETS[h.pets[0]].name : h.name}</b></button>`).join('')}
+      <button class="pet" data-home="${h.key}" aria-label="${h.name}">${face(h.solo ? h.pets[0] : 5)}<b>${h.solo ? PETS[h.pets[0]].name : h.name}</b></button>`).join('')}${slot}
     </nav>
     <div class="middle">
       <div id="guide" class="paper" hidden><span></span><button data-g="ok">知道了</button><button data-g="skip" class="quiet">不用教了</button></div>
@@ -92,8 +95,8 @@ export const markup = () => `
       <input id="view" type="range" aria-label="视角" min="-125" max="125" step="1" value="0">
       <button id="resetView" title="视角回正" aria-label="视角回正">${ICONS.reset}</button>
     </div>
-    <nav class="pets" aria-label="选一只鼠鼠">${PETS.map((p, i) => `
-      <button class="pet${i && p.hamster && !PETS[i - 1].hamster ? ' apart' : ''}" data-pet="${i}" aria-label="${p.name}，${p.type}，喜欢${p.cue}">${face(i)}<b>${p.name}</b><span class="chosen">${ICONS.heart}</span></button>`).join('')}
+    <nav class="row12" aria-label="选一只鼠鼠"><div class="pets">${PETS.map((p, i) => `
+      <button class="pet${i && p.hamster && !PETS[i - 1].hamster ? ' apart' : ''}" data-pet="${i}" aria-label="${p.name}，${p.type}，喜欢${p.cue}">${face(i)}<b>${p.name}</b><span class="chosen">${ICONS.heart}</span></button>`).join('')}</div>${slot}
     </nav>
     <div class="extras">
       <button id="play" class="cream big" aria-haspopup="dialog">${ICONS.paw}陪它玩</button>

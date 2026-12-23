@@ -19,11 +19,12 @@ export class Nav {
     for (const s of this.solids) c = Math.min(c, rectDistance(s, x, z));
     return c;
   }
-  // 把圆推出家具和围栏，返回位移
+  // 把圆推出家具和围栏，返回位移。skip：身子还在这件里头，整块不算，只挡它的两边墙
   push(x, z, r, skip) {
     let ox = 0, oz = 0;
-    for (const s of this.solids) {
-      if (skip && s.f === skip) continue;
+    const n0 = this.solids.length, all = skip && this.walls ? n0 + this.walls.length : n0;
+    for (let i = 0; i < all; i++) {
+      const s = i < n0 ? this.solids[i] : this.walls[i - n0]; if (skip && (s.f === skip) === i < n0) continue;
       const c = Math.cos(s.a), n = Math.sin(s.a), dx = x + ox - s.x, dz = z + oz - s.z;
       const lx = dx * c - dz * n, lz = dx * n + dz * c;
       const qx = Math.max(-s.w, Math.min(s.w, lx)), qz = Math.max(-s.d, Math.min(s.d, lz));
@@ -103,3 +104,10 @@ export function rectDistance(s, x, z) {
 }
 // 局部 → 世界（绕 y 转 a）
 export const toWorld = (f, u, x, z) => { const c = Math.cos(f.a), s = Math.sin(f.a); return { x: f.x + (x * c + z * s) * u, z: f.z + (-x * s + z * c) * u }; };
+// 从一点出发，圆走得到哪些地方
+export function flood(nav, from, r) {
+  const { nx, nz, d, cell, size } = nav, seen = new Uint8Array(nx * nz), st = [nav.nearest(from.x, from.z, r)];
+  if (st[0] < 0) return () => false; seen[st[0]] = 1;
+  while (st.length) { const k = st.pop(), i = k % nx, j = (k - i) / nx; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = i + a, z = j + b, q = z * nx + x; if (x >= 0 && z >= 0 && x < nx && z < nz && !seen[q] && d[q] >= r) { seen[q] = 1; st.push(q); } } }
+  return (x, z) => { const k = nav.nearest(x, z, r); return k >= 0 && !!seen[k]; };
+}

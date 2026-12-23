@@ -4,10 +4,11 @@ import { createSound } from '../audio.js';
 import { WHO_KEY, isStale, loadSave, writeSave } from '../store.js';
 import { HOMES, PETS } from '../pets.js';
 import { ICONS } from '../icons.js';
+import { PARCEL } from '../sim/copy.js';
 import { createThumbs } from './thumbs.js';
 import { createHomeView } from './homeview.js';
 import { createCloseView } from './closeview.js';
-import { face, markup } from './markup.js';
+import { face, markup, nextUp } from './markup.js';
 
 const { max, min, round } = Math;
 const CREDITS = [
@@ -17,31 +18,32 @@ const CREDITS = [
   ['白天的窗外', 'DeppStudios1977，CC0', 'DeppStudios1977/sounds/790707'], ['夜里的窗外', 'Nox_Sound，CC0', 'Nox_Sound/sounds/637083'],
 ];
 
-export function createUI({ renderer, canvas, lite, onView }) {
+export function createUI({ renderer, canvas, lite, gate, onView }) {
   const root = document.createElement('div');
-  root.id = 'loft'; root.className = 'home'; root.innerHTML = markup();
+  root.id = 'loft'; root.className = 'home'; root.innerHTML = markup(); root.append(gate);
   document.body.append(root);
   const $ = (q) => root.querySelector(q), all = (q) => [...root.querySelectorAll(q)];
   const motion = matchMedia('(prefers-reduced-motion:reduce)');
   const save = loadSave(), known = Object.keys(save.gifts).length;
-  let view = 'home', moving = false, wordTimer, noteTimer, notes = [], noteUntil = 0, warned = false, newGift = false, newDiary = false, ready = false, stale = false, hushed = 0;
+  let view = 'home', moving = false, wordTimer, noteTimer, notes = [], noteUntil = 0, warned = false, newGift = false, newDiary = false, ready = false, stale = false, hushed = 0, gated = true, line = '', wipe = 0;
 
   const text = (q, t) => { const e = $(q); if (e.textContent !== t) e.textContent = t; };
-  function word(t, ms = 1650) { clearTimeout(wordTimer); text('#word', t); $('#word').classList.toggle('shown', !!t); if (t) wordTimer = setTimeout(() => $('#word').classList.remove('shown'), ms); }
+  function word(t, ms = 1650) { clearTimeout(wordTimer); text('#word', t); $('#word').classList.toggle('shown', !!t); $('#word').classList.toggle('long', t.length > 7); if (t) wordTimer = setTimeout(() => $('#word').classList.remove('shown'), ms); }
   // 一句一句说；quick 是对手上动作的回应，马上换上
-  function note(t, ms = 0, quick, picture = '') {
+  // then：这句话点得动，点了做什么
+  function note(t, ms = 0, quick, picture = '', then = null) {
     if (!t) { if (quick && $('#note').textContent === quick) next(); return; } // 工具放下了，它的提示也收起
 
     ms ||= 1800 + t.length * 95;
-    if (quick) { clearTimeout(noteTimer); noteUntil = 0; notes = notes.filter((n) => n[0] !== t); notes.unshift([t, ms, picture]); return next(); }
+    if (quick) { clearTimeout(noteTimer); noteUntil = 0; notes = notes.filter((n) => n[0] !== t); notes.unshift([t, ms, picture, then]); return next(); }
     if (notes.some((n) => n[0] === t) || ($('#note').textContent === t && noteUntil > performance.now())) return;
-    notes.push([t, ms, picture]); if (notes.length > 4) notes.splice(0, notes.length - 4);
+    notes.push([t, ms, picture, then]); if (notes.length > 4) notes.splice(0, notes.length - 4);
     if (noteUntil < performance.now()) next();
   }
   function next() {
     const n = notes.shift(), el = $('#note'); clearTimeout(noteTimer);
-    if (!n) { el.classList.remove('shown'); noteUntil = 0; return; }
-    el.innerHTML = n[2]; el.append(n[0]); el.classList.toggle('pictured', !!n[2]); el.classList.add('shown'); noteUntil = performance.now() + n[1];
+    if (!n) { el.classList.remove('shown', 'live'); noteUntil = 0; return; }
+    el.innerHTML = n[2]; el.append(n[0]); el.classList.toggle('pictured', !!n[2]); el.classList.toggle('live', !!n[3]); el.onclick = n[3] ? () => { next(); n[3](); } : null; el.classList.add('shown'); noteUntil = performance.now() + n[1];
     noteTimer = setTimeout(next, n[1]);
   }
 
@@ -55,7 +57,7 @@ export function createUI({ renderer, canvas, lite, onView }) {
   const early = []; // sim 一造出来就可能说话，这时候界面还没好
   const sim = createSim({
     save, onChange: () => { persist(); if (ready) later(); },
-    onNotice: (t, gift) => (ready ? note(t, 0, 0, gift && ui.thumbs.img('gift', gift.key)) : early.push(t)),
+    onNotice: (t, gift) => (!ready ? early.push(t) : t === PARCEL.notice ? note(t, 7000, 0, ICONS.parcel, meetNext) : note(t, 0, 0, gift && ui.thumbs.img('gift', gift.key))),
     onDiary: () => { if (ready) { newDiary = true; badges(); } },
     onGift: (g) => { newGift ||= g.first; if (ready) { sound.play('bell', null, 0.5); badges(); } },
     onLevel: (i) => { if (ready) close.leveled(i); },
@@ -73,18 +75,18 @@ export function createUI({ renderer, canvas, lite, onView }) {
 
   const ui = {
     root, $, all, text, word, note, persist, sim, sound, isNight, audible: true, started: false, thumbs: createThumbs(renderer),
-    get calm() { return motion.matches; }, get view() { return view; }, get moving() { return moving; }, slow: false, touchedAt: 0,
+    get calm() { return motion.matches; }, get view() { return view; }, get moving() { return moving; }, get gated() { return gated; }, slow: false, touchedAt: 0,
     seeds() { all('[data-seeds]').forEach((e) => { if (e.textContent !== String(save.seeds)) e.textContent = save.seeds; }); },
     guide() {
-      const g = view === 'home' && performance.now() > hushed && !home.editing && !home.card && !home.tool && sim.guide(), el = $('#guide');
+      const g = view === 'home' && performance.now() > hushed && !gated && !home.editing && !home.card && !home.fresh && !home.tool && sim.guide(), el = $('#guide');
       el.hidden = !g; if (g) text('#guide span', g.text);
       all('.nudge').forEach((e) => e.classList.remove('nudge'));
       const at = g && { close: '#pet', treat: '[data-tool="treat"]', task: '#today' }[g.id]; if (at) $(at).classList.add('nudge');
     },
     // 底下的大按钮：上回摸的是谁就是谁
     last() { const b = $('#pet'), i = save.which; if (b._i === i) return; b._i = i; b.innerHTML = `${face(i)}<span>摸摸${PETS[i].name}</span>`; b.setAttribute('aria-label', `把${PETS[i].name}抱到跟前摸摸`); },
-    refresh() { ui.seeds(); ui.last(); pill(); badges(); ui.guide(); if ($('#careBox').open) drawCare(); if ($('#todayBox').open) drawToday(); },
-    show, light, toClose, toHome,
+    refresh() { ui.seeds(); ui.last(); who(); pill(); badges(); ui.guide(); if ($('#careBox').open) drawCare(); if ($('#todayBox').open) drawToday(); },
+    show, light, toClose, toHome, meetNext,
     visitHome(key) { if (key === home.home?.key || moving) return; veil(() => home.open(key), face(HOMES.find((h) => h.key === key).pets[0])); },
     // 窝里真的发生了一件事
     happened() { if (sim.finale()) { home.say(sim.finale()); sim.finaleSeen(); } },
@@ -92,11 +94,22 @@ export function createUI({ renderer, canvas, lite, onView }) {
   const home = createHomeView({ renderer, canvas, lite, sim, sound, ui });
   const close = createCloseView({ renderer, canvas, lite, sim, sound, ui });
 
+  // 到了几只、开了几间、下一位是谁
+  function who() {
+    const open = sim.homes(), q = sim.next(), busy = home.fresh; home.count();
+    all('[data-home]').forEach((b) => (b.hidden = !open.includes(b.dataset.home))); all('[data-pet]').forEach((b) => (b.hidden = !sim.here(+b.dataset.pet)));
+    all('[data-next]').forEach((b) => {
+      b.hidden = !q; if (!q) return; const html = nextUp(q); if (b._html !== html) { b._html = html; b.innerHTML = html; }
+      b.classList.toggle('ready', q.ready && !busy); b.classList.toggle('wide', open.length < 2 || (open.length < 3 && innerWidth > 800) || (innerWidth > 1280 && innerHeight > 670)); b.title = q.text; b.setAttribute('aria-label', `${q.label}，${q.text}${q.ready ? '' : `，进度 ${round(q.progress * 100)}%`}`);
+    });
+  }
+  all('[data-next]').forEach((b) => (b.onclick = () => (sim.next()?.ready ? meetNext() : note(`${PARCEL.label}${PARCEL.wait}。摸摸、添粮、玩一会儿都算。`, 3000, 1))));
+
   // —— 白天黑夜和声音 ——
   let lastNight = null;
   function light() {
     const n = isNight();
-    root.classList.toggle('night', n);
+    root.classList.toggle('night', n); document.documentElement.toggleAttribute('data-night', n);
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', n ? '#4b2c1d' : '#f2dbc1');
     if (view === 'close') close.apply();
     if (n !== lastNight) { lastNight = n; sound.sync(); }
@@ -106,8 +119,17 @@ export function createUI({ renderer, canvas, lite, onView }) {
     const set = (id, on, label) => { const b = $(id); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', label); b.title = label; };
     const music = save.music && ui.audible, mute = save.mute || !ui.audible;
     set('#lamp', isNight(), isNight() ? '切换到白天' : '切换到夜晚'); set('#music', music, music ? '关闭音乐' : '打开音乐'); set('#mute', mute, mute ? '打开音效' : '关闭音效');
+    if (gated && $('#hush')) set('#hush', quiet(), quiet() ? '打开声音' : '关掉声音');
     if ($('#settingsBox').open) drawSettings();
   }
+  // 开始界面只放一个总开关：音效和钢琴一起关，再点一下恢复原来的样子
+  let loudness = null;
+  const quiet = () => (save.mute && !save.music) || !ui.audible;
+  const setQuiet = () => {
+    if (quiet()) { Object.assign(save, save.mute && !save.music ? loudness || { mute: false, music: true } : {}); ui.audible = ui.started = true; sound.unlock(true); }
+    else { loudness = { mute: save.mute, music: save.music }; save.mute = true; save.music = false; sound.silence(); }
+    sound.sync(); switches(); persist();
+  };
   const setMusic = () => { save.music = !save.music || !ui.audible; ui.audible = true; if (save.music) sound.unlock(true); sound.sync(); switches(); persist(); };
   const setMute = () => {
     save.mute = !save.mute && ui.audible; ui.audible = true;
@@ -117,12 +139,12 @@ export function createUI({ renderer, canvas, lite, onView }) {
   const setLight = (mode) => { save.auto = mode === 'auto'; save.night = mode === 'auto' ? isNight() : mode === 'night'; light(); persist(); };
   $('#lamp').onclick = () => setLight(isNight() ? 'day' : 'night'); $('#music').onclick = setMusic; $('#mute').onclick = setMute;
   // 浏览器要等人点过一下才许出声
-  const wake = (e) => { if ((save.mute && !save.music) || !ui.audible || e.target.closest?.('#music,#mute,[data-set]')) return; ui.started = true; sound.unlock(true); sound.retry(); };
+  const wake = (e) => { if ((save.mute && !save.music) || !ui.audible || e.target.closest?.('#music,#mute,#hush,[data-set]')) return; ui.started = true; sound.unlock(true); sound.retry(); };
   for (const k of ['pointerup', 'touchend']) document.addEventListener(k, wake, { capture: true, passive: true });
   document.addEventListener('keydown', (e) => { if (['Enter', ' '].includes(e.key)) wake(e); });
 
   // 用鼠标点完按钮，焦点回到画面，空格就还是“摸”；用键盘的人焦点不动
-  function toStage() { if (!document.documentElement.dataset.keys && !root.querySelector('dialog[open]')) canvas.focus({ preventScroll: true }); }
+  function toStage() { if (gated) return void (root.querySelector('dialog[open]') || $('#enter')?.focus({ preventScroll: true })); if (!document.documentElement.dataset.keys && !root.querySelector('dialog[open]')) canvas.focus({ preventScroll: true }); }
   root.addEventListener('click', (e) => { if (e.target.closest('button')) toStage(); });
 
   // —— 面板 ——
@@ -155,7 +177,7 @@ export function createUI({ renderer, canvas, lite, onView }) {
     keepFocus(box, () => {
       box.innerHTML = `<div class="levels">${Object.entries(LEVEL).map(([k, l]) => `<div>${ICONS[l[1]]}<span><b>${l[0]}</b><small>${amount(k, c[k])}</small><i class="bar" style="--v:${c[k].toFixed(2)}"></i></span><button data-k="${k}">${l[2]}</button></div>`).join('')}</div>
         <p class="score"><b>${say}</b><small>舒适度 ${f.score}</small></p><ul class="notes">${f.notes.map((n) => `<li>${n}</li>`).join('')}</ul>
-        <p class="sub">住在这儿的</p><div class="folk">${h.pets.map((i) => `<button data-k="p${i}" aria-label="看看${PETS[i].name}">${face(i)}<b>${PETS[i].name}</b></button>`).join('')}</div>`;
+        <p class="sub">住在这儿的</p><div class="folk">${sim.residents(key).map((i) => `<button data-k="p${i}" aria-label="看看${PETS[i].name}">${face(i)}<b>${PETS[i].name}</b></button>`).join('')}</div>`;
       box.querySelectorAll('.levels button').forEach((b) => (b.onclick = () => { home.tend(b.dataset.k); drawCare(); }));
       box.querySelectorAll('.folk button').forEach((b) => (b.onclick = () => { $('#careBox').close(); home.setTool(''); home.openCard(home.home.pets.find((p) => 'p' + p.index === b.dataset.k)); canvas.focus({ preventScroll: true }); }));
     });
@@ -202,19 +224,29 @@ export function createUI({ renderer, canvas, lite, onView }) {
         <div class="row"><b>音效</b><button data-set class="switch" data-k="mute" role="switch" aria-checked="${on}" aria-label="音效"></button></div>
         <details><summary>怎么玩</summary><div class="howto">
           <p><b>摸</b>按住一只来回划。想摸得细，点底下的“摸摸${PETS[save.which].name}”，或者双击任意一只，抱到跟前来。</p><p><b>卡片</b>点一下某一只，看它的脾气、喜好和跟你熟不熟。</p><p><b>看</b>空地上拖着转，两指捏合或滚轮拉近，两指一起拖或右键拖着平移。</p>
-          <p><b>照看</b>点粮碗添粮，点水壶换水。换垫料点左上角那一排小图标。</p><p><b>键盘</b>方向键转，加减号缩放，0 回正，方括号键换一只，空格摸，回车抱到跟前，Esc 放下手里的东西。</p><button data-k="guide">再看一遍引导</button></div></details>
+          <p><b>照看</b>点粮碗添粮，点水壶换水。换垫料点左上角那一排小图标。</p><p><b>新来的</b>摸摸、添粮、陪着玩，都会让下一位早点到。门口的小纸箱动了，点一下打开。</p><p><b>键盘</b>方向键转，加减号缩放，0 回正，方括号键换一只，空格摸，回车抱到跟前，Esc 放下手里的东西。</p><button data-k="guide">再看一遍引导</button></div></details>
         <details><summary>声音是哪儿来的</summary><div class="credits"><p>全是真实录音，裁短、调过响度。</p>
           <p>“<a href="https://freesound.org/people/Sabacky/sounds/824747/" target="_blank" rel="noopener">Wood Shavings Crackling and Handling</a>”，Sabacky，<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>：钻垫料、刨垫料、倒粮、扯纸巾。有裁切。</p>
           <p>“<a href="https://freesound.org/people/youandbiscuitme/sounds/258249/" target="_blank" rel="noopener">wooden object set on table 6</a>”，youandbiscuitme，<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>：放家具、小秤、瓜子入账。有裁切和变速。</p>
           <p>萨蒂《裸体歌舞》第一首，Robin Alciatore 演奏，Musopen，公有领域：钢琴和铃铛。</p>
-          ${CREDITS.map(([a, b, c]) => `<p>${a}：<a href="https://freesound.org/people/${c}/" target="_blank" rel="noopener">${b}</a></p>`).join('')}</div></details>`;
+          ${CREDITS.map(([a, b, c]) => `<p>${a}：<a href="https://freesound.org/people/${c}/" target="_blank" rel="noopener">${b}</a></p>`).join('')}</div></details>${again()}`;
       box.querySelectorAll('.seg button').forEach((b) => (b.onclick = () => setLight(b.dataset.k)));
       box.querySelector('[data-k="music"]').onclick = setMusic; box.querySelector('[data-k="mute"]').onclick = setMute;
       box.querySelector('[data-k="guide"]').onclick = () => { hushed = 0; sim.restartGuide(); $('#settingsBox').close(); };
       box.querySelectorAll('details').forEach((d, i) => (d.open = !!was[i]));
+      const step = (n) => () => { wipe = n; drawSettings(); const f = box.querySelector(n ? '.wipe [data-k="no"]' : '[data-k="again"]'); f.focus({ preventScroll: true }); f.scrollIntoView({ block: 'nearest' }); };
+      const on2 = (k, f) => { const b = box.querySelector(`[data-k="${k}"]`); if (b) b.onclick = f; };
+      on2('again', step(1)); on2('no', step(0)); on2('next', step(2));
+      on2('yes', () => { sim.restart(); location.reload(); });
     });
   }
-  $('#settings').onclick = () => { drawSettings(); show('#settingsBox'); };
+  // 从头开始：先说清楚会没了什么，再问一遍
+  function again() {
+    const t = sim.restartText(); if (!wipe) return `<button class="again" data-k="again">${t.label}</button>`;
+    return `<div class="wipe" role="group" aria-label="${t.label}">${wipe === 1 ? `<b>${t.ask}</b><p>${t.lose}</p><p>${t.keep}</p>` : `<b>${t.sure}</b>`}<div class="acts"><button data-k="no">${t.no}</button><button class="main" data-k="${wipe === 1 ? 'next' : 'yes'}">${wipe === 1 ? t.next : t.yes}</button></div></div>`;
+  }
+  const openSettings = () => { wipe = 0; drawSettings(); show('#settingsBox', () => { wipe = 0; }); };
+  $('#settings').onclick = openSettings;
 
   // —— 两个画面之间 ——
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -237,13 +269,19 @@ export function createUI({ renderer, canvas, lite, onView }) {
       onView('close'); close.start(i); light(); persist(); notes = []; next(); canvas.focus({ preventScroll: true });
     }, face(i));
   }
+  function backHome(key) { close.stop(); view = 'home'; notes = []; next(); root.className = 'home'; sound.scene('home'); home.open(key); onView('home'); home.start(); }
   function toHome() {
     if (view === 'home' || moving) return;
     const i = save.which, sec = close.petted(i);
-    return veil(() => {
-      close.stop(); view = 'home'; notes = []; next(); root.className = 'home'; sound.scene('home');
-      home.say(`${PETS[i].name}回窝了。`); home.open(PETS[i].home); onView('home'); home.start(); home.welcome(i, sec); light(); canvas.focus({ preventScroll: true });
-    }, face(i));
+    return veil(() => { home.say(`${PETS[i].name}回窝了。`); backHome(PETS[i].home); home.welcome(i, sec); light(); canvas.focus({ preventScroll: true }); }, face(i));
+  }
+  // 点开纸箱。在大鼠家等的是大鼠，就地打开；别的情况先过去再打开
+  function meetNext() {
+    const q = sim.next(); if (!q?.ready || moving || home.editing) return;
+    if (home.fresh) return note('先认识一下刚来的这位。', 0, 1);
+    const key = PETS[q.i].home;
+    if (view === 'home' && home.home.key === key) return home.greet(sim.welcome());
+    return veil(() => { const r = sim.welcome(); if (view === 'close') backHome(r.home); else home.open(r.home); home.greet(r); light(); canvas.focus({ preventScroll: true }); }, ICONS.parcel);
   }
   $('#back').onclick = toHome;
   $('#pet').onclick = () => toClose(save.which);
@@ -252,38 +290,52 @@ export function createUI({ renderer, canvas, lite, onView }) {
   $('[data-g="skip"]').onclick = () => { sim.skipGuide(); ui.guide(); };
 
   // —— 开张 ——
+  // 开门总是大鼠家：开始界面那句话、进门那句话、等着的小纸箱，说的都是这儿
   function begin() {
-    ready = true;
-    const hello = sim.visit();
-    sound.scene('home'); home.say(hello); home.open(save.home); onView('home'); home.start(); light(); ui.refresh();
-    early.forEach((t) => note(t));
-    if (Object.keys(save.gifts).length > known) { newGift = true; badges(); }
-    persist();
+    root.classList.add('gate'); sound.scene('home'); home.open('rats'); home.home.showcase(true); onView('home'); home.start(); light(); ui.refresh();
   }
-  let beat = 0, left = 0;
+  // 开始界面：窝照常过日子，标题底下说一句这会儿的事
+  let hold = null;
+  function opened() {
+    const q = sim.hello(home.home.pets), el = document.createElement('div'); el.className = 'go';
+    el.innerHTML = `<button id="enter" class="main">${q.button}</button><button id="hush" class="cream round">${ICONS.sound}</button><button id="prefs" class="cream round" title="设置" aria-label="设置">${ICONS.gear}</button>`;
+    gate.append(el); $('#startup').removeAttribute('role'); tell(q.line); gate.classList.add('ready'); switches();
+    $('#enter').onclick = enter; $('#hush').onclick = setQuiet; $('#prefs').onclick = openSettings; $('#enter').focus({ preventScroll: true });
+  }
+  function tell(t) { if (line === t) return; line = t; text('#startup', t); }
+  function enter() {
+    if (!gated || !$('#enter')) return;
+    gated = false; ready = true; ui.touchedAt = performance.now(); root.classList.remove('gate'); gate.classList.add('gone'); gate.inert = true; setTimeout(() => gate.remove(), 700);
+    home.say(sim.visit()); home.home.showcase(false); ui.refresh(); early.forEach((t) => note(t));
+    if (Object.keys(save.gifts).length > known) { newGift = true; badges(); }
+    persist(); canvas.focus({ preventScroll: true }); // 用键盘进来的，方括号、空格马上就能用
+  }
+  let beat = 0, left = 0, said = 0;
   return Object.assign(ui, {
-    begin, home, close,
+    begin, opened, enter, home, close,
     warm: () => close.warm(),
     frame(now, dt) {
       if (view === 'home') home.frame(dt); else close.frame(now);
-      if ((beat += dt) > 2) { beat = 0; sim.tick(2); if (save.auto && isNight() !== lastNight) light(); if (view === 'home') { pill(); ui.guide(); } }
+      if ((beat += dt) > 2) { beat = 0; sim.tick(2, gated); if (save.auto && isNight() !== lastNight) light(); if (view === 'home') { pill(); ui.guide(); } if (gated && $('#enter') && (said += 2) > 8) { said = 0; tell(sim.hello(home.home.pets).line); } }
     },
-    resize(w, h) { close.resize(w, h); if (view === 'close') close.refit(); },
+    resize(w, h) { if (home.home) who(); close.resize(w, h); if (view === 'close') close.refit(); },
     pointer(type, e) {
       ui.touchedAt = performance.now();
       if (moving) return;
+      if (gated) { if (type === 'down') hold = [e.clientX, e.clientY]; else if (type === 'up' && hold && Math.hypot(e.clientX - hold[0], e.clientY - hold[1]) < 12) enter(); return; } // 点一下窝也算进门
       if (view === 'home') { home.pointer[type === 'cancel' ? 'up' : type]?.(e); return; }
       close.pointer[type]?.(e);
     },
     key(e) {
       if (e.type === 'keyup') return view === 'home' ? home.key(e) : close.key(e); // 松手永远要收到
       if (moving || root.querySelector('dialog[open]')) return false;
+      if (gated) { if (!['Enter', ' '].includes(e.key) || e.repeat || e.target.closest?.('button')) return false; enter(); return true; }
       if (view === 'close' && e.type === 'keydown' && e.key === 'Escape') { toHome(); return true; }
       return view === 'home' ? home.key(e) : close.key(e);
     },
-    wheel(e) { if (view === 'home' && !moving) home.wheel(e); },
+    wheel(e) { if (view === 'home' && !moving && !gated) home.wheel(e); },
     // 切走了：手松开，声音停下；隔久了回来再打个招呼
     away() { left = Date.now(); if (view === 'home') { home.cancel(); sound.stop(); } else close.cancel(); persist(); },
-    back() { if (stale || isStale()) return location.reload(); close.closeup.resetFps?.(); sim.tick(0); if (left && Date.now() - left > 6e5) { const t = sim.visit(); if (view === 'home') home.say(t); } left = 0; light(); ui.refresh(); },
+    back() { if (stale || isStale()) return location.reload(); close.closeup.resetFps?.(); sim.tick(0, gated); if (left && !gated && Date.now() - left > 6e5) { const t = sim.visit(); if (view === 'home') home.say(t); } left = 0; light(); ui.refresh(); },
   });
 }

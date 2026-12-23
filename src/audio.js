@@ -294,11 +294,11 @@ export function createSound({ onBlocked, onChirp, settings, pet = () => null } =
         else if (kind === 'apple') { at(chew, t, 0.2 * v, { rate: rand(0.82, 0.92) }); at(chew, t + 0.06, 0.1 * v); }
         else at(chew, t, (kind === 'pouch' ? 0.1 : 0.17) * v, { rate: rand(1.05, 1.2) });
       });
-    } else if (kind === 'yogurt') { soften(delay + 1.6); at('lap', 0.6, 0.18); at('lap', 1.5, 0.16); at('lap', 2.4, 0.14); }
+    } else if (kind === 'yogurt') { soften(delay + 1.6); at('lap', 1.1, 0.18); at('lap', 1.8, 0.16); at('lap', 3.15, 0.14); }
     else if (kind === 'wash') { soften(delay + 1.6); fur([0.32, 0.61, 0.97, 1.23, 1.54, 1.83], 0.085, { rate: rand(1.15, 1.3) }); }
     else if (kind === 'sleep') { at('fur', 0.25, 0.08, { rate: 0.8, cut: 2600 }); at('fur', 1.17, 0.055, { rate: 0.75, cut: 2400 }); }
     else if (kind === 'wave' || kind === 'stand' || kind === 'peek') fur([0.21], 0.085);
-    else if (kind === 'tickle') fur([0.15, 0.4, 0.62, 0.9, 1.1], 0.1, { rate: rand(1.1, 1.25) });
+    else if (kind === 'tickle') fur([0.2], 0.08, { rate: rand(1.1, 1.25) }); // 挠的声音跟着手走，这里只管它自己动一下
     else if (kind === 'scale') at('place', 0.15, 0.13, { url: CLIPS.place[1], rate: 0.82 });
     else { at('fur', 0, 0.07); at('place', 0.06, 0.14, { url: CLIPS.place[1], rate: rand(0.9, 1.02) }); }
   }

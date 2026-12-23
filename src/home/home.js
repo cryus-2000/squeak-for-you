@@ -7,11 +7,12 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { HOMES, PETS } from '../pets.js';
 import { CATALOG, DEFAULTS, makeFurniture, paperStrip } from './furniture.js';
 import { Critter, TREATS, treatMesh } from './critter.js';
-import { Nav, rectDistance, toWorld } from './nav.js';
+import { flood, Nav, rectDistance, toWorld } from './nav.js';
 import { createRoom, floorHeight } from './room.js';
 import { depth, near, overlap, samples } from './body.js';
-import { Hand } from './hand.js';
+import { shapeOf, slide } from './shape.js';
 import { trinket } from './trinkets.js';
+import { arrival } from './parcel.js';
 import { BEDDING, GIFTS } from '../sim/goods.js';
 
 const { hypot, min, max, random, PI, abs, round } = Math;
@@ -32,15 +33,17 @@ export class Home {
     this.items = []; this.treats = []; this.papers = []; this.spins = []; this.pets = [];
     this.view = { az: 0.42, el: 0.72, zoom: 1, x: 0, z: 0, follow: null }; this.cam = null;
     this.toy = { on: false, x: 0, y: 0.3, z: 0, vx: 0, vz: 0 }; this.makeToy(); this.makeDust(); this.makeMarks();
-    this.hand = new Hand(this); this.later = []; this.shows = []; this.nextNoise = 30 + random() * 40;
+    this.later = []; this.shows = []; this.nextNoise = 30 + random() * 40;
     this.time = 0; this.editing = false; this.selected = null; this.ray = new Raycaster();
     const fit = this.data.solo ? this.unit / 0.9 : 1;
     for (const p of this.getLayout(key) || DEFAULTS[this.data.solo ? 'hamster' : 'rats'].map((p) => ({ ...p, x: round(p.x * fit * 4) / 4, z: round(p.z * fit * 4) / 4 }))) this.place(p);
     this.refresh(); this.fitWheel();
-    for (const i of this.data.pets) this.addPet(i);
+    for (const i of this.folk()) this.addPet(i);
     this.untangle();
   }
   get care() { return this.getCare(this.key); }
+  // 已经搬进来的几只
+  folk() { const L = this.residents?.(this.key); return L ? this.data.pets.filter((i) => L.includes(i)) : [...this.data.pets]; }
   emit(kind, data) { this.event?.(kind, data); }
 
   // —— 上场 / 下场 ——
@@ -49,17 +52,17 @@ export class Home {
     if (this.live) return; this.live = true; const r = this.renderer;
     this.kept = { on: r.shadowMap.enabled, type: r.shadowMap.type, auto: r.shadowMap.autoUpdate, tone: r.toneMapping, expo: r.toneMappingExposure };
     r.shadowMap.enabled = true; r.shadowMap.type = PCFSoftShadowMap; r.shadowMap.autoUpdate = !this.lite; r.shadowMap.needsUpdate = true; r.toneMapping = ACESFilmicToneMapping; r.toneMappingExposure = 1.12;
-    this.cam = null;
+    this.cam = null; if (this.shot && !this.joining) this.shot = this.scenic ? { on: true, w: 1, scenic: true } : null;
+    for (const i of this.folk()) if (!this.pets.some((p) => p.index === i)) this.addPet(i); // 不在场的时候来的，直接在窝里了
   }
   stop() {
-    if (!this.live) return; this.live = false; this.stopSound?.('wheel'); this.offerHand(false); this.moveToy(0, 0, false);
+    if (!this.live) return; this.endJoin(); this.live = false; this.stopSound?.('wheel'); this.moveToy(0, 0, false);
     const r = this.renderer, k = this.kept; r.shadowMap.enabled = k.on; r.shadowMap.type = k.type; r.shadowMap.autoUpdate = k.auto; r.toneMapping = k.tone; r.toneMappingExposure = k.expo;
   }
   relight() { this.scene.environment = env; this.renderer.shadowMap.needsUpdate = true; }
   dispose() {
     this.stop(); const seen = new Set();
     for (const p of this.pets) { p.script.return?.(); p.rig.dispose(); }
-    this.hand.dispose();
     this.scene.traverse((o) => { if (o.geometry && !o.userData.shared) o.geometry.dispose(); });
     this.room.group.traverse((o) => { for (const m of [].concat(o.material || [])) if (!seen.has(m)) { seen.add(m); m.map?.dispose(); m.dispose(); } });
     this.room.sun.dispose(); this.scene.clear(); this.pets = []; this.items = [];
@@ -75,8 +78,8 @@ export class Home {
   }
   sync(f) { f.a = f.r * PI / 2; f.group.position.set(f.x, f.lift || 0, f.z); f.group.rotation.y = f.a; }
   footprint(f) { const [w, d] = f.def.size, u = this.unit, odd = f.r % 2; return { w: ((odd ? d : w) * u) / 2, d: ((odd ? w : d) * u) / 2 }; }
-  solidsOf(f) { return f.def.solids.map(([x, z, w, d, a = 0]) => ({ ...toWorld(f, this.unit, x, z), a: f.a + a, w: w * this.unit, d: d * this.unit, f })); }
-  refresh() { this.nav = new Nav(this.size, this.items.flatMap((f) => this.solidsOf(f))); this.approaches = this.items.flatMap((f) => f.spots.flatMap((s) => [s.from, ...(s.to ? [s.to] : [])].map((q) => toWorld(f, this.unit, ...q)))); }
+  solidsOf(f, list = f.def.solids) { return list.map(([x, z, w, d, a = 0]) => ({ ...toWorld(f, this.unit, x, z), a: f.a + a, w: w * this.unit, d: d * this.unit, f })); }
+  refresh() { const all = this.box ? [...this.items, this.box] : this.items; if (this.box) this.box.stale = true; this.nav = new Nav(this.size, all.flatMap((f) => this.solidsOf(f))); this.nav.walls = all.flatMap((f) => this.solidsOf(f, f.def.walls || [])); this.approaches = all.flatMap((f) => f.spots.flatMap((s) => [s.from, ...(s.to ? [s.to] : [])].map((q) => toWorld(f, this.unit, ...q)))); }
   // 摆得下吗：不出界、不重叠、每个门口都走得到
   // rest：别的家具都不动时，它们那份地图可以先算好传进来
   problem(f, rest) {
@@ -94,7 +97,9 @@ export class Home {
     if (doors.length) { const seen = flood(nav, doors[0][1], r); for (const [o, w] of doors) if (!seen(w.x, w.z)) return '去' + o.def.name + '的路不通'; }
     return null;
   }
-  usable(f, s) { const w = toWorld(f, this.unit, ...s.from); return this.nav.clearance(w.x, w.z) >= 0.3; }
+  // 隧道口正对着围栏、又挨得近：钻出来得拧着身子拐弯，会蹭到筒边。自动摆的时候尽量避开，自己拖过去的不管
+  tight(f, x, z) { if (f.key !== 'tunnel') return 0; const a = this.footprint(f), gap = f.r % 2 ? this.size[0] / 2 - a.w - abs(x) : this.size[1] / 2 - a.d - abs(z); return 2 * max(0, 1.7 * this.unit - gap); }
+  usable(f, s) { return [s.from, s.to].every((q) => { if (!q) return true; const w = toWorld(f, this.unit, ...q); return this.nav.clearance(w.x, w.z) >= 0.3; }); }
   // 早先存下的布置里跑轮是侧着放的，占地方向变了：放不下就挪到最近的空处，实在不行再动别的
   fitWheel() {
     const f = this.items.find((o) => o.key === 'wheel'); if (!f) return;
@@ -108,7 +113,7 @@ export class Home {
   // near：离这个点越近越好（从架子上拖下来、松手的地方挤的时候用）
   autoPlace(key, near = null) {
     const f = this.place({ key, x: 0, z: 0, r: 0 }), [W, D] = this.size, c = [];
-    for (let r = 0; r < 4; r++) { f.r = r; const a = this.footprint(f); for (let x = -W / 2 + a.w; x <= W / 2 - a.w + 0.01; x += 0.5) for (let z = -D / 2 + a.d; z <= D / 2 - a.d + 0.01; z += 0.5) c.push([r, x, z, near ? Math.hypot(x - near.x, z - near.z) + (r ? 0.6 : 0) : r * 0.6 + Math.hypot(x, z) * 0.15 + (r === 2 ? 2 : 0)]); }
+    for (let r = 0; r < 4; r++) { f.r = r; const a = this.footprint(f); for (let x = -W / 2 + a.w; x <= W / 2 - a.w + 0.01; x += 0.5) for (let z = -D / 2 + a.d; z <= D / 2 - a.d + 0.01; z += 0.5) c.push([r, x, z, near ? Math.hypot(x - near.x, z - near.z) + (r ? 0.6 : 0) : r * 0.6 + Math.hypot(x, z) * 0.15 + (r === 2 ? 2 : 0) + this.tight(f, x, z)]); }
     c.sort((a, b) => a[3] - b[3]);
     const rest = new Nav(this.size, this.items.filter((o) => o !== f).flatMap((o) => this.solidsOf(o)), 0.25), began = performance.now(); let n = 0, skip = 0;
     for (const [r, x, z] of c) {
@@ -144,7 +149,8 @@ export class Home {
     const [W, D] = this.size, others = this.pets.filter((o) => o !== who && o.onFloor);
     for (let t = 0; t < 60; t++) {
       const x = (random() - 0.5) * (W - 1.6 * who.k), z = (random() - 0.5) * (D - 1.6 * who.k), s = space * who.k * (t < 40 ? 1.25 : 1);
-      if (this.nav.clearance(x, z) < s || this.hand.circles().some((c) => hypot(c.x - x, c.z - z) < c.r + 0.6 * who.k)) continue;
+      if (this.nav.clearance(x, z) < s) continue;
+      if (t < 50 && this.box && rectDistance(this.apron(this.box), x, z) < 0.9 * who.k) continue; // 纸箱口前面留空
       if (t < 45 && this.approaches.some((a) => hypot(a.x - x, a.z - z) < 1.1 * who.k)) continue;
       if (others.some((o) => o.circles().some((c) => hypot(c.x - x, c.z - z) < 1.35 * who.k))) continue;
       return { x, z };
@@ -156,8 +162,8 @@ export class Home {
   // 编辑时先把大家抱进外出包，免得家具压到。布置完了：地方没变的原样接着做（睡着的还睡着），被占了的才放到空地上
   carry(out) {
     if (out) {
-      const h = this.hand, r = h.rider; h.on = false; h.group.visible = false; h.y = 5; h.rider = null; this.stopSound?.('wheel');
-      this.before = new Map(this.items.map((f) => [f, [f.x, f.z, f.r].join()])); this.moveToy(0, 0, false); if (r) r.evict();
+      this.stopSound?.('wheel');
+      this.before = new Map(this.items.map((f) => [f, [f.x, f.z, f.r].join()])); this.moveToy(0, 0, false);
       for (const p of this.pets) p.rig.group.visible = false; return;
     }
     const was = this.before || new Map(), same = (f) => !f.gone && was.get(f) === [f.x, f.z, f.r].join(), changed = was.size !== this.items.length || !this.items.every(same);
@@ -178,7 +184,7 @@ export class Home {
   addTreat(kind, x, z) {
     if (this.treats.length >= 8) return false;
     const t = this.lay(kind, x, z, 1.6); x = t.x; z = t.z; this.alert(x, z, 0.5);
-    const near = this.pets.filter((p) => !p.asleep && !p.busy && p.mode !== 'wheel' && !p.prop && !['treat', 'steal', 'hand'].includes(p.doing)).sort((a, b) => hypot(a.c.x - x, a.c.z - z) / (a.pet.likes.eat || 1) - hypot(b.c.x - x, b.c.z - z) / (b.pet.likes.eat || 1))[0];
+    const near = this.pets.filter((p) => !p.asleep && !p.busy && p.mode !== 'wheel' && !p.prop && !['treat', 'steal'].includes(p.doing)).sort((a, b) => hypot(a.c.x - x, a.c.z - z) / (a.pet.likes.eat || 1) - hypot(b.c.x - x, b.c.z - z) / (b.pet.likes.eat || 1))[0];
     if (near) near.interrupt(near.treat(), 'treat');
     return true;
   }
@@ -203,7 +209,7 @@ export class Home {
   }
   moveToy(x, z, on = true) {
     const n = this.nav.push(x, z, 0.35); this.toy.tx = x + n[0]; this.toy.tz = z + n[1];
-    if (on && !this.toy.on) { this.toy.x = this.toy.tx; this.toy.z = this.toy.tz; this.pets.filter((p) => !p.asleep && !p.busy && p.mode !== 'wheel' && p.doing !== 'hand').sort((a, b) => hypot(a.c.x - x, a.c.z - z) - hypot(b.c.x - x, b.c.z - z)).slice(0, 3).forEach((p) => { this.toy.on = true; p.interrupt(p.toyHunt(), 'toy'); }); this.alert(x, z, 0.4); }
+    if (on && !this.toy.on) { this.toy.x = this.toy.tx; this.toy.z = this.toy.tz; this.pets.filter((p) => !p.asleep && !p.busy && p.mode !== 'wheel').sort((a, b) => hypot(a.c.x - x, a.c.z - z) - hypot(b.c.x - x, b.c.z - z)).slice(0, 3).forEach((p) => { this.toy.on = true; p.interrupt(p.toyHunt(), 'toy'); }); this.alert(x, z, 0.4); }
     this.toy.on = on; this.toyMesh.visible = on;
   }
   catchToy(p) { this.toy.jerk = 1; if (random() < 0.4) p.say('squeak', 0.4); }
@@ -237,7 +243,7 @@ export class Home {
         const up = !p.fond && random() < 0.25 + 0.12 * p.bond, t = this.time + 0.3 + random() * 0.9; up ? (n++, c.coming++) : c.asleep++;
         this.later.push([t, () => { if (!p.asleep) return; if (up) { p.nudged = true; p.callAfter = this.time + 10; } else p.stir = true; }]); continue;
       }
-      const s = p.doing === 'hand' || p.queue || p.fond || p.mode === 'wheel' ? null : this.frontSpot(p, used); if (!s) { c.busy++; continue; } used.push(s); n++; c.coming++;
+      const s = p.queue || p.fond || p.mode === 'wheel' || p.inside?.f === this.box && p.inside ? null : this.frontSpot(p, used); if (!s) { c.busy++; continue; } used.push(s); n++; c.coming++;
       this.later.push([this.time + 0.15 + random() * (1.6 - 0.25 * p.bond), () => { if (!p.asleep && !p.queue) p.interrupt(p.come(s.x, s.z), 'come'); }]);
     }
     return n;
@@ -255,8 +261,8 @@ export class Home {
     p.leanTo = side; if (p.queue) return p.next === 'stroked';
     if (p.busy || p.mode === 'wheel' || p.perched) return false;
     p.touched = true; if (p.doing === 'stroked') return true;
-    // 睡着的、在吊床上和手心里的、正吃喝着的：就地摸，不打断
-    if (p.mode === 'still' && (p.fond || p.asleep || p.inside || p.slot || p.prop || p.duet || p.doing === 'hand')) { if (p.asleep) p.need.energy = min(1, p.need.energy + 0.002); p.fondle(); return true; }
+    // 睡着的、在吊床上的、正吃喝着的：就地摸，不打断
+    if (p.mode === 'still' && (p.fond || p.asleep || p.inside || p.slot || p.prop || p.duet)) { if (p.asleep) p.need.energy = min(1, p.need.energy + 0.002); p.fondle(); return true; }
     if (p.inside) return false; p.interrupt(p.stroked(), 'stroked'); return true;
   }
   // 在特写里摸过它，抱回窝里：放到最前面，抖抖毛、高兴一会儿，旁边的凑过来闻它。told 在它真的开始抖毛时调用
@@ -266,19 +272,11 @@ export class Home {
     p.rig.setPose('crouch', 9); p.rig.tailReady = false; p.rig.feet.forEach((f) => (f.ready = false)); p.pose(1 / 60); p.need.energy = max(0.45, p.need.energy); p.need.fun = 1; p.doing = 'home'; p.status = '刚回到窝里';
     p.glow = this.time + clamp(25 + seconds * 1.2 + p.bond * 6, 30, 110); p.script = p.homecoming(seconds, told);
     // 最多两只凑过来；手头没什么要紧事的才来，头一回没叫到就再试两次
-    let n = 0; const idle = (q) => q !== p && q.onFloor && !q.busy && !q.duet && !q.slot && !q.asleep && !q.queue && !q.prop && !q.fond && !q.held && !q.seeking && q.doing !== 'stroked' && q.doing !== 'hand' && q.doing !== 'sniff', far = (q) => hypot(q.c.x - p.c.x, q.c.z - p.c.z);
+    let n = 0; const idle = (q) => q !== p && q.onFloor && !q.busy && !q.duet && !q.slot && !q.asleep && !q.queue && !q.prop && !q.fond && !q.held && !q.seeking && q.doing !== 'stroked' && q.doing !== 'sniff', far = (q) => hypot(q.c.x - p.c.x, q.c.z - p.c.z);
     if (seconds > 3 && !this.data.solo) for (const at of [1.9, 2.8, 4.2, 6]) this.later.push([this.time + at, () => {
       if (n > 1 || p.doing !== 'home') return; const q = this.pets.filter((o) => idle(o) && far(o) < 9).sort((a, b) => far(a) - far(b))[0]; if (q) { n++; q.interrupt(q.sniffOver(p), 'sniff'); }
     }]);
     return true;
-  }
-  // 手伸进窝里；px py 是屏幕坐标，手跟着走
-  offerHand(on, px = innerWidth / 2, py = innerHeight * 0.6) {
-    if (!on) { this.hand.offer(false); return; }
-    if (this.editing) return; const g = this.onGround(px, py) || new Vector3(); if (!this.hand.offer(true, g.x, g.z)) return;
-    this.moveToy(0, 0, false); this.alert(this.hand.goal.x, this.hand.goal.z, 0.6);
-    const L = this.pets.filter((p) => !p.asleep && !p.busy && p.mode !== 'wheel' && !p.prop).sort((a, b) => b.bond - a.bond + (b.glow > this.time ? 3 : 0) - (a.glow > this.time ? 3 : 0) + (hypot(a.c.x - g.x, a.c.z - g.z) - hypot(b.c.x - g.x, b.c.z - g.z)) * 0.3);
-    L.slice(0, 5).forEach((p) => p.interrupt(p.meetHand(), 'hand')); this.handNext = 7;
   }
   pickGift(i) { const all = GIFTS.filter((g) => g.from.includes(i)); return this.giftFor ? this.giftFor(i) : all.length ? all[Math.floor(random() * all.length)].key : null; }
   trinket(key) { return trinket(key); }
@@ -287,7 +285,7 @@ export class Home {
 
   // —— 不穿模 ——
   clearOf(who, x, z, except) { return !this.pets.some((o) => o !== who && o !== except && o.onFloor && o.rig.group.visible && o.circles().some((c) => hypot(c.x - x, c.z - z) < c.r + who.r)); }
-  heft(p) { return !p.onFloor || p.aboard ? 0 : p.asleep ? 0.06 : p.mode === 'track' ? 0.45 : p.slot ? 0.5 : p.duet ? 0.7 : 1; }
+  heft(p) { return !p.onFloor ? 0 : p.asleep ? 0.06 : p.mode === 'track' ? 0.45 : p.slot ? (p.slot.s.reach ? 0.2 : 0.5) : p.duet ? 0.7 : 1; }
   resolve(dt) {
     const L = this.pets.filter((p) => p.rig.group.visible); for (const p of L) { p.touching *= 0.8; p.pts = null; }
     for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
@@ -297,55 +295,68 @@ export class Home {
       const ma = this.heft(a), mb = this.heft(b), s = ma + mb; if (!s) continue; const q = min(o.d * 0.75, 3.4 * dt);
       this.shove(a, o.x * q * ma / s, o.z * q * ma / s, o.px, o.pz); this.shove(b, -o.x * q * mb / s, -o.z * q * mb / s, o.px, o.pz);
     }
-    const hand = this.hand.circles();
     for (const p of L) {
-      if (p.inside || p.busy || p.aboard) continue;
+      if (p.inside || (p.busy && !p.low)) continue;
       if (p.shedOf !== p.shed) { p.shedOf = p.shed; p.shedMax = 9; }
-      if (p.shed) { const m = this.clears(p); p.shedMax = max(0, min(p.shedMax, m) - 0.45 * dt); if (!m) p.shed = null; } let px = 0, pz = 0, turn = 0, kx = 0, kz = 0;
-      for (const c of p.circles()) {
-        const own = (p.reachOut || p.backing) && p.slot?.s.reach && c.at > p.J[3] ? p.slot.f : p.shed; // 正在吃喝的，脑袋可以探到碗上面；刚从窝里出来、屁股还没离开的也不硬推
-        let [x, z] = this.nav.push(c.x, c.z, own ? min(c.r, 0.2) : c.r, own);
-        // 刚离开的那件：只许越陷越浅，一点点让出来
-        if (p.shed && own === p.shed) { const [X, Z] = this.nav.push(c.x, c.z, c.r), l = hypot(X - x, Z - z); if (l > p.shedMax) { x += (X - x) * (1 - p.shedMax / l); z += (Z - z) * (1 - p.shedMax / l); } }
-        for (const h of hand) { const dx = c.x - h.x, dz = c.z - h.z, l = hypot(dx, dz) || 0.01, v = h.r + c.r - 0.06 - l; if (v > 0) { x += dx / l * v; z += dz / l * v; } }
-        if (abs(x) > abs(px)) { px = x; kx = c.z - p.c.z; } if (abs(z) > abs(pz)) { pz = z; kz = c.x - p.c.x; }
-      }
-      if (!px && !pz) continue; if (p.reachOut && px * Math.sin(p.h) + pz * Math.cos(p.h) < 0) p.jam = p.slot ? 9 : 0.7;
-      turn = px * kx - pz * kz; const l = hypot(px, pz), old = (p.pushed ||= { x: 0, z: 0, ease: 1 });
-      // 前后都顶着（夹在碗和围栏中间）时会一帧往前一帧往后地推：方向老反过来就越推越轻，停在中间
-      old.ease = px * old.x + pz * old.z < 0 ? old.ease * 0.5 : min(1, old.ease * 1.15 + 0.004); old.x = px; old.z = pz;
-      const q = min(1, (p.mode === 'still' && !p.first ? 2 : 5) * dt / l) * min(1, dt * 30) * (l > 0.12 ? max(0.5, old.ease) : old.ease); p.nudge(px * q, pz * q, clamp(turn * 0.6, -1.6 * dt, 1.6 * dt));
+      if (p.shed) { const m = this.clears(p); p.shedMax = max(0, min(p.shedMax, m) - 0.45 * dt); if (!m) p.shed = null; }
+      if (p.graze) { const g = p.graze, m = g.f.gone || p.reachOut || p.backing ? 0 : this.clears(p, g.f); g.max = max(0, min(g.max, m) - 0.3 * dt); if (!m) p.graze = null; } // 刚从碗边坐起来，压着的一点点让开，不一下弹出去
+      const o = this.roomFor(p); if (o.l < 1e-4) continue;
+      if (p.reachOut && o.x * Math.sin(p.h) + o.z * Math.cos(p.h) < -0.002) p.jam = p.slot ? 9 : 0.7;
+      const q = min(1, (p.mode === 'still' && !p.first ? 4 : 5) * dt / o.l); p.nudge(o.x * q, o.z * q, p.turning || p.low ? 0 : clamp(o.turn * 0.6, -1.6 * dt, 1.6 * dt)); // 自己正在转身的，转多少由它自己看着家具来，这里不往回拧
     }
   }
+  // 五个圆挨个推开、推到都不碰为止，一共要挪多少；两边都顶着（夹在碗和围栏中间）就停在中间
+  roomFor(p) {
+    const own = (p.reachOut || p.backing) && p.slot?.s.reach ? p.slot.f : null, loose = p.shed ? { f: p.shed, max: p.shedMax } : p.graze, o = (p.out ||= {}); let ox = 0, oz = 0, turn = 0, big = 0, l = 0, lx = 0, lz = 0;
+    for (let n = 0; n < 8; n++) {
+      lx = ox; lz = oz; l = 0;
+      for (const c of p.circles()) {
+        const f = own && c.at > p.J[3] ? own : loose?.f, X0 = c.x + ox, Z0 = c.z + oz; let [x, z] = this.nav.push(X0, Z0, f ? min(c.r, 0.2) : c.r, f); // 正在吃喝的，脑袋可以探到碗上面；刚从窝里出来、屁股还没离开的也不硬推
+        // 刚离开的那件：只许越陷越浅，一点点让出来
+        if (loose && f === loose.f) { const m = loose.max, [X, Z] = this.nav.push(X0, Z0, c.r), d = hypot(X - x, Z - z); if (d > m) { x += (X - x) * (1 - m / d); z += (Z - z) * (1 - m / d); } }
+        const d = hypot(x, z); if (!d) continue; if (!n && d > big) { big = d; turn = x * (c.z - p.c.z) - z * (c.x - p.c.x); } ox += x; oz += z; l = max(l, d);
+      }
+      if (l < 0.003) break;
+    }
+    if (l >= 0.003) { ox = (ox + lx) / 2; oz = (oz + lz) / 2; } o.x = ox; o.z = oz; o.l = hypot(ox, oz); o.turn = turn; return o;
+  }
   // 身子还有多少压在刚离开的家具上
-  clears(p) {
+  clears(p, f = p.shed) {
     let m = 0;
-    for (const c of p.circles()) { const [a, b] = this.nav.push(c.x, c.z, c.r, p.shed), [x, z] = this.nav.push(c.x, c.z, c.r), l = hypot(x - a, z - b); if (l > m) m = l; }
+    for (const c of p.circles()) { const [a, b] = this.nav.push(c.x, c.z, c.r, f), [x, z] = this.nav.push(c.x, c.z, c.r), l = hypot(x - a, z - b); if (l > m) m = l; }
     return m > 0.01 ? m : 0;
   }
   shove(p, x, z, px, pz) { if (x || z) p.nudge(x, z, clamp((x * (pz - p.c.z) - z * (px - p.c.x)) * 0.5, -0.02, 0.02)); }
   local(f, x, z, tilt = 0) { const c = Math.cos(f.a + tilt), s = Math.sin(f.a + tilt), u = this.unit, dx = (x - f.x) / u, dz = (z - f.z) / u; return [dx * c - dz * s, dx * s + dz * c]; }
-  // 尾巴底下是什么：垫料、碗里、台子上、吊床布
-  floorUnder(p, x, z, y) {
-    if (p.aboard) return this.hand.floor(x, z); const f = this.around(p); let h = 0; if (f?.def.floor) { h = f.def.floor(...this.local(f, x, z)) * this.unit; if (y < h - 0.3) h = 0; }
-    return max(h, floorHeight(x, z) - 0.03);
+  // 吊床布这会儿在这一点有多高
+  clothAt(f, x, z) {
+    const u = f.group.userData, [nx, nz] = u.grid, p = u.cloth.geometry.attributes.position, a = clamp((x / 2.9 + 0.5) * (nx - 1), 0, nx - 1.001), b = clamp((z / 1.8 + 0.5) * (nz - 1), 0, nz - 1.001); if (abs(x) > 1.47 || abs(z) > 0.92) return null;
+    const i = a | 0, j = b | 0, s = a - i, t = b - j, Y = (i, j) => p.getY(j * nx + i); return (Y(i, j) * (1 - s) + Y(i + 1, j) * s) * (1 - t) + (Y(i, j + 1) * (1 - s) + Y(i + 1, j + 1) * s) * t;
   }
-  // 尾巴正挨着哪件家具：刚出来还没离干净的那件，要不就是正用着的
-  around(p) { return p.shed && !p.inside && !p.busy && !p.perched ? p.shed : p.slot?.f; }
-  tailPush(p, v, r) {
-    const u = this.unit; let free = true, f = this.around(p); const over = p.inside || p.busy || (p.shed && p.shed === f);
-    // 尾巴还拖在隧道里的，沿着洞壁走，不从墙里穿出来
-    for (const t of this.items) if (t.key === 'tunnel' && hypot(t.x - v.x, t.z - v.z) < 1.9 * u) { const [x, z] = this.local(t, v.x, v.z), [rx] = this.local(t, p.shown[0].x, p.shown[0].z); // 屁股不在洞口这条线上的，尾巴是从外面贴过来的，往外让
-      if (abs(rx) < 0.6 && abs(z) < 1.68 && abs(x) < 0.68 && v.y < 1.1 * u) f = t; else if (f === t) f = null; }
-    const room = f?.def.room; if (f && ((room && (f.key === 'tunnel' || over)) || p.perched)) {
-      let [x, z] = this.local(f, v.x, v.z, f.def.tilt); const x0 = x, z0 = z, q = r / u;
-      if (p.perched) x = clamp(x, -0.55 + q, 0.55 - q);
-      else if (f.key === 'tunnel') { if (abs(z) < 1.68) x = clamp(x, -room[0] + q, room[0] - q); }
-      else if (abs(x) < room[0] + 0.3 && z > -room[1] - 0.3 && z < room[1] + 0.22) { if (z > room[1] - 0.05 - q) { if (p.busy || p.shed === f) x = clamp(x, -room[2] + q, room[2] - q); else z = room[1] - 0.05 - q; } else x = clamp(x, -room[0] + q, room[0] - q); z = max(z, -room[1] + q); }
-      if (x !== x0 || z !== z0) { const w = toWorld(f.def.tilt ? { x: f.x, z: f.z, a: f.a + f.def.tilt } : f, u, x, z); v.x = w.x; v.z = w.z; } free = (p.busy || p.shed === f) && !p.perched && f.key !== 'tunnel' && !(abs(x) < room?.[0] + 0.2 && abs(z) < room?.[1] + 0.3);
-    } else if (f?.def.floor && over) free = v.y < max(0.12, f.def.floor(...this.local(f, v.x, v.z)) * u - 0.29); // 比沿低太多的，从外面绕，不从沿里穿
-    if (free && v.y < 1.4) { const [x, z] = this.nav.push(v.x, v.z, r + 0.02); v.x += x; v.z += z; }
+  // 尾巴的一节 v，从前一节 q 牵过来：先让开别的鼠和围栏，最后对着家具真实的面走一遍，碰上就贴着滑，所以穿不过去
+  tailPush(p, v, r, q) {
+    const u = this.unit, W = this.size[0] / 2 - r, D = this.size[1] / 2 - r;
     for (const o of this.pets) if (o !== p && o.rig.group.visible && hypot(o.shown[2].x - v.x, o.shown[2].z - v.z) < 1.25 * o.k) { const d = depth(o.rig, v.x, v.y, v.z, this.hit ||= {}) + r; if (d > 0) { const n = this.hit; v.x += n.x * d; v.z += n.z * d; if (n.y > 0) v.y += n.y * d; } }
+    if (p.over) return this.overFence(p, v, r);
+    v.x = clamp(v.x, -W, W); v.z = clamp(v.z, -D, D);
+    if (p.cup && p.slot) { // 跑轮：不出轮圈，不穿背板；上去、下来的那一下从敞着的那面过
+      const f = p.slot.f, a = f.a + f.def.tilt, c = Math.cos(a), n = Math.sin(a), dx = v.x - f.x, dz = v.z - f.z, x0 = dx * c - dz * n, d0 = dx * n + dz * c, y0 = v.y - 1.9 * u, x = clamp(x0, -0.55 * u + r, p.perched ? 0.55 * u - r : 9);
+      const l = hypot(d0, y0), m = 1.66 * u - r - 0.004, e = x < 0.62 * u && l > m ? m / l : 1, d = d0 * e; v.x = f.x + x * c + d * n; v.z = f.z - x * n + d * c; v.y = 1.9 * u + y0 * e;
+    }
+    for (const f of this.box ? [...this.items, this.box] : this.items) {
+      const a = this.footprint(f); if (abs(v.x - f.x) > a.w + 0.2 || abs(v.z - f.z) > a.d + 0.2) continue;
+      const A = (this.va ||= {}), B = (this.vb ||= {}); [A.x, A.z] = this.local(f, q.x, q.z); A.y = q.y / u; [B.x, B.z] = this.local(f, v.x, v.z); B.y = v.y / u; const x = B.x, y = B.y, z = B.z;
+      slide(shapeOf(f), A, B, r / u + 0.004);
+      if (f.group.userData.cloth) { const h = this.clothAt(f, B.x, B.z), g = this.clothAt(f, A.x, A.z), e = r / u + 0.004; if (p.inside?.f === f) { B.x = clamp(B.x, -1.36, 1.36); B.z = clamp(B.z, -0.8, 0.8); B.y = max(B.y, this.clothAt(f, B.x, B.z) + e); } else if (h !== null) { if (A.y > (g ?? h) - 0.01) B.y = max(B.y, h + e); else B.y = min(B.y, h - e); } } // 布上面的留在上面，底下的留在底下
+      if (f.down && abs(B.x) < 0.68 && B.z > 0.9 && B.z < 1.76) B.y = max(B.y, 0.07 + r / u); // 放倒的箱口当踏板，尾巴搁在上面
+      if (B.x !== x || B.y !== y || B.z !== z) { const w = toWorld(f, u, B.x, B.z); v.x = w.x; v.z = w.z; v.y = B.y * u; }
+    }
+  }
+  // 从围栏外面蹦进来的那一下，尾巴从栏杆上面拖过去；整条都进来了才算完
+  overFence(p, v, r) {
+    const X = this.size[0] / 2, Z = this.size[1] / 2, d = max(v.x - X, v.z - Z); v.y = max(v.y, d > -r && d < 0.2 + r ? 1.14 + r : d > 0 ? p.over.y + r + 0.03 * this.unit : 0);
+    if (p.inside && v.y < p.over.y + 0.78 * this.unit) { const u = this.unit, [x, z] = this.local(p.over, v.x, v.z), w = toWorld(p.over, u, clamp(x, -0.63 + r / u, 0.63 - r / u), clamp(z, -0.92 + r / u, 0.92 - r / u)); v.x = w.x; v.z = w.z; } // 还在箱子里，尾巴也在箱子里
+    if (!p.inside && v === p.rig.tailPts[p.rig.tailPts.length - 1] && p.rig.tailPts.every((q) => q.x < X - r && q.z < Z - r)) p.over = null;
   }
   // 吊床布跟着身子往下兜
   drape(f, dt) {
@@ -366,7 +377,7 @@ export class Home {
   }
 
   // —— 编辑 ——
-  setEditing(on) { this.editing = on; this.select(null); this.carry(on); this.view.follow = null; if (!on) this.save(); }
+  setEditing(on) { if (on) { this.endJoin(); this.dropBox(); } this.editing = on; this.select(null); this.carry(on); this.view.follow = null; if (!on) this.save(); }
   select(f) { this.selected = f; this.tile.visible = !!f; if (f) this.mark(); }
   mark() { const f = this.selected; if (!f) return; const a = this.footprint(f); this.tile.scale.set(a.w * 2, a.d * 2, 1); this.tile.position.x = f.x; this.tile.position.z = f.z; this.trouble = this.problem(f); this.tile.material.color.set(this.trouble ? 0xd4573f : 0x7fae6a); }
   dragTo(f, x, z) {
@@ -392,6 +403,7 @@ export class Home {
     return best;
   }
   itemAt(px, py) {
+    if (this.parcelAt(px, py)) return this.box;
     const hits = this.aim(px, py).intersectObjects(this.items.map((f) => f.group), true);
     for (const h of hits) { let o = h.object; while (o.parent !== this.scene) o = o.parent; return this.items.find((f) => f.group === o); }
     const p = this.onGround(px, py), on = p && this.items.find((f) => { const a = this.footprint(f); return abs(p.x - f.x) < a.w && abs(p.z - f.z) < a.d; }); if (on) return on;
@@ -399,24 +411,49 @@ export class Home {
     let best, bd = 26; for (const f of this.items) { const a = this.footprint(f), v = new Vector3(f.x, 0.3, f.z), [x, y] = this.screen(v), [x1] = this.screen(v.clone().setX(f.x + a.w)); if (abs(x1 - x) > 24) continue; const d = hypot(px - x, py - y); if (d < bd) { bd = d; best = f; } }
     return best;
   }
+  // 纸箱：手机上也点得中，至少有一个指头肚那么大
+  parcelAt(px, py) {
+    const f = this.box; if (!f || f.up || this.joining || this.editing) return null; const u = this.unit, v = new Vector3(f.x, 0.4 * u + (f.y || 0), f.z), [x, y] = this.screen(v), c = this.camera.matrixWorld.elements, [x1, y1] = this.screen(v.addScaledVector(new Vector3(c[0], c[1], c[2]), 0.95 * u));
+    return hypot(px - x, py - y) < max(26, hypot(x1 - x, y1 - y)) ? f : null;
+  }
   eye() { return this.camera.position; }
   screen(v) { const p = v.clone().project(this.camera); return [((p.x + 1) * innerWidth) / 2, ((1 - p.y) * innerHeight) / 2]; }
 
   // —— 镜头 ——
-  frameCamera(dt) {
-    const { view: v, camera: c } = this, aspect = innerWidth / innerHeight, tall = aspect < 0.85;
+  // 开始界面用的运镜：慢慢左右转、稍稍推近又拉远，上面留出放标题的地方；关掉就缓缓回到平常的位置
+  showcase(on = true) { this.scenic = on; if (on) this.shot = { on: true, w: this.cam ? 0 : 1, scenic: true }; else if (this.shot) this.shot.on = false; }
+  // 看哪儿、多近、哪块地方被界面挡着 → 镜头该在哪
+  framing(v, P) {
+    const c = this.camera, aspect = innerWidth / innerHeight, tall = aspect < 0.85;
     const [W, D] = this.size, az = v.az + (tall ? 0.95 : 0), el = clamp(v.el + (tall ? 0.12 : 0), 0.32, 1.3);
-    if (v.follow) { v.x += (v.follow.shown[2].x - v.x) * min(1, dt * 3); v.z += (v.follow.shown[2].z - v.z) * min(1, dt * 3); }
-    v.x = clamp(v.x, -W / 2, W / 2); v.z = clamp(v.z, -D / 2, D / 2);
     // 让整个围栏刚好装进画面里没被界面挡住的那一块（pad：上右下左，像素）
-    const w = innerWidth, h = innerHeight, P = this.pad || { t: h * 0.04, r: w * 0.05, b: h * 0.09, l: w * 0.05 }, hx = max(0.2, 1 - (P.l + P.r) / w), hy = max(0.2, 1 - (P.t + P.b) / h);
+    const w = innerWidth, h = innerHeight, hx = max(0.2, 1 - (P.l + P.r) / w), hy = max(0.2, 1 - (P.t + P.b) / h);
     const ty = Math.tan((c.fov * PI) / 360), tx = ty * aspect, H = this.data.solo ? 2.1 : 2.8, sa = Math.sin(az), ca = Math.cos(az), se = Math.sin(el), ce = Math.cos(el);
     const pts = [[-1, -1, H], [1, -1, H], [-1, 1, H], [1, 1, 1.3], [-1, -1, -0.5], [1, -1, -0.5], [-1, 1, -0.5], [1, 1, -0.5]].map(([i, j, y]) => { const X = i * (W / 2 + 0.2), Z = j * (D / 2 + 0.2), Y = y - 0.5, f = X * sa + Z * ca; return [X * ca - Z * sa, Y * ce - f * se, Y * se + f * ce]; });
     const box = (d) => { let x0 = 9, x1 = -9, y0 = 9, y1 = -9; for (const [r, u, n] of pts) { const k = 1 / max(0.5, d - n), x = r * k / tx, y = u * k / ty; x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y); } return [(x1 - x0) / 2, (y1 - y0) / 2, (x1 + x0) / 2, (y1 + y0) / 2]; };
     let lo = 6, hi = 120; for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2, e = box(m); if (e[0] > hx || e[1] > hy) lo = m; else hi = m; }
     // 凑近看的时候，看着的地方放在空处正中
     const e0 = box(hi), whole = clamp(2.2 - v.zoom * 1.2, 0, 1), sx = (P.l - P.r) / w - e0[2] * whole, sy = (P.b - P.t) / h - e0[3] * whole;
-    const goal = { az, el, d: hi / v.zoom, x: v.x, z: v.z, y: 0.5, sx, sy };
+    return { az, el, d: hi / v.zoom, x: v.x, z: v.z, y: 0.5, sx, sy };
+  }
+  frameCamera(dt) {
+    const { view: v, camera: c } = this, [W, D] = this.size, w = innerWidth, h = innerHeight, aspect = w / h;
+    if (v.follow) { v.x += (v.follow.shown[2].x - v.x) * min(1, dt * 3); v.z += (v.follow.shown[2].z - v.z) * min(1, dt * 3); }
+    v.x = clamp(v.x, -W / 2, W / 2); v.z = clamp(v.z, -D / 2, D / 2);
+    let P = this.pad || { t: h * 0.04, r: w * 0.05, b: h * 0.09, l: w * 0.05 }, S = this.shot;
+    if (this.box?.out && aspect < 0.85) P = { ...P, b: P.b + h * 0.08 }; // 竖屏时底下那排工具会盖住围栏外面的小纸箱，整个往上让一点
+    const goal = this.framing(v, P);
+    if (S) { // 临时的镜头叠在平常的上面，慢慢进、慢慢退；她自己动了镜头就让开
+      if (S.was && S.was !== this.viewKey()) S.on = false;
+      S.w = this.still ? +S.on : clamp(S.w + (S.on ? dt / 1.5 : -dt / 1.7), 0, 1); S.t = this.still ? 0 : (S.t || 0) + dt; // still：不要晃动的人，镜头直接到位
+      if (S.w <= 0 && !S.on) this.shot = null;
+      else {
+        const t = S.t, tall = aspect < 0.85, e = S.w * S.w * (3 - 2 * S.w), o = S.scenic
+          ? this.framing({ az: v.az + 0.26 * Math.sin(t * 0.09), el: 0.72 + 0.04 * Math.sin(t * 0.06 + 1), zoom: (tall ? 1.42 : 1.2) + 0.07 * Math.sin(t * 0.075), x: 0.5 * Math.sin(t * 0.07), z: 0.4 }, tall ? { t: h * 0.4, r: w * 0.03, b: h * 0.14, l: w * 0.03 } : { t: h * 0.34, r: w * 0.05, b: h * 0.06, l: w * 0.05 })
+          : this.framing({ ...v, x: S.x, z: S.z, zoom: S.zoom }, P);
+        for (const k in goal) goal[k] += (o[k] - goal[k]) * e;
+      }
+    }
     const q = this.cam ||= { ...goal }, e = 1 - Math.exp(-dt * 7);
     for (const k in goal) q[k] += (goal[k] - q[k]) * e;
     c.aspect = aspect; c.setViewOffset(w, h, (-q.sx * w) / 2, (q.sy * h) / 2, w, h);
@@ -427,13 +464,12 @@ export class Home {
   step(dt) {
     this.time += dt;
     if (this.later.length) { const due = this.later.filter((q) => q[0] <= this.time); if (due.length) { this.later = this.later.filter((q) => q[0] > this.time); for (const q of due) q[1](); } }
-    this.hand.update(dt);
     if (!this.editing) {
       for (const p of this.pets) p.update(dt);
       for (let n = 0; n < 3; n++) this.resolve(dt);
+      this.tendParcel(dt);
       for (const f of this.items) if (f.group.userData.cloth) this.drape(f, dt);
       if ((this.nextNoise -= dt) < 0) { this.nextNoise = 50 + random() * 70; const a = random() * 6.28; this.alert(Math.cos(a) * 9, Math.sin(a) * 7, 1); }
-      if (this.hand.on && (this.handNext -= dt) < 0) { this.handNext = 5 + random() * 4; const p = this.pets.filter((q) => q.free && q.doing !== 'hand').sort((a, b) => b.bond * random() - a.bond * random())[0]; if (p) p.interrupt(p.meetHand(), 'hand'); }
     }
     for (const s of this.shows) { s.t += dt; s.mesh.scale.setScalar(max(1e-3, s.s * min(1, (24 - s.t) * 2))); if (s.t > 24) { this.scene.remove(s.mesh); s.mesh.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); } } this.shows = this.shows.filter((s) => s.t <= 24);
     for (const t of this.treats) if (t.mesh.position.y > 0.07) { t.vy -= 14 * dt; t.mesh.position.y = max(0.06, t.mesh.position.y + t.vy * dt); if (t.mesh.position.y === 0.06 && t.vy < -2) { t.vy *= -0.32; t.mesh.position.y = 0.075; } t.mesh.rotation.x += dt * 4; }
@@ -464,10 +500,4 @@ export class Home {
     this.frameCamera(dt);
   }
 }
-
-function flood(nav, from, r) {
-  const { nx, nz, d, cell, size } = nav, seen = new Uint8Array(nx * nz), st = [nav.nearest(from.x, from.z, r)];
-  if (st[0] < 0) return () => false; seen[st[0]] = 1;
-  while (st.length) { const k = st.pop(), i = k % nx, j = (k - i) / nx; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = i + a, z = j + b, q = z * nx + x; if (x >= 0 && z >= 0 && x < nx && z < nz && !seen[q] && d[q] >= r) { seen[q] = 1; st.push(q); } } }
-  return (x, z) => { const k = nav.nearest(x, z, r); return k >= 0 && !!seen[k]; };
-}
+Object.assign(Home.prototype, arrival);

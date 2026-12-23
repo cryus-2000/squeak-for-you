@@ -14,7 +14,7 @@ export function createRoom(scene, home, lite) {
   scene.add(group);
   const std = (o) => new MeshStandardMaterial({ roughness: 0.8, ...o });
   // 桌面
-  const table = new Mesh(new PlaneGeometry(90, 70), std({ map: wood('#8f5f38', '#3f2110', [11, 9], 5), roughness: 0.62 }));
+  const table = new Mesh(new PlaneGeometry(139.09, 116.67), std({ map: wood('#8f5f38', '#3f2110', [17, 15], 5), roughness: 0.62 }));
   table.rotation.x = -Math.PI / 2; table.position.y = -0.5; table.receiveShadow = true; group.add(table);
   // 垫料
   const g = new PlaneGeometry(W, D, Math.round(W * 6), Math.round(D * 6)); g.rotateX(-Math.PI / 2);

@@ -20,6 +20,19 @@ function make(raw, { at = T0, seed = 1 } = {}) {
 const again = (w, o) => make(JSON.parse(JSON.stringify(w.sim.state)), { at: w.t, ...o });
 const V1 = { version: 1, which: 2, mute: false, night: true, music: true, pats: 63, rubbed: 7, seeds: 41, remainder: 3.2, noticed: true, owned: { blanket: true, cushion: false, lamp: true }, equipped: { blanket: true, cushion: false, lamp: false, nest: true, hood: false } };
 const OLD = Object.keys(V1);
+// 2.0 的存档：十二只都在，没有 here / steps；里面还有已经拿掉的“伸手”
+const TWO = {
+  ...V1, pats: 2087, auto: false, home: 'pearl', seen: T0 - 20 * HOUR, guide: 99, finale: 0,
+  homes: { rats: { food: 0.5, water: 0.5, clean: 0.6 }, syrian: { food: 0.4, water: 0.6, clean: 0.7 }, pearl: { food: 0.3, water: 0.6, clean: 0.5 }, striped: { food: 0.9, water: 0.9, clean: 0.9 } },
+  layouts: { rats: null, syrian: null, pearl: null, striped: null }, stock: { chew: 1 }, snacks: { corn: 5, berry: 2, yogurt: 0 }, bedding: { owned: { paper: true }, use: { rats: 'paper' } },
+  pets: PETS.map((_, i) => ({ xp: i * 9, used: { hand: 7, stroke: 4 }, counts: { hand: 3, rub: 40 }, gift: '', weighed: 0 })),
+  daily: { day: '2026-03-01', gifts: 0, prev: ['handsolo'], tasks: [{ kind: 'food', home: 'pearl', pet: null, have: 1, taken: true }, { kind: 'hand', home: 'rats', pet: null, have: 1, taken: false }, { kind: 'bath', home: null, pet: 10, have: 0, taken: false }] },
+  diary: [{ day: '2026-03-01', time: '20:11', text: '可可钻进你袖口，鼻子从另一边拱出来。', pets: [5], id: 'hand:p5.1' }], gifts: { button: { n: 1, pet: 8, day: '2026-03-01' } },
+};
+const FULL = { ...V1, guide: 99 }; // 只要有一个 2.0 的字段就算
+const START = store.START, ORDER = store.ORDER, GATES = store.GATES, ALL = 4095, bits = (a) => a.reduce((n, i) => n | (1 << i), 0);
+const said = (s) => [s.visit(), s.hello().line, ...HOMES.flatMap((h) => s.comfort(h.key)?.notes || []), ...s.today().map((q) => q.text), ...s.diary().map((q) => q.text), ...[undefined, 'rats', ...s.homes()].flatMap((h) => s.shop(h).map((q) => q.why)), ...s.gifts().flatMap((g) => g.from), s.guide()?.text || '', s.next()?.text || '', s.headcount('rats'), Object.values(s.restartText()).join('')];
+const clean = (s, more = []) => { const gone = PETS.filter((_, i) => !s.here(i)); for (const t of [...said(s), ...more]) for (const p of gone) assert(!t.includes(p.name), `${p.name}还没来：${t}`); };
 
 const tests = {
   '家具表和小窝的 CATALOG 一致'() {
@@ -48,8 +61,8 @@ const tests = {
     const blank = readSave({}), shape = (v) => (Array.isArray(v) ? 'array' : typeof v);
     const check = (raw) => {
       const s = readSave(raw); assert.deepEqual(Object.keys(s), Object.keys(blank)); for (const k in blank) assert.equal(shape(s[k]), shape(blank[k]), k);
-      const w = make(raw); w.sim.visit(); w.sim.tick(1); for (const h of HOMES) { const c = w.sim.comfort(h.key); assert(c.score >= 0 && c.score <= 100 && c.notes.length); w.sim.shop(h.key); }
-      w.sim.stroke(0, 6, true); w.sim.event('treat', { pet: 1, food: 'seed' }); assert.equal(w.sim.today().length, 3); w.sim.diary(); w.sim.gifts(); PETS.forEach((_, i) => { w.sim.likes(i); assert(w.sim.weigh(i).g > 0); assert(w.sim.bond(i).level >= 0); });
+      const w = make(raw); w.sim.visit(); w.sim.tick(1); for (const h of HOMES) { const c = w.sim.comfort(h.key); assert(w.sim.homes().includes(h.key) ? c.score >= 0 && c.score <= 100 && c.notes.length : c === null); w.sim.shop(h.key); }
+      w.sim.stroke(0, 6, true); w.sim.event('treat', { pet: 1, food: 'seed' }); assert.equal(w.sim.today().length, 3); w.sim.diary(); w.sim.gifts(); clean(w.sim, w.lines.map((q) => q.text)); w.sim.next(); w.sim.welcome(); assert.equal(w.sim.state.here & bits(START), bits(START)); PETS.forEach((_, i) => { w.sim.likes(i); if (w.sim.here(i)) assert(w.sim.weigh(i).g > 0); else assert.equal(w.sim.weigh(i), null); assert(w.sim.bond(i).level >= 0); });
       assert(!/NaN|Infinity|undefined/.test(JSON.stringify(w.sim.state))); JSON.parse(JSON.stringify(w.sim.state), (k, v) => { assert(v !== null || ['pet', 'home', 'rats', 'syrian', 'pearl', 'striped'].includes(k), k); return v; });
     };
     for (const j of junk) { check(j); for (const k of Object.keys(blank)) { const b = base(); b[k] = j; check(b); if (b[k] !== j || !blank[k] || typeof blank[k] !== 'object') continue; } }
@@ -92,27 +105,27 @@ const tests = {
   '今天的小事总是做得到'() {
     const seen = new Set();
     for (let n = 0; n < 400; n++) {
-      const w = make(n % 2 ? V1 : {}, { seed: n + 1, at: T0 + n * DAY }), s = w.sim;
+      const w = make([{}, FULL, V1, { ...V1, steps: 9, here: bits([...START, 9]) }][n % 4], { seed: n + 1, at: T0 + n * DAY }), s = w.sim;
       if (n % 3 === 0) s.state.pets.forEach((p, i) => (p.xp = i * 25));
-      if (n % 5 === 0) { const bare = [{ key: 'bowl', x: 1, z: 1, r: 0 }, { key: 'bottle', x: 3, z: 1, r: 0 }]; for (const h of HOMES) s.setLayout(h.key, bare); }
+      if (n % 5 === 0) { const bare = [{ key: 'bowl', x: 1, z: 1, r: 0 }, { key: 'bottle', x: 3, z: 1, r: 0 }]; for (const h of s.homes()) s.setLayout(h.key, bare); }
       if (n % 5 === 1) s.setLayout('rats', ['bowl', 'bottle', 'house', 'dig', 'shelf', 'peas', 'box', 'chew', 'wheel'].map((key, i) => ({ key, x: i - 4, z: 0, r: 0 })));
-      if (n % 4 === 0) s.state.homes.pearl.clean = 0.3;
+      if (n % 3 === 0) for (const h of s.homes()) s.state.homes[h].clean = 0.3;
       s.state.daily.tasks = []; // 换了条件，重新抽一回
       const list = s.today(); assert.deepEqual(list.map((q) => q.id), ['care', 'play', 'watch']);
       for (const q of list) {
         seen.add(q.kind); assert(!/[{}]|undefined/.test(q.text), q.text);
         const keys = (s.layout(q.home) || goods.DEFAULT_KEYS[HOMES.find((h) => h.key === q.home).solo ? 'hamster' : 'rats'].map((key) => ({ key }))).map((p) => p.key), pets = q.pet !== null ? [q.pet] : HOMES.find((h) => h.key === q.home).pets;
         const need = { wheel: 'wheel', ratwheel: 'wheel', bath: 'sand', tunnel: 'tunnel', hammock: 'hammock', lookout: 'shelf', peas: 'peas', hide: 'box', chew: 'chew', ratdig: 'dig', nestplay: 'house' }[q.kind]; if (need) assert(keys.includes(need), q.kind);
-        if (q.kind.startsWith('hand')) assert(pets.some((i) => s.bond(i).level >= 2));
+        for (const [i, p] of PETS.entries()) if (!s.here(i)) assert(q.pet !== i && !q.text.includes(p.name)); assert(s.homes().includes(q.home));
         // 真的照着做一遍
         const p = pets[0], b = pets[1];
-        const doIt = { food: () => s.refill(q.home, 'food'), water: () => s.refill(q.home, 'water'), clean: () => s.clean(q.home), weigh: () => s.weigh(p), stroke: () => s.stroke(p, 5, false), favourite: () => s.stroke(p, 5, true), treatsolo: () => s.closeAct(p, 'feed'), treat: () => s.event('treat', { pet: p, food: 'berry' }), nestplay: () => s.event('nest', { pet: p }), handsolo: () => s.event('hand', { pet: p }), tickle: () => s.closeAct(p, 'tickle'), wave: () => s.closeAct(p, 'wave'), peek: () => s.closeAct(p, 'peek'), stand: () => s.closeAct(p, 'stand'), drinks: () => s.event('drink', { pet: p }), eats: () => s.event('eat', { pet: p }), ratwheel: () => s.event('wheel', { pet: p }), digsolo: () => s.event('dig', { pet: p }), ratdig: () => s.event('dig', { pet: p }) }[q.kind] || (() => s.event(q.kind, { pet: p, with: b === undefined ? undefined : [b] }));
+        const doIt = { food: () => s.refill(q.home, 'food'), water: () => s.refill(q.home, 'water'), clean: () => s.clean(q.home), weigh: () => s.weigh(p), stroke: () => s.stroke(p, 5, false), favourite: () => s.stroke(p, 5, true), treatsolo: () => s.closeAct(p, 'feed'), treat: () => s.event('treat', { pet: p, food: 'berry' }), nestplay: () => s.event('nest', { pet: p }), tickle: () => s.closeAct(p, 'tickle'), wave: () => s.closeAct(p, 'wave'), peek: () => s.closeAct(p, 'peek'), stand: () => s.closeAct(p, 'stand'), drinks: () => s.event('drink', { pet: p }), eats: () => s.event('eat', { pet: p }), ratwheel: () => s.event('wheel', { pet: p }), digsolo: () => s.event('dig', { pet: p }), ratdig: () => s.event('dig', { pet: p }) }[q.kind] || (() => s.event(q.kind, { pet: p, with: b === undefined ? undefined : [b] }));
         for (let k = 0; k < 8; k++) doIt(); const now = s.today().find((t) => t.id === q.id); assert(now.done, q.kind + ' ' + q.text); assert.equal(now.have, now.need); const s0 = s.state.seeds; assert.equal(s.take(q.id), q.reward); assert.equal(s.take(q.id), 0); assert.equal(s.state.seeds, s0 + q.reward);
       }
     }
     assert.deepEqual(Object.keys(copy.TASKS).filter((k) => !seen.has(k)), []);
     // 不想做可以换
-    { const { sim } = make(V1), a = sim.today(); assert(sim.swap('watch')); const b = sim.today(); assert.notEqual(a[2].kind, b[2].kind); assert.equal(a[0].kind, b[0].kind); sim.state.daily.tasks[0].have = 99; assert.equal(sim.swap('care'), false); assert.equal(sim.swap('x'), false); }
+    { const { sim } = make(FULL), a = sim.today(); assert(sim.swap('watch')); const b = sim.today(); assert.notEqual(a[2].kind, b[2].kind); assert.equal(a[0].kind, b[0].kind); sim.state.daily.tasks[0].have = 99; assert.equal(sim.swap('care'), false); assert.equal(sim.swap('x'), false); }
     // 家具半路收走，换一件做得到的
     const w = make(V1); w.sim.state.daily.tasks[2] = { kind: 'hammock', home: 'rats', pet: null, have: 0, taken: false }; w.sim.setLayout('rats', [{ key: 'bowl', x: 1, z: 1, r: 0 }, { key: 'bottle', x: 3, z: 1, r: 0 }]); assert.notEqual(w.sim.today()[2].kind, 'hammock');
   },
@@ -123,7 +136,7 @@ const tests = {
     const v = make({}); v.sim.state.pets[0].xp = 1e6; assert.deepEqual([v.sim.bond(0).level, v.sim.bond(0).progress], [5, 1]); assert.equal(v.sim.bond(99), null);
   },
   '买、收、摆、换垫料'() {
-    const w = make({ ...V1, seeds: 100 }), s = w.sim, item = (k, h) => s.shop(h).find((q) => q.key === k);
+    const w = make({ ...FULL, seeds: 100 }), s = w.sim, item = (k, h) => s.shop(h).find((q) => q.key === k);
     assert(item('dig', 'rats').locked); assert.match(item('dig', 'rats').why, /愿意靠近/); assert.equal(s.buy('dig', 'rats').ok, false); assert.equal(s.buy('hammock', 'syrian').ok, false); assert.equal(s.buy('chew').ok, false);
     let r = s.buy('chew', 'rats'); assert.deepEqual([r.ok, r.cost, r.from], [true, 2, 'new']); assert.equal(s.state.seeds, 98);
     assert(s.store('chew', 'rats')); assert.equal(item('chew', 'rats').stock, 1); r = s.buy('chew', 'pearl'); assert.deepEqual([r.ok, r.cost, r.from], [true, 0, 'stock']); assert.equal(item('chew', 'rats').stock, 0);
@@ -133,7 +146,7 @@ const tests = {
     assert.equal(s.buy('cushion').cost, 5); assert(s.state.owned.cushion && s.state.equipped.cushion); const poor = make({ ...V1, seeds: 1 }); assert.equal(poor.sim.buy('chew', 'rats').why, '还差 1 颗瓜子');
   },
   '舒适度的建议照做就能到 100'() {
-    const w = make({ ...V1, seeds: 500 }); w.sim.state.pets.forEach((p) => (p.xp = 400));
+    const w = make({ ...FULL, seeds: 500 }); w.sim.state.pets.forEach((p) => (p.xp = 400));
     for (const h of HOMES) {
       const a = w.sim.comfort(h.key); w.sim.refill(h.key, 'food'); w.sim.refill(h.key, 'water'); w.sim.clean(h.key); assert(w.sim.comfort(h.key).score >= a.score);
       const k = [...goods.DEFAULT_KEYS[h.solo ? 'hamster' : 'rats'], 'dig', 'chew', 'millet']; w.sim.setLayout(h.key, k.map((key, i) => ({ key, x: i / 4, z: 0, r: 0, nest: 2 })));
@@ -142,35 +155,35 @@ const tests = {
     assert.equal(w.sim.comfort('x'), null);
   },
   '仓鼠不会被写进群居的事，乱七八糟的事件不出错'() {
-    const w = make(V1); for (const k of ['groom', 'huddle', 'play', 'chase', 'greet']) w.sim.event(k, { pet: 9, with: [10] }); w.sim.event('steal', { pet: 9, with: [0] }); assert.equal(w.sim.diary().length, 0);
+    const w = make(FULL); for (const k of ['groom', 'huddle', 'play', 'chase', 'greet']) w.sim.event(k, { pet: 9, with: [10] }); w.sim.event('steal', { pet: 9, with: [0] }); assert.equal(w.sim.diary().length, 0);
     for (const k of ['eat', 'nope', '__proto__', 'toString', 5, null, undefined]) for (const d of [undefined, null, 5, {}, { pet: -1 }, { pet: 'a' }, { pet: 1.5 }, { pet: 0, with: 'x', item: '__proto__', food: 'toString' }, { pet: 0, with: [0, 0, 99], sec: NaN }]) w.sim.event(k, d);
     w.sim.closeAct(0, 'constructor'); w.sim.closeAct(77, 'feed'); w.sim.closeAct(9, 'tickle'); assert.equal(w.sim.weigh(77), null); assert.equal(w.sim.diary().some((q) => /挠布丁/.test(q.text)), false);
   },
   '日记：一天不超过 14 条、不重样，只留 30 天，模板都能填满'() {
-    const w = make(V1, { seed: 9 }), r = rng(3), kinds = [...Object.keys(copy.LINES)]; let total = 0; const texts = new Set();
+    const w = make(FULL, { seed: 9 }), r = rng(3), kinds = [...Object.keys(copy.LINES)]; let total = 0; const texts = new Set();
     for (let d = 0; d < 45; d++) {
       w.t = T0 + d * DAY; for (let k = 0; k < 500; k++) {
         w.t += 20e3 + r() * 40e3; const pet = Math.floor(r() * 12), mates = [0, 1, 2, 3, 4, 5, 6, 7, 8].filter((j) => j !== pet && r() < 0.3), kind = kinds[Math.floor(r() * kinds.length)];
         if (['tickle', 'wave', 'peek', 'stand'].includes(kind)) w.sim.closeAct(pet, kind); else w.sim.event(kind, { pet, with: mates, item: 'house', food: 'corn', sec: 8 });
       }
-      const mine = w.sim.diary().filter((q) => q.day === w.sim.state.daily.day); assert(mine.length >= 8 && mine.length <= 14, mine.length); assert.equal(new Set(mine.map((q) => q.text)).size, mine.length); const ids = w.sim.state.diary.filter((q) => q.day === w.sim.state.daily.day).map((q) => q.id); const plain = ids.filter((x) => !/^(lv|secret|gift)/.test(x)); assert.equal(new Set(plain).size, plain.length); total += mine.length; mine.forEach((q) => texts.add(q.text));
+      const mine = w.sim.diary().filter((q) => q.day === w.sim.state.daily.day); assert(mine.length >= 8 && mine.length <= 14, mine.length); assert.equal(new Set(mine.map((q) => q.text)).size, mine.length); const ids = w.sim.state.diary.filter((q) => q.day === w.sim.state.daily.day).map((q) => q.id); const plain = ids.filter((x) => !/^(lv|secret|gift|new)/.test(x)); assert.equal(new Set(plain).size, plain.length); total += mine.length; mine.forEach((q) => texts.add(q.text));
       for (const q of mine) { assert(!/[{}]|undefined|NaN/.test(q.text), q.text); assert(q.pets.length); }
     }
     assert(new Set(w.sim.diary().map((q) => q.day)).size <= 30); const kb = JSON.stringify(w.sim.state).length / 1024; assert(kb < 90, kb); return `45 天 ${total} 条，不同的句子 ${texts.size} 句，存档 ${kb.toFixed(0)}K 字符`;
   },
   '小收藏：18 种都有鼠会送，3 级以上才送，一天至多两件'() {
     for (let i = 0; i < 12; i++) assert(goods.GIFTS.filter((g) => g.from.includes(i)).length >= 3, PETS[i].name); assert(goods.GIFTS.length >= 12); assert.equal(new Set(goods.GIFTS.map((g) => g.key)).size, goods.GIFTS.length);
-    const w = make(V1); assert.equal(w.sim.event('gift', { pet: 5 }), null); w.sim.state.pets.forEach((p) => (p.xp = 400)); let days = 0;
+    const w = make(FULL); assert.equal(w.sim.event('gift', { pet: 5 }), null); w.sim.state.pets.forEach((p) => (p.xp = 400)); let days = 0;
     while (w.sim.gifts().some((g) => !g.found) && days < 60) { const had = w.sim.gifts().reduce((n, g) => n + g.count, 0); for (let i = 0; i < 12; i++) if (w.sim.event('gift', { pet: (i * 5 + days) % 12 })) w.sim.event('gift', { pet: (i * 5 + days) % 12 }); assert(w.sim.gifts().reduce((n, g) => n + g.count, 0) - had <= 2); w.t += DAY; days++; }
     assert(days < 60); return `全是最熟的话 ${days} 天集齐`;
   },
   '新玩家引导一句一句走，做了就过'() {
-    const w = make({}), s = w.sim; assert.match(s.visit(), /九只大鼠/); assert.equal(s.guide().id, 'refill'); s.refill('rats', 'food'); assert.equal(s.guide().id, 'close'); assert.match(s.guide().text, /摸摸糯米/); s.closeAct(0, 'wave'); s.stroke(0, 3, false); assert.equal(s.guide().id, 'close'); s.stroke(0, 2.1, false); assert.equal(s.guide().id, 'treat'); s.event('treat', { pet: 1, food: 'seed' }); assert.equal(s.guide().id, 'touch'); s.event('petted', { pet: 0, sec: 6 }); assert.equal(s.guide().id, 'task'); s.state.daily.tasks[0].have = 9; s.take('care'); assert.equal(s.guide(), null); assert.equal(again(w).sim.guide(), null);
+    const w = make({}), s = w.sim; assert.match(s.visit(), /五只大鼠/); assert.equal(s.guide().id, 'refill'); s.refill('rats', 'food'); assert.equal(s.guide().id, 'close'); assert.match(s.guide().text, /摸摸糯米/); s.closeAct(0, 'wave'); s.stroke(0, 3, false); assert.equal(s.guide().id, 'close'); s.stroke(0, 2.1, false); assert.equal(s.guide().id, 'treat'); s.event('treat', { pet: 1, food: 'seed' }); assert.equal(s.guide().id, 'touch'); s.event('petted', { pet: 0, sec: 6 }); assert.equal(s.guide().id, 'task'); s.state.daily.tasks[0].have = 9; s.take('care'); assert.equal(s.guide(), null); assert.equal(again(w).sim.guide(), null);
     s.restartGuide(); assert.equal(s.guide().id, 'refill'); s.passGuide(); assert.equal(s.guide().id, 'close'); s.skipGuide(); assert.equal(s.guide(), null); s.passGuide(); assert.equal(s.guide(), null);
   },
   '抱着摸过的一定进日记，满了也挤得进去'() {
     for (let n = 1; n < 40; n++) {
-      const w = make(V1, { seed: n }), s = w.sim, pet = n % 12, mine = () => s.diary().filter((q) => q.pets[0] === pet && copyOf(q.text));
+      const w = make(FULL, { seed: n }), s = w.sim, pet = n % 12, mine = () => s.diary().filter((q) => q.pets[0] === pet && copyOf(q.text));
       const copyOf = (t) => s.state.diary.some((q) => q.text === t && q.id.startsWith('close:'));
       if (n % 3 === 0) for (let k = 0; k < 600; k++) { w.t += 60e3; s.event(['eat', 'dig', 'wheel', 'nest', 'sleep', 'toy', 'treat'][k % 7], { pet: (pet + 1 + (k % 7)) % 12, item: 'house', food: 'corn' }); }
       s.stroke(pet, 4, true); assert.equal(mine().length, 0); w.t += 9000; s.tick(1); assert.equal(mine().length, 0); // 才四秒，不写
@@ -190,8 +203,8 @@ const tests = {
   },
   '十二只都摸过的那句话，从哪条路凑齐都不丢'() {
     const most = ((1 << 12) - 1) & ~(1 << 11), ways = [(s) => s.touch(11), (s) => s.event('petted', { pet: 11, sec: 2 }), (s) => s.closeAct(11, 'feed'), (s) => s.stroke(11, 1, false)];
-    for (const go of ways) { const w = make({ ...V1, pats: most }); assert.equal(w.sim.finale(), ''); go(w.sim); assert.match(w.sim.finale(), /我也是/); const v = again(w); assert.match(v.sim.finale(), /我也是/); v.sim.finaleSeen(); assert.equal(v.sim.finale(), ''); assert(v.sim.diary().some((q) => /我也是/.test(q.text))); assert.equal(again(v).sim.finale(), ''); }
-    assert.match(make({ ...V1, pats: 4095 }).sim.finale(), /我也是/); // 早就凑齐、没看到的
+    for (const go of ways) { const w = make({ ...FULL, pats: most }); assert.equal(w.sim.finale(), ''); go(w.sim); assert.match(w.sim.finale(), /我也是/); const v = again(w); assert.match(v.sim.finale(), /我也是/); v.sim.finaleSeen(); assert.equal(v.sim.finale(), ''); assert(v.sim.diary().some((q) => /我也是/.test(q.text))); assert.equal(again(v).sim.finale(), ''); }
+    assert.match(make({ ...FULL, pats: 4095 }).sim.finale(), /我也是/); // 早就凑齐、没看到的
   },
   '没吃的零食能退回罐子'() {
     const { sim } = make(V1); assert(sim.useSnack('berry')); assert.equal(sim.state.snacks.berry, 4); assert(sim.returnSnack('berry')); assert.equal(sim.state.snacks.berry, 5); assert.equal(sim.returnSnack('seed'), false); assert.equal(sim.returnSnack('x'), false);
@@ -207,17 +220,146 @@ const tests = {
     } finally { global.localStorage = saved; }
   },
   '体重在合理范围，天天有点出入'() {
-    const w = make(V1), lim = [[250, 350], [250, 350], [450, 600], [140, 200], [250, 350], [250, 350], [450, 600], [250, 350], [250, 350], [120, 150], [35, 50], [35, 50]], all = new Set();
+    const w = make(FULL), lim = [[250, 350], [250, 350], [450, 600], [140, 200], [250, 350], [250, 350], [450, 600], [250, 350], [250, 350], [120, 150], [35, 50], [35, 50]], all = new Set();
     for (let d = 0; d < 30; d++) { lim.forEach(([a, b], i) => { const q = w.sim.weigh(i); assert(q.g >= a && q.g <= b, PETS[i].name + q.g); assert(!/[{}]/.test(q.text)); if (!i) all.add(q.g); }); w.t += DAY; } assert(all.size > 3);
   },
   '开门那句各种情况都通顺'() {
-    const out = new Set(); for (let n = 0; n < 300; n++) { const w = make(V1, { seed: n + 1 }); w.sim.visit(); if (n % 2) { w.sim.refill('rats', 'food'); w.sim.refill('rats', 'water'); } w.t += [1e4, 1, 4, 11, 13, 25, 100][n % 7] * (n % 7 ? HOUR : 1); const t = w.sim.visit(); assert(t && !/[{}]|undefined/.test(t)); out.add(t); } assert(out.size > 40);
+    const out = new Set(); for (let n = 0; n < 300; n++) { const w = make(n % 3 ? FULL : V1, { seed: n + 1 }); w.sim.visit(); if (n % 2) { w.sim.refill('rats', 'food'); w.sim.refill('rats', 'water'); } w.t += [1e4, 1, 4, 11, 13, 25, 100][n % 7] * (n % 7 ? HOUR : 1); const t = w.sim.visit(); assert(t && !/[{}]|undefined/.test(t)); out.add(t); } assert(out.size > 40);
   },
   '文案干净'() {
     const all = []; (function walk(v) { if (typeof v === 'string') all.push(v); else if (v && typeof v === 'object') Object.values(v).forEach(walk); })({ copy, GIFTS: goods.GIFTS });
-    for (const t of all) assert(!/治愈|温馨|陪伴|每一天|！|守护|美好|小确幸|萌|\p{Extended_Pictographic}/u.test(t), t);
+    for (const t of all) assert(!/治愈|温馨|陪伴|每一天|！|袖口|手心|守护|美好|小确幸|萌|\p{Extended_Pictographic}/u.test(t), t);
     const lines = all.filter((t) => t.length > 8); assert.equal(new Set(lines).size, lines.length, lines.find((t, i) => lines.indexOf(t) !== i)); copy.OWN.forEach((o, i) => { for (const [k, v] of Object.entries(o)) { assert(copy.LINES[k], k); for (const l of v) assert((Array.isArray(l) ? l[1] : l).includes(PETS[i].name), l); } });
     assert.equal(copy.OWN.length, 12); assert.equal(copy.CLOSE.length, 12); assert.equal(copy.LIKES.length, 12); return `${lines.length} 句`;
+  },
+
+  // —— 一位一位来 ——
+  '新玩家：先是五只，下一位只有一个剪影，没开的家不掉粮水'() {
+    const w = make(null), s = w.sim, st = s.state; assert.equal(st.here, bits([0, 1, 2, 3, 5])); assert.equal(st.steps, 0); assert.deepEqual(s.homes(), ['rats']); assert.deepEqual(s.residents('rats'), START); assert.deepEqual(s.residents('pearl'), []); assert.equal(s.headcount('rats'), '五只大鼠');
+    const q = s.next(); assert.deepEqual([q.i, q.have, q.need, q.ready, q.progress], [9, 0, 8, false, 0]); assert.equal(s.welcome(), null); assert.equal(s.hello().fresh, true); assert.match(s.hello().line, /莉莉/); clean(s);
+    assert.deepEqual([...START, ...ORDER].sort((a, b) => a - b), PETS.map((_, i) => i)); assert.deepEqual(GATES, [8, 20, 36, 56, 80, 108, 140]);
+    for (const f of [() => s.stroke(9, 5), () => s.event('petted', { pet: 9, sec: 50 }), () => s.closeAct(9, 'feed'), () => s.touch(9), () => s.weigh(9), () => s.event('treat', { pet: 4, food: 'seed' }), () => s.refill('pearl', 'food'), () => s.clean('syrian')]) f();
+    assert.deepEqual([st.steps, st.pats, st.pets[9].xp, st.pets[4].xp, st.seeds], [0, 0, 0, 0, 0]); assert.equal(s.setLayout('pearl', null), false); assert.equal(s.buy('chew', 'pearl').ok, false); assert.equal(s.comfort('pearl'), null);
+    assert(!s.shop().some((g) => g.only === 'hamster')); // 还没有仓鼠，不卖浴沙盆
+    w.t += 40 * DAY; s.tick(1); assert.deepEqual(st.homes.pearl, { food: 1, water: 1, clean: 1 }); assert(st.homes.rats.food < 0.1);
+    st.steps = 8; const r = s.welcome(); assert.deepEqual([r.i, r.home, r.solo, r.name], [9, 'syrian', true, '布丁']); assert.equal(s.care('syrian').food, 1); w.t += 10 * HOUR; s.tick(1); assert(s.care('syrian').food < 0.6); assert.equal(s.care('pearl').food, 1); assert(s.shop().some((g) => g.only === 'hamster'));
+  },
+  '脚印：只涨不减，花瓜子不扣，各样有上限'() {
+    const w = make(null), s = w.sim, st = s.state; s.stroke(0, 4.9); assert.equal(st.steps, 0); s.stroke(0, 0.1); assert.equal(st.steps, 1); s.event('petted', { pet: 1, sec: 15 }); assert.equal(st.steps, 4); assert.equal(st.seeds, 4);
+    assert(s.buy('chew', 'rats').ok); assert.equal(st.seeds, 2); assert.equal(st.steps, 4);
+    st.daily.tasks = []; const plus = (f) => { const a = st.steps, d = st.daily.did.task || 0; f(); return st.steps - a - 2 * ((st.daily.did.task || 0) - d); };
+    assert.equal(plus(() => s.refill('rats', 'food')), 2); assert.equal(plus(() => s.refill('rats', 'food')), 0); // 满的，不算
+    assert.equal(plus(() => s.closeAct(0, 'berry')), 2); assert.equal(plus(() => s.weigh(0)), 2); assert.equal(plus(() => s.closeAct(0, 'scale')), 0);
+    assert.equal(plus(() => { for (let i = 0; i < 9; i++) s.closeAct(0, 'berry'); }), 4); assert.equal(plus(() => { for (let i = 0; i < 9; i++) s.event('toy', { pet: 0 }); }), 5);
+    const a = st.steps; w.t += DAY; s.tick(1); assert.equal(st.steps, a + 10); s.tick(1); assert.equal(st.steps, a + 10); assert.equal(plus(() => s.closeAct(0, 'berry')), 2);
+    const t = s.today(); const b = st.steps; st.daily.tasks[1] = { kind: 'wave', home: null, pet: 0, have: 0, taken: false }; s.closeAct(0, 'wave'); assert.equal(st.steps, b + 4); s.take('play'); assert.equal(st.steps, b + 4); assert.equal(t.length, 3);
+  },
+  '一位一位来：欢迎只有一次，同时只有一位，不看也不丢'() {
+    for (let n = 0; n < 12; n++) {
+      let w = make(null, { seed: n + 1 }), came = [], r = rng(n + 9);
+      for (let k = 0; k < 4000 && came.length < 7; k++) {
+        const s = w.sim, q = s.next(), here = s.state.here; s.stroke(START[k % 5], 1 + r() * 4); w.t += 4000;
+        assert(s.next() && s.next().i === q.i); assert(s.state.here === here); if (k % 7 === 0) clean(s, w.notices);
+        if (r() < 0.05) { const was = JSON.stringify(s.next()); w = again(w, { seed: k }); assert.equal(JSON.stringify(w.sim.next()), was); }
+        if (w.sim.next().ready && r() < 0.2) { const i = w.sim.next().i, a = w.sim.welcome(); assert.equal(a.i, i); came.push(i); assert(w.sim.here(i)); assert.notEqual(w.sim.next()?.i, i); w = again(w, { seed: k }); assert(w.sim.here(i)); }
+      }
+      assert.deepEqual(came, ORDER); assert.equal(w.sim.next(), null); assert.equal(w.sim.welcome(), null); assert.equal(w.sim.state.here, ALL); assert.equal(w.sim.homes().length, 4); assert.equal(w.sim.headcount('rats'), '九只大鼠');
+      for (const i of ORDER) assert.equal(w.sim.diary().filter((q) => q.text.startsWith(PETS[i].name + '坐着小纸箱来了')).length, 1);
+    }
+  },
+  '纸箱：手停下来才提一次，关掉再开还在'() {
+    const w = make(null), s = w.sim, box = () => w.notices.filter((t) => /纸箱/.test(t)).length; for (let k = 0; k < 60; k++) { s.stroke(0, 1); w.t += 1000; if (k % 2) s.tick(2); } assert(s.next().ready); assert.equal(box(), 0);
+    for (let k = 0; k < 10; k++) { w.t += 2000; s.tick(2); } assert.equal(box(), 1); assert.equal(box(), 1);
+    const v = again(w); assert.equal(v.sim.next().ready, true); assert.match(v.sim.visit(), /纸箱/); assert.match(v.sim.hello().line, /纸箱/); v.t += 6e4; v.sim.tick(1); assert.equal(v.notices.filter((t) => /纸箱/.test(t)).length, 0);
+    // 够好几位了也是一位一位提，中间歇一口气
+    s.state.steps = 40; s.welcome(); assert(s.next().ready); s.tick(1); assert.equal(box(), 1); w.t += 16e3; s.tick(1); assert.equal(box(), 2);
+    // 放回窝里也算停下来
+    const u = make(null); u.sim.state.steps = 8; u.sim.stroke(0, 1); u.sim.rise(); u.t += 1000; u.sim.tick(1); assert.equal(u.notices.length, 0); u.t += 3000; u.sim.tick(1); assert.equal(u.notices.length, 1);
+  },
+  '1.x 存档：原来五只加可可，摸过的都在，瓜子不折算'() {
+    const base = { ...V1, seeds: 5000 }; for (const [pats, rubbed, more] of [[0, 0, []], [7, 5, []], [31, 31, []], [63, 7, []], [1 << 9, 0, [9]], [0, 1 << 11, [11]], [ALL, 0, [6, 7, 8, 9, 10, 11]]]) {
+      const w = make({ ...base, pats, rubbed }), st = w.sim.state; assert.equal(st.here, bits([0, 1, 2, 3, 4, 5, ...more])); assert.equal(st.steps, 0); assert.equal(st.seeds, 5000); if (!more.length) { assert.equal(w.sim.next().i, 9); assert.equal(w.sim.next().ready, false); } clean(w.sim);
+      assert.equal(again(w).sim.state.here, st.here);
+    }
+    const w = make(base); w.sim.state.steps = 8; w.sim.welcome(); const q = w.sim.next(); assert.deepEqual([q.i, q.need, q.progress], [6, 36, 0]);
+  },
+  '2.0 存档：十二只都留着，“伸手”换成别的'() {
+    for (const raw of [TWO, FULL, { ...V1, home: 'rats' }, { ...V1, pets: null }, { ...V1, seen: 5 }]) { const s = readSave(raw); assert.equal(s.here, ALL); }
+    const w = make(TWO), s = w.sim, st = s.state; assert.equal(s.next(), null); assert.equal(s.welcome(), null); assert.equal(st.home, 'pearl'); assert.equal(st.seeds, TWO.seeds + 3); // 做完没收的伸手，瓜子照给
+    assert(st.homes.pearl.food < 0.3); st.pets.forEach((p, i) => assert.equal(p.xp, i * 9)); assert.match(s.diary()[0].text, /袖口/); assert(!s.today().some((q) => /hand/.test(q.kind))); assert.equal(s.gifts()[0].count, 1); assert.equal(s.event('hand', { pet: 0 }), null);
+    const same = make({ ...TWO, daily: { ...TWO.daily, day: '2026-03-02' } }); assert.equal(same.sim.state.seeds, TWO.seeds + 3); assert(!same.sim.today().some((q) => /hand/.test(q.kind))); assert.equal(again(same).sim.state.seeds, TWO.seeds + 3);
+    st.pats = ALL & ~2; assert.equal(s.finale(), ''); s.touch(1); assert.match(s.finale(), /我也是/);
+  },
+  'here / steps 坏了：到了的不收回，别的照常来'() {
+    const w = make(null); w.sim.state.steps = 40; for (let k = 0; k < 3; k++) w.sim.welcome(); w.sim.stroke(9, 30); const good = JSON.parse(JSON.stringify(w.sim.state)), here = bits([...START, 9, 4, 6]); assert.equal(good.here, here); assert.equal(w.sim.next().i, 10);
+    for (const j of [undefined, null, 'x', NaN, -1, 1.5, 1e308, [], {}, true, 0, 4096]) {
+      const a = readSave({ ...good, here: j }); assert.equal(a.here & bits([...START, 9]), bits([...START, 9])); assert.equal(a.steps, good.steps); // 摸过的、日记里写过的都认得出来
+      assert.equal(a.here, here);
+      const b = readSave({ ...good, steps: j }); assert.equal(b.here, here); assert(b.steps >= 0 && Number.isSafeInteger(b.steps)); if (!(j >= 0) || typeof j !== 'number') assert.equal(b.steps, 36);
+      const c = readSave({ ...good, here: j, steps: 'x' }); assert.equal(c.here, ALL); // 两样都坏，宁可多留
+      readSave({ ...good, since: j, seenNew: j });
+    }
+    assert.equal(readSave({ ...good, here: bits(START) }).here, here); assert.equal(readSave({ ...good, here: 1 }).here, here); // 少了几位，按摸过的和日记补回来
+    const s = readSave({ ...readSave(null), which: 7, home: 'pearl' }); assert.equal(s.which, 0); assert.equal(s.home, 'rats');
+  },
+  '两个页面同时等着一只纸箱，只算一次'() {
+    const saved = global.localStorage, mem = {}; global.localStorage = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => (mem[k] = String(v)) };
+    const open = () => { const x = new Module('tab'); x._compile(code, path.join(root, 'sim.bundle.cjs')); const e = x.exports, state = e.store.loadSave(); return { e, last: null, sim: null, go() { this.sim = e.createSim({ save: state, now: () => T0, random: rng(4), onChange: () => (this.last = e.store.writeSave(state)) }); this.last = e.store.writeSave(state); return this; } }; };
+    try {
+      const a = open().go(); a.sim.state.steps = 8; a.sim.tick(1); assert.equal(a.e.store.writeSave(a.sim.state), true); const b = open().go(); assert(a.sim.next().ready && b.sim.next().ready);
+      assert.equal(b.sim.welcome().i, 9); assert.equal(b.last, true); a.sim.welcome(); assert.equal(a.last, 'stale'); a.sim.restart(); assert.equal(a.last, 'stale'); // 旧页面里点了不作数，也清不掉新的
+      const c = open().go(); assert(c.sim.here(9)); assert.equal(c.sim.next().i, 4); assert.equal(c.sim.diary().filter((q) => /布丁坐着/.test(q.text)).length, 1);
+    } finally { global.localStorage = saved; }
+  },
+  '新来的没介绍完就关了页面，下回还补得上'() {
+    const a = make({ version: 1, here: 47, steps: 9 }), r = a.sim.welcome(); assert(r.i === 9);
+    const b = make(JSON.parse(JSON.stringify(a.sim.state))); assert(b.sim.unmet().length === 1); assert.deepEqual({ ...b.sim.unmet()[0] }, { ...r });
+    b.sim.introduced(9); assert(!b.sim.unmet().length);
+    const c = make({ ...JSON.parse(JSON.stringify(a.sim.state)), pats: 1 << 9 }); assert(!c.sim.unmet().length); // 已经摸过的不再介绍
+    assert(!make({ version: 1, intro: 1 << 11 }).sim.unmet().length); assert(!make({ version: 1, intro: 'x' }).sim.unmet().length);
+  },
+  '从头开始：清干净，只留声音和灯'() {
+    const w = make({ ...TWO, mute: true, music: false, night: true, auto: true }), s = w.sim, st = s.state; s.stroke(5, 30, true); s.setLayout('rats', [{ key: 'bowl', x: 1, z: 1, r: 0 }, { key: 'bottle', x: 3, z: 1, r: 0 }]); assert.match(s.restartText().lose, /12 只.*颗瓜子/); w.t += 5000;
+    assert(s.restart()); assert.equal(s.state, st); assert.deepEqual([st.mute, st.music, st.night, st.auto], [true, false, true, true]); assert.deepEqual([st.here, st.steps, st.seeds, st.pats, st.finale, st.diary.length, st.guide, st.which, st.home], [bits(START), 0, 0, 0, 0, 0, 0, 0, 'rats']); assert.deepEqual(st.gifts, {}); assert(st.pets.every((p) => !p.xp && !Object.keys(p.counts).length)); assert.equal(st.layouts.rats, null); assert.equal(s.care('rats').food, 0.25);
+    assert.equal(s.rise(), null); assert.equal(s.hello().fresh, true); const v = again(w); assert.equal(v.sim.hello().fresh, true); assert.match(v.sim.visit(), /五只大鼠/); assert.match(s.visit(), /五只大鼠/); assert.equal(s.guide().id, 'refill'); assert.equal(s.next().i, 9); clean(s);
+    st.steps = 8; assert.equal(s.welcome().i, 9); assert.equal(s.homes().length, 2);
+  },
+  '只开过网页没进窝的，第二天还算头一回；进过的才有每天那十步'() {
+    const w = make(null); w.sim.hello(); w.sim.tick(2, true); const v = make(JSON.parse(JSON.stringify(w.sim.state)), { at: T0 + DAY }); assert.equal(v.sim.state.steps, 0); assert.equal(v.sim.hello().fresh, true); assert.equal(v.sim.next().ready, false); assert.match(v.sim.visit(), /加粮/);
+    v.sim.refill('rats', 'food'); const a = v.sim.state.steps; assert.equal(make(JSON.parse(JSON.stringify(v.sim.state)), { at: T0 + 2 * DAY }).sim.state.steps, a + 10);
+  },
+  '还在开始界面时不提纸箱，进门那句会说'() {
+    const w = make({ ...FULL, steps: 8, here: bits(START) }), s = w.sim, box = () => w.notices.filter((t) => t === copy.PARCEL.notice).length; s.tick(2, true); assert.equal(box(), 0); assert.match(s.visit(), /纸箱/); w.t += 3e4; s.tick(2); assert.equal(box(), 0);
+    const u = make({ ...FULL, steps: 8, here: bits(START) }); u.sim.tick(2); assert.equal(u.notices.filter((t) => t === copy.PARCEL.notice).length, 1);
+  },
+  '隔天回来不会回回只说碗空了'() {
+    const kind = (t) => Object.keys(copy.VISIT).find((k) => copy.VISIT[k].some((l) => new RegExp('^' + l.replace(/\{\w\}/g, '.{1,3}')).test(t))), at = (h) => { const n = {}; for (let k = 0; k < 200; k++) { const w = make({ ...FULL, homes: { rats: { food: 1, water: 1, clean: 1 } } }, { seed: k + 1, at: T0 }); w.sim.visit(); w.t += h * HOUR; const q = kind(w.sim.visit()); n[q] = (n[q] || 0) + 1; } return n; };
+    for (const h of [20, 24, 30, 50]) { const n = at(h); assert(n.day > 60 && n.day < 140, JSON.stringify(n)); assert.equal(n.day + (n.food || 0) + (n.water || 0), 200); } for (const h of [72, 240]) assert.deepEqual(at(h), { days: 200 }); assert(!at(12).day);
+    const w = make({ ...FULL }); w.t += 72 * HOUR; assert.equal(w.sim.hello().line, '隔了 3 天，它们都在。'); const v = make({ ...FULL }); v.t += 24 * HOUR; assert.match(v.sim.hello().line, /粮碗/);
+  },
+  '重看引导时碗是满的，就不说快空了'() {
+    const s = make(null).sim; assert.match(s.guide().text, /快空了/); s.refill('rats', 'food'); s.restartGuide(); assert.equal(s.guide().id, 'refill'); assert.doesNotMatch(s.guide().text, /空/);
+  },
+  '开始界面那句只说真的'() {
+    const w = make({ ...FULL, seen: T0, homes: {} }), s = w.sim, st = s.state, home = [{ index: 1, status: '在发呆' }, { index: 5, status: '在喝水' }, { index: 3, status: '在跑轮上飞奔' }];
+    st.which = 3; assert.deepEqual(s.hello(home), { fresh: false, title: '莉莉的小老鼠', button: '回来啦', line: '栗子在跑轮上飞奔。' }); st.which = 0; assert.equal(s.hello(home).line, '可可在喝水。'); assert.equal(s.hello().line, '糯米在窝里。');
+    st.homes.rats.food = 0.05; assert.match(s.hello(home).line, /粮碗/); st.homes.rats.food = 1; st.homes.rats.water = 0.1; assert.match(s.hello(home).line, /水壶/); st.homes.rats.water = 1;
+    const v = make(null); v.sim.refill('rats', 'food'); v.sim.stroke(0, 5); assert.equal(v.sim.hello([{ index: 9, status: '在喝水' }]).line.includes('布丁'), false); for (const j of [null, 5, 'x', [null, {}, { index: 0 }]]) assert(v.sim.hello(j).line);
+    const before = JSON.stringify(s.state); s.hello(home); assert.equal(JSON.stringify(s.state), before);
+  },
+  '任何几只在场，文案都不点还没来的名'() {
+    const kinds = Object.keys(copy.LINES); let n = 0;
+    for (let k = 0; k <= 7; k++) for (let seed = 1; seed < 9; seed++) {
+      const here = bits([...START, ...ORDER.slice(0, k)]), w = make({ version: 1, guide: seed % 2 ? 99 : 0, here, steps: k ? GATES[k - 1] : 0 }, { seed: seed * 31 + k }), s = w.sim, r = rng(seed); assert.equal(s.state.here, here); if (seed % 3 === 0) s.state.pets.forEach((p, i) => { if (s.here(i)) p.xp = 300; });
+      for (let d = 0; d < 3; d++) { for (let j = 0; j < 150; j++) { w.t += 40e3; const pet = Math.floor(r() * 12); s.event(kinds[Math.floor(r() * kinds.length)], { pet, with: [0, 4, 7, 8, 6].filter(() => r() < 0.5), item: 'house', food: 'corn', sec: 9 }); if (r() < 0.2) s.stroke(pet, 5, true); if (r() < 0.2) s.event('gift', { pet }); if (r() < 0.2) s.closeAct(pet, ['tickle', 'stand', 'feed'][j % 3]); } if (d % 2) { s.swap('play'); s.swap('watch'); } w.t += [3, 14, 30][d] * HOUR; clean(s, [...w.notices, ...w.lines.map((q) => q.text)]); n++; }
+      for (const q of s.diary()) assert(q.pets.every(s.here)); if (k < 7) assert.equal(s.finale(), '');
+    } return n + ' 组';
+  },
+  '专属的句子里不提别的鼠'() {
+    const names = PETS.map((p) => p.name), walk = (v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(walk) : []);
+    for (const k of ['OWN', 'CLOSE', 'LIKES']) copy[k].forEach((v, i) => { for (const t of walk(v)) names.forEach((q, j) => assert(j === i || !t.includes(q), t)); }); copy.SCALE.own.forEach((t) => names.forEach((q) => assert(!t.includes(q), t)));
+    for (const k of ['LINES', 'PETTING', 'TASKS', 'NOTES', 'GUIDE', 'LEVELS', 'NEXT', 'WISH', 'AGAIN', 'PARCEL', 'HELLO', 'RESTART', 'TICKLE', 'ARRIVE']) for (const t of walk(copy[k])) names.forEach((q) => assert(!t.includes(q), t));
+    for (const g of goods.GIFTS) names.forEach((q) => assert(!g.text.includes(q), g.text)); assert.deepEqual(Object.keys(copy.ARRIVE).map(Number).sort((a, b) => a - b), [...ORDER].sort((a, b) => a - b));
   },
 };
 
@@ -229,8 +371,9 @@ if (!process.argv.includes('--play')) {
 // —— 模拟玩家 ——
 // 一场里：约三成时间在摸，其余看和玩。小窝里的事件频率按一只鼠每分钟约 0.8 件算。有余钱就买想买的。
 function play() {
+  const FULL2 = { version: 1, guide: 0 }; arrive();
   for (const mins of [5, 15, 40]) {
-    const w = make({}, { seed: mins }), r = rng(mins * 7), s = w.sim, rows = []; let earned = 0, tasks = 0, days = {};
+    const w = make(FULL2, { seed: mins }), r = rng(mins * 7), s = w.sim, rows = []; let earned = 0, tasks = 0, days = {};
     const spend = () => { for (const h of HOMES) for (const it of s.shop(h.key)) if (it.kind === 'furniture' && it.cost && !it.count && !it.locked) { const b = s.buy(it.key, h.key); if (b.ok) { const now = s.layout(h.key) || goods.DEFAULT_KEYS[h.solo ? 'hamster' : 'rats'].map((key) => ({ key, x: 0, z: 0, r: 0 })); s.setLayout(h.key, [...now, { key: it.key, x: 0, z: 0, r: 0 }]); } } for (const it of s.shop()) if ((it.kind === 'bedding' || it.kind === 'decor') && !it.owned && !it.locked) s.buy(it.key, 'rats'); };
     for (let d = 0; d < 60; d++) {
       w.t = T0 + d * DAY + 11 * HOUR; s.visit(); const s0 = s.state.seeds; for (const h of HOMES) { s.refill(h.key, 'food'); s.refill(h.key, 'water'); if (s.care(h.key).clean < 0.3) s.clean(h.key); }
@@ -240,7 +383,7 @@ function play() {
         w.t += 5000; const pet = pets[Math.floor(sec / 45) % pets.length];
         if (r() < 0.3) s.stroke(pet, 5, r() < 0.4);
         else if (r() < 0.12) s.closeAct(pet, ['feed', 'berry', 'wave', 'peek', 'stand'][Math.floor(r() * 5)]);
-        else if (r() < 0.1) s.event('hand', { pet }); else if (r() < 0.1) s.event('toy', { pet: ratsOnly() });
+        else if (r() < 0.1) s.event('toy', { pet: ratsOnly() });
         if (r() < 0.6) { const a = ratsOnly(), b = (a + 1 + Math.floor(r() * 8)) % 9; s.event(['eat', 'drink', 'wheel', 'groom', 'play', 'chase', 'greet', 'tunnel', 'hammock', 'sleep', 'huddle', 'nest', 'dig'][Math.floor(r() * 13)], { pet: a, with: [b], item: 'house' }); }
         if (r() < 0.12) s.event(['wheel', 'bath', 'hoard', 'dig', 'eat'][Math.floor(r() * 5)], { pet: 9 + Math.floor(r() * 3) });
       }
@@ -254,4 +397,19 @@ function play() {
     console.log(`\n每天 ${mins} 分钟`); console.table(rows); console.log(days);
     if (process.argv.includes('--diary')) { const all = s.diary().slice(-30); for (const q of all) console.log(q.day, q.time, q.text); }
   }
+}
+// 每位新来的要等多久。三种玩法：一直摸 / 边摸边玩 / 每天来五分钟
+function arrive() {
+  const out = {}, care = (s) => { for (const k of s.homes()) { s.refill(k, 'food'); s.refill(k, 'water'); if (s.care(k).clean < 0.5) s.clean(k); } };
+  const mixed = (w, r, sec) => { const s = w.sim, pets = s.arrived(), pet = pets[Math.floor(sec / 45) % pets.length], a = r(); if (a < 0.3) s.stroke(pet, 5, r() < 0.4); else if (a < 0.38) s.closeAct(pet, ['feed', 'berry', 'wave', 'peek', 'stand'][Math.floor(r() * 5)]); else if (a < 0.44) s.event('toy', { pet: 1 }); if (r() < 0.5) s.event(['eat', 'drink', 'groom', 'play', 'chase', 'greet'][Math.floor(r() * 6)], { pet: 0, with: [1] }); };
+  for (const [label, day, step] of [['只摸（分钟）', 1e9, (w) => w.sim.stroke(0, 5)], ['混着玩（分钟）', 1e9, mixed], ['每天 5 分钟（第几天）', 300, mixed]]) {
+    const all = [];
+    for (let seed = 1; seed <= 40; seed++) {
+      const w = make(null, { seed }), r = rng(seed * 7), at = []; let total = 0;
+      for (let d = 0; d < 60 && at.length < 7; d++) { w.t = T0 + d * DAY; w.sim.visit(); if (step === mixed) care(w.sim); for (let sec = 0; sec < day && at.length < 7; sec += 5) { step(w, r, sec); w.t += 5000; total += 5; if (w.sim.next().ready) { w.sim.welcome(); at.push(day < 1e9 ? d + 1 : total / 60); } } }
+      all.push(at);
+    }
+    out[label] = Object.fromEntries(store.ORDER.map((i, k) => { const v = all.map((a) => a[k]).sort((a, b) => a - b), f = (x) => +x.toFixed(1); return [PETS[i].name, f(v[0]) === f(v[39]) ? f(v[20]) : `${f(v[20])}（${f(v[0])}~${f(v[39])}）`]; }));
+  }
+  console.log('新来的什么时候到'); console.table(out);
 }

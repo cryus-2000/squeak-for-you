@@ -42,6 +42,7 @@ export function arrange(home, { fresh = true, budget = 650, stay = null, all: ev
         const behind = [back, left, front, right][r], edge = min(back, left, right, front);
         let c = tall ? tall * (min(back, left) * 0.9 + behind * 0.6 + (mouth ? 22 * (1 - Math.cos(az - Math.atan2(...mouth) - (r * PI) / 2)) : r > 1 ? 4 : 0)) : 0;
         if (!tall) c += 0.35 * max(0, -z) + (f.key === 'bottle' ? behind * 3 + (r === 3 ? 0 : 0.8) : f.key === 'bowl' ? 0.25 * hypot(x - W * 0.15, z - D * 0.18) + (edge < 0.5 ? 1 : 0) : edge * 0.45 + (r > 1 ? 0.5 : 0));
+        c += home.tight(f, x, z);
         for (const o of home.items) { const b = size(o), gap = max(abs(x - o.x) - a.w - b.w, abs(z - o.z) - a.d - b.d); if (gap < -0.01) { c = 1e9; break; } c += gap < 1.2 ? (1.2 - gap) * 0.9 : 0; }
         if (c < 1e8) out.push([c + random() * wild, r, x, z]);
       }

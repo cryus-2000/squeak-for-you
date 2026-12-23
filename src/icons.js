@@ -126,12 +126,14 @@ export function portrait(i, e) {
   );
 }
 
+// 还没到的那位：只看得出个头和耳朵，认不出是谁
+export const shade = (hamster) => svg(`<g stroke="none" fill="currentColor"><circle cx="${hamster ? 16.5 : 15}" cy="15" r="${hamster ? 6.5 : 11}"/><circle cx="${hamster ? 47.5 : 49}" cy="15" r="${hamster ? 6.5 : 11}"/><path d="${hamster ? 'M11 27C16 16 23 13.5 32 13.5S48 16 53 27Q56.5 33 57.5 40Q58 53 45 54.5Q38 57 32 57T19 54.5Q6 53 6.5 40Q7.5 33 11 27Z' : 'M12 27C17 15 22 12 32 12S47 15 52 27Q61 47 44 50C40 52 38 56 32 56S24 52 20 50Q3 47 12 27Z'}"/></g>`, 64);
+
 // 小窝里的工具、面板和特写新动作的图标
 Object.assign(ICONS, {
-  hand: svg('<path d="M9 28q-6-6-6-11 1-3 4 0l2 2V7q0-3 2.5-3T14 7v7-9q0-3 2.5-3T19 5v9-7q0-2.6 2.5-2.6T24 7v9-5q0-2.3 2.2-2.3T28.500 11v9q0 5-4 8Z" fill="#f8cdb0"/><path d="M8 28h17v3H8Z" fill="#e5d2b4"/>'),
   wand: svg('<path d="M4 29 21 7" stroke-width="2.6"/><path d="M21 7q7 1 6 8" stroke-width="1.7"/><path d="M27 15q-5 3-3 9 5-2 3-9Z" fill="#e39a7c"/><path d="M27 15q-1 6 4 8 1-6-4-8Z" fill="#f3cf8f"/><path d="M27 15q-3 5 1 11 3-6-1-11Z" fill="#a5b985"/><circle cx="27" cy="14.5" r="2" fill="#f0bb54" stroke-width="1.5"/>'),
   tissue: svg('<path d="M10 15Q8 6 13 3q3 3 6 0 5 4 3 12Z" fill="#fffaf0"/><path d="M14 13q-1-4 1-6m4 6q1-3 0-6" stroke-width="1.4"/><path d="M3 15h26v12q0 2-2 2H5q-2 0-2-2Z" fill="#e6a28a"/><path d="M8 15h16" stroke="#8f4f3c" stroke-width="3"/><path d="M8 22h4m4 0h4m4 0h1" stroke="#fff0da"/>'),
-  knock: svg('<path d="M3 13v16m7-16v16M3 17h15M3 25h15M17 20v9" stroke-width="2.4"/><path d="M15 13q-1-5 4-6l7 1q4 1 3 6l-1 4q-1 3-5 2l-5-2q-3-1-3-5Z" fill="#f8cdb0"/><path d="M19 7.5q0 4-1 6m5-5.500q0 4-1 6m5-5q0 3-1 5" stroke-width="1.5"/><path d="M9 8 6 5m6 0V1" stroke-width="1.8"/>'),
+  knock: svg('<path d="M4 9v20m6-20v20M16 9v20M2 13h16M2 25h16" stroke-width="2.4"/><path d="M21 14q3 4 0 9m4-12q5 7 0 15" stroke="#c9694a" stroke-width="2.4"/>'),
   note: svg('<path d="M6 4h20v21l-5 4H6Z" fill="#ffe9ad"/><path d="M26 25h-5v4" fill="#f0c978"/><path d="m10 11 2 2 3-4m3 2h4M10 19l2 2 3-4m3 2h4" stroke-width="1.9"/>'),
   book: svg('<path d="M7 3h17q2 0 2 2v22q0 2-2 2H7q-2 0-2-2V5q0-2 2-2Z" fill="#dc8f73"/><path d="M10 3v26" stroke-width="1.7"/><path d="M14 9h8v6h-8Z" fill="#fff3dc" stroke-width="1.6"/><path d="M21 29v-7l-2 1.500-2-1.500v7" fill="#a8b883" stroke-width="1.5"/>'),
   tin: svg('<path d="M4 13h24v13q0 3-3 3H7q-3 0-3-3Z" fill="#a9bd8a"/><path d="M3 9q0-3 3-3h20q3 0 3 3v4H3Z" fill="#c7d3a4"/><path d="M16 26q-7-4-5-8 3-3 5 1 2-4 5-1 2 4-5 8Z" fill="#ee9d86" stroke-width="1.5"/><path d="M8 9.500h6" stroke="#f3f6df"/>'),
@@ -143,6 +145,7 @@ Object.assign(ICONS, {
   turn: svg('<path d="M25 11A11 11 0 1 0 27 17M26 4v8h-8" stroke-width="2.5"/>'),
   cupboard: svg('<path d="M5 4h22v22H5Z" fill="#e2b27a"/><path d="M16 4v22M5 26v3m22-3v3M13 15v2m6-2v2"/>'),
   tidy: svg('<path d="M5 28 17 16" stroke-width="3"/><path d="M22 3q0 6 6 7-6 1-6 7-1-6-7-7 6-1 7-7Z" fill="#f5c465" stroke-width="1.7"/><path d="M8 4q0 4 4 4-4 1-4 5-1-4-5-5 4 0 5-4Z" fill="#ee9d86" stroke-width="1.5"/>'),
+  parcel: svg('<path d="M5 13h22v15H5Z" fill="#dcae78"/><path d="M5 13 1 8l11-1 4 6m11 0 4-5-11-1-4 6" fill="#edc794"/><g fill="#8f5a3c" stroke="none"><circle cx="12.4" cy="20.6" r="1.3"/><circle cx="16" cy="18.900" r="1.4"/><circle cx="19.600" cy="20.6" r="1.3"/><path d="M12.800 24.600q3.200-4.400 6.400 0-.6 1.700-3.200 1t-3.200-1Z"/></g>'),
   check: svg('<path d="m5 17 8 8L27 7" stroke-width="3"/>'),
   lock: svg('<path d="M7 14h18v14H7Z" fill="#e8c792"/><path d="M11 14V9q0-5 5-5t5 5v5M16 19v4"/>'),
   call: svg('<path d="M4 6h24v16H15l-7 6v-6H4Z" fill="#ffe7c0"/><path d="M10 12h12m-12 5h7"/>'),
@@ -151,5 +154,5 @@ Object.assign(ICONS, {
   stand: svg('<path d="M9 29q-2-12 3-15h8q5 3 3 15Z" fill="#e3b083"/><path d="M13 28q-1-9 3-11 4 2 3 11Z" fill="#fff0d9" stroke="none"/><path d="M10 8Q6 6 8 3q3-2 5 0h6q2-2 5 0 2 3-2 5 0 7-6 7t-6-7Z" fill="#e3b083"/><path d="M12 19l-3-2m11 2 3-2"/><circle cx="13.5" cy="8.500" r="1.2" fill="currentColor" stroke="none"/><circle cx="18.5" cy="8.500" r="1.2" fill="currentColor" stroke="none"/>'),
   scale: svg('<path d="M10 11q0-7 6-7t6 7Z" fill="#e3b083"/><path d="M4 12q12 3 24 0" stroke-width="2.6"/><path d="M16 14v4"/><path d="M8 18h16q4 0 4 4v4q0 3-3 3H7q-3 0-3-3v-4q0-4 4-4Z" fill="#cfe0dc"/><path d="M10 21.500h12v4H10Z" fill="#fff8e6" stroke-width="1.6"/>'),
   pouch: svg('<path d="M4 18Q5 6 16 6t12 12q3 9-6 9-3 2-6 2t-6-2q-9 0-6-9Z" fill="#e8b277"/><path d="M4 19q5-3 9 2-1 6-5 6-5-1-4-8Zm24 0q-5-3-9 2 1 6 5 6 5-1 4-8Z" fill="#fff0d9" stroke-width="1.5"/><circle cx="11.5" cy="14" r="1.6" fill="currentColor" stroke="none"/><circle cx="20.5" cy="14" r="1.6" fill="currentColor" stroke="none"/><path d="M14.500 19h3l-1.500 2Z" fill="#e58a7d" stroke-width="1.3"/>'),
-  tickle: svg('<path d="M4 23q2-3 6-3h5l-8-9q-1-4 3-3l10 9 5 2q4 3 3 10H12q-8 0-8-6Z" fill="#f8cdb0"/><path d="m17 6 2-4m4 7 4-3m-1 8 4-1" stroke-width="2"/>'),
+  tickle: svg('<path d="M3 24Q3 13 13 13q8 0 8 11Z" fill="#e3b083"/><path d="M17 15q-1-4 2-4t3 4q6 3 6 7 0 3-6 2h-5" fill="#e3b083"/><path d="M4 24q-4 5 4 5" stroke-width="1.8"/><path d="m22 18 2 1.200" stroke-width="2.2"/><path d="M5 10q1.500-3 3 0t3-1M7 5q1.500-3 3 0t3-1" stroke="#c9694a" stroke-width="2.2"/>'),
 });

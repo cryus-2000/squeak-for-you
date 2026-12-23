@@ -1,13 +1,14 @@
 import { MathUtils, NoToneMapping, PCFShadowMap, PerspectiveCamera, Raycaster, Scene, SRGBColorSpace, Vector3, Vector4 } from 'three';
 import { createBackdrop } from './backdrop.js';
 import { createPet } from './pet.js';
+import { TICKLE } from './acts.js';
 import { PETS } from '../pets.js';
 
 const { damp, clamp, smoothstep } = MathUtils;
 const v3 = (...i) => new Vector3(...i);
 const DISTANCE = 10.7;
 const FAR = -1e5;
-const HOOKS = ['touch', 'stroke', 'brux', 'release', 'silence', 'hint', 'sleep', 'act'];
+const HOOKS = ['touch', 'stroke', 'brux', 'release', 'silence', 'hint', 'sleep', 'act', 'tickle'];
 const SNACK_KINDS = ['feed', 'apple', 'berry'];
 
 // 每只鼠鼠最喜欢被摸的地方，跟 pets.js 里的 cue 一一对应。点是在鼠鼠自己的坐标里：y 向上，z 朝前。
@@ -29,7 +30,7 @@ export const FAVOURITE = [
 ];
 
 // 新动作的总时长（秒）
-export const ACT_TIME = { yogurt: 5.4, peek: 3.9, stand: 4.3, scale: 4.8, pouch: 6.2, tickle: 4.6 };
+export const ACT_TIME = { yogurt: 5.4, peek: 3.9, stand: 4.6, scale: 4.8, pouch: 6.2, tickle: TICKLE };
 
 export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
   const on = Object.fromEntries(HOOKS.map((k) => [k, (...a) => hooks[k]?.(...a)]));
@@ -46,10 +47,11 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
   const state = {
     hover: v3(), hit: v3(), slide: v3(), depth: 0, side: 1, rub: 0, chin: 0, nuzzle: 0, brux: 0,
     boggling: 0, feed: 0, wave: 0, wash: 0, sleep: 0, chirp: 0, grip: 0, food: 0, returnAmount: 1,
-    act: 0, actKind: '', actTime: 0, grams: null, pouch: [0, 0],
+    act: 0, actKind: '', actTime: 0, grams: null, pouch: [0, 0], scratch: 0,
   };
   let aspect = W / H, turn = 0, angle = -0.805, character = 0, pointer = null, pose = {};
   let bruxAt = FAR, chirpAt = FAR, releasedAt = FAR, eatAt = FAR, waveAt = FAR, washAt = FAR, gripAt = FAR, actAt = FAR;
+  let scratch = 0, telling = false; // 挠痒痒那一小段里手划得多快
   let actKind = '', nuzzlePower = 0, bruxCount = 0;
   let strokeTime = 0, strokeLength = 0, strokeSpeed = 0, lastPoint = v3(), onFur = false, onChin = false;
   let pressSpeed = 0, pressGoal = 0, touchAt = 0, moveAt = 0, hoverAt = 0, latency = 0;
@@ -120,6 +122,7 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
     if (!cancel) return;
     startBlend();
     waveAt = washAt = eatAt = chirpAt = bruxAt = releasedAt = actAt = FAR;
+    scratch = 0;
     hoverGoal.setScalar(0);
     state.rub = state.chin = pressSpeed = state.depth = 0;
     on.silence();
@@ -137,12 +140,18 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
   }
   const isFavourite = (p) => FAVOURITE[character](p);
 
+  // 正在挠痒痒：手放上去不打断它，照样算摸
+  function tickling(now = performance.now()) {
+    return actKind === 'tickle' && now >= actAt && now < actAt + ACT_TIME.tickle * 1e3;
+  }
   function beginTouch(id, p) {
     if (!p || pointer !== null) return;
-    startBlend();
+    const keep = tickling();
+    if (!keep) startBlend();
     asleep = false;
     on.sleep(false);
-    waveAt = washAt = eatAt = actAt = FAR;
+    waveAt = washAt = eatAt = FAR;
+    if (!keep) actAt = FAR;
     pointer = id;
     chirpAt = touchAt = moveAt = performance.now();
     onFur = true;
@@ -215,6 +224,8 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
     const d = p.clone().sub(lastPoint), length = d.length();
     if (length < 0.011) return;
     const dt = Math.min(0.12, (now - moveAt) / 1e3), favourite = isFavourite(p);
+    // 空格代替的手划得慢，按正常挠的速度算
+    if (tickling(now)) scratch = Math.max(scratch, pointer < 0 ? 0.75 : smoothstep(length / Math.max(0.008, dt), 0.5, 6));
     strokeLength += Math.min(length, 0.43);
     if (dt > 0) strokeTime += dt;
     strokeSpeed = clamp(length / Math.max(0.012, dt) / 6.5, 0, 1);
@@ -225,7 +236,7 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
     hitGoal.copy(p);
     slideGoal.copy(d).normalize().multiplyScalar(0.3 + strokeSpeed * 0.75);
     onChin = p.y < 0.67 && p.z > 1.32;
-    if (strokeLength > 0.42 && strokeTime > (favourite ? 0.53 : 0.87) && now - bruxAt > 3250) {
+    if (strokeLength > 0.42 && strokeTime > (favourite ? 0.53 : 0.87) && now - bruxAt > 3250 && !tickling(now)) {
       bruxAt = now;
       bruxCount++;
       on.brux();
@@ -277,6 +288,11 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
     } else {
       actAt = at;
       actKind = kind;
+      scratch = 0;
+      if (kind === 'tickle') {
+        pet.acts.begin();
+        on.hint('挠挠它身侧', 2600);
+      }
       state.grams = data.grams ?? null;
       nextWash = at + ACT_TIME[kind] * 1e3 + 7000;
     }
@@ -333,10 +349,26 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
     n.food = snack;
     n.returnAmount = 1;
     n.nest = hasNest;
+    n.hood = hasHood;
     n.grip = pulse((now - gripAt) / 1e3, 0.104, 0.29, 0.613);
     n.actTime = (now - actAt) / 1e3;
     n.actKind = actKind;
     n.act = n.actTime >= 0 && n.actTime < (ACT_TIME[actKind] || 0) ? 1 : 0;
+    // 手停了，痒劲很快就过去
+    scratch *= Math.exp(-dt * (stroking ? 4.5 : 9));
+    n.scratch = scratch;
+    if (tickling(now)) {
+      telling = true;
+      on.tickle(pet.acts.tickle.level);
+    } else if (telling) {
+      telling = false;
+      if (stroking) {
+        // 收尾时手还没停：从头攒起，过两秒再磨牙，先让收尾那句话说完
+        strokeTime = strokeLength = 0;
+        bruxAt = now - 1200;
+      }
+      on.tickle(null);
+    }
     if (stroking || asleep) nextWash = now + 9350;
     if (now > nextWash + 2436) nextWash = now + 15964;
     if (now >= nextWash && !asleep && !stroking && !n.act) {
@@ -357,7 +389,7 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
     const size = PETS[character].size, close = PETS[character].hamster ? (size - 1) * 0.5 : 0;
     const wide = (hasHood ? 0.31 : hasNest ? 0.213 : 0) + close;
     // 站起来、蹦起来时镜头稍微退一点，耳朵别出画
-    const roomy = n.act === 1 && now < actAt + ACT_TIME[actKind] * 700 && (size > 0.8 || PETS[character].hamster) ? { stand: 0.17, scale: 0.08, tickle: 0.07, peek: 0.05 }[actKind] || 0 : 0;
+    const roomy = n.act === 1 && now < actAt + ACT_TIME[actKind] * 780 && (size > 0.8 || PETS[character].hamster) ? { stand: 0.26, scale: 0.1, tickle: 0.07, peek: 0.05 }[actKind] || 0 : 0;
     // 颊囊里的存货过一会儿慢慢消下去
     const pack = (n.pouch = pouches[character] ||= [0, 0]);
     if (!(n.act && actKind === 'pouch')) for (const k of [0, 1]) pack[k] = Math.max(0, pack[k] - dt / 32);
@@ -365,7 +397,7 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
       zoomOut = damp(zoomOut, wide + roomy, roomy ? 4 : 5.5, dt);
       lens();
     }
-    pet.h.uniforms.night.value = backdrop.update(angle, aspect, dt, pet.root.scale.x, pose.air, PETS[character].hamster ? 0 : 1);
+    pet.h.uniforms.night.value = backdrop.update(angle, aspect, dt, pet.root.scale.x, pose.air, PETS[character].hamster ? 0 : 1, pose.rear);
     pose = pet.tick((now - startedAt) * 0.001, n, dt);
   }
   function frame(now = performance.now()) {
@@ -406,13 +438,13 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
     if (asleep) on.sleep(false);
     asleep = false;
     character = i;
+    blend = null;
     const next = body(i);
     if (next !== pet) {
       if (pet) pet.root.visible = false;
       pet = next;
       pet.root.visible = true;
       backdrop.track(pet.arms.shadows, pet.arms.snackShadow);
-      blend = null;
     }
     pet.setPet(i);
     pet.root.rotation.y = angle;
@@ -481,6 +513,8 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
     blend = null;
     state.sleep = 0;
     active = false;
+    if (telling) on.tickle(null);
+    telling = false;
     canvas.style.cursor = '';
     renderer.toneMapping = saved.toneMapping;
     renderer.toneMappingExposure = saved.exposure;
@@ -542,7 +576,8 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
         belly: i(pet.spine, v3(0.78, 1.1, -0.21)), nose: i(pet.face.nose, v3(0, 0, 0.06)),
         ear: i(pet.ears[1].pivot, v3(0, 0.24, 0.061)), head: i(pet.head, v3(0.14, 1.12, 1.37)),
         sleep: state.sleep, feed: state.feed, food: snack, wash: state.wash, wave: state.wave,
-        act: state.act, actKind: state.actKind, actTime: state.actTime, bed: hasNest, cover: hasHood,
+        act: state.act, actKind: state.actKind, actTime: state.actTime,
+        tickle: tickling() ? { level: pet.acts.tickle.level, hops: pet.acts.tickle.hops, left: ACT_TIME.tickle - state.actTime } : null, bed: hasNest, cover: hasHood,
         brux: bruxCount, pulse: state.brux, lean: state.rub, nuzzle: state.nuzzle, ...pose,
       };
     },

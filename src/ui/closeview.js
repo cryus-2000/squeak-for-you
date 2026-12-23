@@ -3,6 +3,7 @@ import { createCloseup, ACT_TIME } from '../close/closeup.js';
 import { NoToneMapping, SRGBColorSpace } from 'three';
 import { PETS } from '../pets.js';
 import { DECOR, SHELTERS } from '../store.js';
+import { TICKLE } from '../sim/copy.js';
 import { PLAYS, dots } from './markup.js';
 
 const { max, random, round, abs, PI } = Math;
@@ -10,14 +11,15 @@ const { max, random, round, abs, PI } = Math;
 export function createCloseView({ renderer, canvas, lite, sim, sound, ui }) {
   const { $, all, word } = ui, save = sim.state, view = $('#view'), confirm = $('#confirm');
   let held = false, strokeAt = 0, bondAt = 0, cheer = false, cheerTimer = 0, sat = {};
-  let touching = false, asleep = false, trying = null, callAt = -1e9, nextCall = 0, act = 0, live = false;
+  let touching = false, asleep = false, trying = null, callAt = -1e9, nextCall = 0, act = 0, live = false, fun = null;
 
+  const roomy = matchMedia('(min-width:1181px) and (min-height:760px)'); // 地方小的时候气泡和提示会叠在一起，克数就写进提示里
   const loud = () => !save.mute && ui.audible;
   function call(now, speed) {
     if (now - callAt < 700) return;
     callAt = now; nextCall = now + 1200 + random() * 1200;
     if (loud()) sound.squeak(save.which, speed);
-    if (!loud() || !$('#word').classList.contains('shown')) word(PETS[save.which].call, 770);
+    if (!fun && (!loud() || !$('#word').classList.contains('shown'))) word(PETS[save.which].call, 770);
   }
   const closeup = createCloseup({ renderer, canvas, lite, hooks: {
     touch() {
@@ -41,8 +43,21 @@ export function createCloseView({ renderer, canvas, lite, sim, sound, ui }) {
     release() { if (touching) { touching = false; tie(); ui.persist(); if (cheer) cheerTimer = setTimeout(celebrate, 1350); } },
     silence() { touching = false; tie(); if (live) { sound.stop(); word(''); } },
     hint: word,
+    // 挠痒痒那几秒：挠得越快 level 越高。没人挠它也会自己蹦两下，照样算陪它玩过
+    tickle(level) {
+      const f = fun, sec = f ? (performance.now() - f.at) / 1000 : 0; if (!f) return;
+      if (level === null) { settle(); if (live && sec > 6) { word(f.top < 0.15 ? TICKLE.idle : TICKLE.end, 2200); nextCall = performance.now() + 2300; } return; }
+      f.top = max(f.top, level); const step = f.top > 0.72 ? 2 : f.top > 0.3 ? 1 : 0;
+      if (step > f.step && sec > f.next) { f.step = step; f.next = sec + 1.5; word(step > 1 ? TICKLE.wild : TICKLE.more, 1900); }
+    },
     sleep(on) { asleep = on; sound.sleep(on); $('[data-action="sleep"] b').textContent = on ? '叫醒' : '哄睡'; },
   } });
+
+  // 挠痒痒这一段算数了：做完，或者挠到一半去做别的
+  function settle() {
+    const f = fun; fun = null; if (!f) return; const idle = f.top < 0.15;
+    if (!idle || performance.now() - f.at > 5500) { sim.closeAct(f.i, 'tickle', { idle }); ui.refresh(); if (live) tie(); }
+  }
 
   // 名字底下那一条：称呼、五格、瓜子。摸着的时候正在涨的那格会亮
   function tie() {
@@ -64,7 +79,7 @@ export function createCloseView({ renderer, canvas, lite, sim, sound, ui }) {
     canvas.setAttribute('aria-label', `揉一揉${p.name}，也可以按住空格`);
   }
   function choose(i) {
-    closeup.setPet(i); clearTimeout(act); clearTimeout(cheerTimer); cheer = false;
+    settle(); closeup.setPet(i); clearTimeout(act); clearTimeout(cheerTimer); cheer = false;
     save.which = i;
     all('[data-pet]').forEach((b, k) => b.setAttribute('aria-pressed', k === i));
     all('[data-action]').forEach((b) => { const o = PLAYS.find((p) => p.key === b.dataset.action).only; b.hidden = !!o && (o === 'hamster') !== !!PETS[i].hamster; });
@@ -73,7 +88,7 @@ export function createCloseView({ renderer, canvas, lite, sim, sound, ui }) {
   }
   // 名单能左右滑，选中的那只要看得见
   function reveal(smooth) {
-    const b = $(`[data-pet="${save.which}"]`), box = b.parentElement;
+    const b = $(`[data-pet="${save.which}"]`), box = b.parentElement; if (b.hidden) return;
     if (box.scrollWidth > box.clientWidth) box.scrollTo({ left: box.scrollLeft + b.getBoundingClientRect().left - box.getBoundingClientRect().left - (box.clientWidth - b.offsetWidth) / 2, behavior: smooth && !ui.calm ? 'smooth' : 'auto' });
     fade();
   }
@@ -132,12 +147,13 @@ export function createCloseView({ renderer, canvas, lite, sim, sound, ui }) {
   function play(kind) {
     all('dialog[open]').forEach((d) => d.close()); canvas.focus({ preventScroll: true }); // 接着按空格就能摸
     clearTimeout(act); clearTimeout(cheerTimer);
-    const i = save.which, w = kind === 'scale' ? sim.weigh(i) : null, r = closeup.act(kind, w ? { grams: w.g } : {});
+    settle(); const i = save.which, w = kind === 'scale' ? sim.weigh(i) : null, r = closeup.act(kind, w ? { grams: w.g } : {});
     if (r.skipped) return;
+    fun = kind === 'tickle' ? { i, at: performance.now() + r.delay * 1000, top: 0, step: 0, next: 1.2 } : null; if (fun) word(TICKLE.hint, 2600);
     if (kind !== 'sleep' && asleep) { asleep = false; sound.sleep(false); }
     if (!r.waking) tick(kind, r.delay);
-    if (w) act = setTimeout(() => { word(`${w.g} 克`, 2600); ui.note(w.text); }, r.show * 1000);
-    else if (!r.waking) act = setTimeout(() => { sim.closeAct(i, kind); ui.refresh(); if (live) tie(); }, (r.delay + (ACT_TIME[kind] || 2.4) * 0.65) * 1000);
+    if (w) act = setTimeout(() => { if (roomy.matches) { word(`${w.g} 克`, 2600); ui.note(w.text); } else ui.note(`${w.g} 克。${w.text}`, 0, 1); }, r.show * 1000);
+    else if (!r.waking && !fun) act = setTimeout(() => { sim.closeAct(i, kind); ui.refresh(); if (live) tie(); }, (r.delay + (ACT_TIME[kind] || 2.4) * 0.65) * 1000);
   }
   $('#play').onclick = () => {
     closeup.pointer.cancel();
@@ -148,11 +164,11 @@ export function createCloseView({ renderer, canvas, lite, sim, sound, ui }) {
   all('[data-action]').forEach((b) => (b.onclick = () => play(b.dataset.action)));
   $('#feed').onclick = () => play('feed');
 
-  // —— 空格当手 ——
-  // 按住空格，手就在它头上来回揉，跟真拿鼠标划是一回事
-  const PAD = -7; // 空格这只手的编号
+  // —— 空格也能摸 ——
+  // 按住空格，就等于在它头上来回揉，跟拿鼠标划是一回事
+  const PAD = -7; // 空格算哪根手指
   const hand = (t) => { const at = closeup.probe().head, box = canvas.getBoundingClientRect(), R = Math.min(box.width, box.height) * 0.034; return { pointerId: PAD, isPrimary: true, button: 0, pointerType: 'pen', clientX: box.left + at[0] + Math.sin(t * 5.2) * R, clientY: box.top + at[1] + Math.cos(t * 5.2) * R * 0.45 }; };
-  // 焦点去了别处，松开空格的那一下照样要收到，不然手就粘在它身上了
+  // 焦点去了别处，松开空格的那一下照样要收到，不然就一直摸下去了
   function letGo() { if (!held) return false; const h = held; held = false; if (h === 'fixed') closeup.key({ type: 'keyup', code: 'Space' }); else closeup.pointer.up(hand(0)); return true; }
   canvas.addEventListener('blur', letGo);
   function key(e) {
@@ -183,7 +199,7 @@ export function createCloseView({ renderer, canvas, lite, sim, sound, ui }) {
     start(i) { live = true; sat = {}; choose(i); dot(); apply(); look(); closeup.start(); title(); requestAnimationFrame(() => reveal()); },
     // 这趟抱着它摸了多少秒
     petted: (i) => sat[i] || 0, leveled(i) { if (live && i === save.which) { cheer = true; tie(); } },
-    stop() { clearTimeout(act); clearTimeout(cheerTimer); cheer = false; held = false; sim.rise(); trying = null; word(''); closeup.stop(); live = false; sound.sleep(false); view.value = '0'; look(); },
+    stop() { clearTimeout(act); clearTimeout(cheerTimer); cheer = false; held = false; settle(); sim.rise(); trying = null; word(''); live = false; closeup.stop(); sound.sleep(false); view.value = '0'; look(); },
     frame, warm, resize: (w, h) => closeup.resize(w, h),
     cancel: () => { held = false; closeup.pointer.cancel(); sim.rise(); }, key,
     pointer: { ...closeup.pointer, down(e) { letGo(); closeup.pointer.down(e); } },

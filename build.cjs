@@ -22,11 +22,13 @@ const js = esbuild.buildSync({
   loader: { '.webp': 'dataurl', '.mp3': 'dataurl', '.ogg': 'dataurl' },
 }).outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const css = esbuild.transformSync(read('src/style.css'), { loader: 'css', minify: !dev, charset: 'utf8' }).code;
+const title = require('./src/title.cjs');
 const license = read('node_modules/three/LICENSE').replace(/--/g, '- -');
 
 const html = read('src/page.html')
   .trimEnd()
   .replace('/* STYLE */', () => css)
+  .replace('<!-- TITLE -->', () => title)
   .replace('<!-- LICENSE -->', () => `<!-- Three.js\n${license} -->`)
   .replace('/* SCRIPT */', () => js);
 const out = dev ? 'dev.html' : 'index.html';

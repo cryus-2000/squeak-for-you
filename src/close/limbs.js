@@ -352,16 +352,18 @@ export function reachSnack(i, e, t) {
 }
 // 仓鼠的脸比大鼠宽：手到脸皮的距离跟大鼠洗脸时一样，颊囊鼓着就再让开一点
 const outward = v3(), DUSK = new Color();
-function clearFace(p, dz, bulge) {
+// 让开的量按帧跟过去（ease），不然贴着腮帮子走的时候会一跳一跳
+function clearFace(p, dz, bulge, ease) {
   if (!dz) return p;
   const want = clearance(p, PROFILE) + 0.3 * bulge * smoothstep(Math.abs(p.x), 0.2, 0.5);
   p.z += dz;
+  const from = p.clone();
   for (let k = 0; k < 6; k++) {
     const have = clearance(p, HAMSTER_PROFILE, outward);
     if (Math.abs(want - have) < 0.004) break;
     p.addScaledVector(outward, Math.min(0.15, Math.max(-0.05, want - have)));
   }
-  return p;
+  return from.add(ease(p.sub(from)));
 }
 // 手抬起、放下的半路上会擦过下巴：手腕和指尖离头太近就往外让。h 是头的矩阵
 const KNUCKLES = [0, 0.07, 0.13], inverse = new Matrix4(), spot = v3(), away = v3();
@@ -379,7 +381,7 @@ function keepOut(wrist, h, table, bulge, amount) {
     wrist.position.addScaledVector(away.transformDirection(h), Math.min(0.14, worst) * amount);
   }
 }
-export function reachFace(i, e, t, n, s, dz = 0, bulge = 0) {
+export function reachFace(i, e, t, n, s, dz = 0, bulge = 0, ease = (p) => p) {
   let r = smoothstep(e, 0.29, 0.36) * (1 - smoothstep(e, 0.87, 1.04)),
     a = (e - 0.34) * TAU * 3.18 + i * 0.19,
     o = (e - 0.975 + 0.027 * i) * TAU * 1.86,
@@ -389,7 +391,7 @@ export function reachFace(i, e, t, n, s, dz = 0, bulge = 0) {
     u = 0.21 + 0.207 * c + h + 0.04 * r * Math.sin(a),
     d = 0.395 + 0.336 * c - 0.058 * r * Math.cos(a),
     f = 2.141 - 0.268 * c - 0.04 * l * Math.sin(o) - 0.027 * r * Math.sin(a),
-    g = clearFace(v3(i * u, d, f), dz, bulge).applyMatrix4(n),
+    g = clearFace(v3(i * u, d, f), dz, bulge, ease).applyMatrix4(n),
     x = s
       .clone()
       .multiply(aim(v3(-i * (0.51 - 0.22 * c), 0.92, 0.076 - 0.33 * c), v3(i * (0.43 + 0.32 * c), 0, 0.96)));
@@ -413,7 +415,9 @@ export function createForelegs(i, e, t) {
     a = n.flatMap((c) => [c.elbow, v3()]),
     o = yaw(0.42);
   // hands：新动作给两只手的目标 [左, 右]；faceShift：仓鼠脸短，嘴和脸往后挪这么多
-  function l(c, h, u, d, f, g, hands, faceShift = 0, floor = 0, guard = !1) {
+  const lag = n.map(() => ({ face: v3(), out: v3(), was: v3(), fresh: !0 }));
+  function l(c, h, u, d, f, g, hands, faceShift = 0, floor = 0, dt = 0.016) {
+    const follow = 1 - Math.exp(-dt * 34);
     let x = holdSnack(c.eatTime, c.food, v3(0, 0.486, 2.089 + faceShift).applyMatrix4(h), u, d),
       m = c.returnAmount ?? 1;
     r.set(x.center.x, x.center.z, x.size * (1 - x.lift) * m);
@@ -431,7 +435,13 @@ export function createForelegs(i, e, t) {
         C = yaw(0.42 - M * (0.605 - 0.118 * c.sleep)),
         P;
       if (c.feed > 0) P = reachSnack(M, x, c.eatTime);
-      else if (f > 0) P = reachFace(M, g, f, h, u, faceShift, c.pouch?.[p] || 0);
+      else if (f > 0) P = reachFace(M, g, f, h, u, faceShift, c.pouch?.[p] || 0, (q) => {
+        const k = lag[p];
+        if (k.fresh) k.face.copy(q);
+        else k.face.lerp(q, follow);
+        k.fresh = !1;
+        return k.face;
+      });
       else if (hands?.[p]) P = hands[p];
       else if (c.wave > 0 && M === 1) {
         let R = c.waveTime,
@@ -453,13 +463,19 @@ export function createForelegs(i, e, t) {
       // 缩着的时候胳膊从下巴底下伸出来，不从脸边上绕
       if (P?.low) E.add(v3(-M * 0.06, -0.34, 0.5).applyQuaternion(CHEST_TURN).multiplyScalar(P.low * P.reach));
       let v = (P?.reach || 0) * (f > 0 ? 1 : m);
+      const k = lag[p];
+      if (!(f > 0)) k.fresh = !0;
+      if (!(v > 0)) k.out.setScalar(0);
       (_.position.copy(S),
         _.quaternion.copy(C),
         v > 0 &&
           (_.position.lerp(P.goal, v),
           (_.position.y += 4 * v * (1 - v) * P.arc),
           _.quaternion.slerp(P.turn, v),
-          guard && keepOut(_, h, faceShift ? HAMSTER_PROFILE : PROFILE, c.pouch?.[p] || 0, smoothstep(v, 0.02, 0.3))),
+          k.was.copy(_.position),
+          keepOut(_, h, faceShift ? HAMSTER_PROFILE : PROFILE, c.pouch?.[p] || 0, smoothstep(v, 0.02, 0.3)),
+          k.out.lerp(_.position.sub(k.was), follow),
+          _.position.copy(k.was).add(k.out)),
         T.flex(v * (P?.bend || 0), lerp(0.128, P?.fan || 0.128, v)),
         T.shape(E, _.position, _.quaternion, !!hands, floor));
       let b = a[p * 2 + 1].copy(FORWARD).applyQuaternion(_.quaternion).multiplyScalar(0.137).add(_.position);

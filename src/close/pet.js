@@ -126,10 +126,11 @@ export function makeEye(i, e, table) {
       transparent: !0,
       opacity: 0.79,
     });
-  ((ellipsoid(c, u, [-0.017, 0.051, 0.095], [0.044, 0.016, 0.015]).rotation.z = 0.28),
-    ellipsoid(c, h, [-0.032, 0.047, 0.103], [0.013, 0.015, 0.009]),
-    ellipsoid(c, h, [0.018, 0.058, 0.097], [0.007, 0.007, 0.007]),
-    ellipsoid(c, u, [0.036, -0.044, 0.091], [0.009, 0.006, 0.006]));
+  const glints = joint(c, 0, 0, 0); // 眼睛里那几点亮光
+  ((ellipsoid(glints, u, [-0.017, 0.051, 0.095], [0.044, 0.016, 0.015]).rotation.z = 0.28),
+    ellipsoid(glints, h, [-0.032, 0.047, 0.103], [0.013, 0.015, 0.009]),
+    ellipsoid(glints, h, [0.018, 0.058, 0.097], [0.007, 0.007, 0.007]),
+    ellipsoid(glints, u, [0.036, -0.044, 0.091], [0.009, 0.006, 0.006]));
   let d = tube(
       s,
       r,
@@ -159,6 +160,7 @@ export function makeEye(i, e, table) {
     lid: l,
     line: d,
     pupil: c,
+    glints,
     side: e,
     water: f,
     iris: o,
@@ -330,7 +332,7 @@ export function makeTail(i) {
   // 秤台边上悬空的那截尾巴搭下去；edge 是秤台半径，drop 是要落下的高度
   let wave = (l, edge = 0, drop = 0) => {
     if (drop || wave.dropped) {
-      for (let c = 0; c < 1105; c++) s.setY(c, o[c * 3 + 1] - drop * smoothstep(Math.hypot(o[c * 3], o[c * 3 + 2]), edge + 0.02, edge + 0.5));
+      for (let c = 0; c < 1105; c++) s.setY(c, o[c * 3 + 1] - drop * smoothstep(Math.hypot(o[c * 3], o[c * 3 + 2]), edge - 0.02, edge + 0.42));
       wave.dropped = drop > 0;
     }
     for (let c = 1105; c < s.count; c++) {
@@ -346,7 +348,7 @@ export function makeTail(i) {
         o[h + 2] + u * 0.093 * Math.sin(0.84 * l),
       );
     }
-    if (drop) for (let c = 1105; c < s.count; c++) s.setY(c, s.getY(c) - drop * smoothstep(Math.hypot(s.getX(c), s.getZ(c)), edge + 0.02, edge + 0.5));
+    if (drop) for (let c = 1105; c < s.count; c++) s.setY(c, s.getY(c) - drop * smoothstep(Math.hypot(s.getX(c), s.getZ(c)), edge - 0.02, edge + 0.42));
     s.needsUpdate = !0;
   };
   wave.paint = (root, tip) => {
@@ -535,7 +537,7 @@ export function createPet(i, hamster = false) {
     out.lerp(U.copy(p).applyMatrix4(S), neck(p.z));
     return rise(out, p.z);
   }
-  const acts = createActs({ root: e, spine: t, front, head: n, muzzle: l, hamster, noseZ, table, place });
+  const acts = createActs({ root: e, spine: t, front, head: n, muzzle: l, hamster, noseZ });
   function G(oe) {
     return Math.max(0, Math.min(1, oe));
   }
@@ -615,9 +617,9 @@ export function createPet(i, hamster = false) {
       S.decompose(n.position, n.quaternion, n.scale),
       r.head.value.copy(S),
       (r.breath.value = me),
-      (r.press.value = Math.max(ae.depth, act.press)),
-      r.contact.value.copy(act.press > ae.depth ? act.contact : ae.hit),
-      r.slide.value.copy(act.press > ae.depth ? act.slide : ae.slide),
+      (r.press.value = ae.depth),
+      r.contact.value.copy(ae.hit),
+      r.slide.value.copy(ae.slide),
       (t.rotation.y = act.turn),
       (r.clock.value = Te),
       (r.rear.value = act.rear),
@@ -626,7 +628,7 @@ export function createPet(i, hamster = false) {
       r.pouch.value.set(ae.pouch?.[0] || 0, ae.pouch?.[1] || 0),
       (t.rotation.z = 0.008 * me - 0.04 * ae.slide.x * ae.depth + 0.023 * X + act.tilt),
       (t.rotation.x = -act.pitchBody),
-      (t.position.y = act.lift),
+      t.position.set(act.outX, act.lift, act.outZ),
       t.scale.set(1 + 0.45 * act.squash, 1 - act.squash, 1 + 0.45 * act.squash),
       (ve += act.sniff * (0.012 * Math.sin(oe * 47) + 0.008)),
       (l.nose.position.y = 0.646 + ve + 0.009 * de + 0.009 * Q),
@@ -635,7 +637,7 @@ export function createPet(i, hamster = false) {
       (l.jaw.position.y = 0.578 - 0.022 * de - 0.028 * Q - 0.023 * ae.chirp - 0.03 * act.jaw),
       (l.jaw.rotation.x = de * 0.056 + 0.062 * ae.chirp + 0.07 * act.jaw));
     for (let ce = 0; ce < 2; ce++) {
-      let { lid: Ae, line: Ie, pupil: le, side: Me } = c[ce],
+      let { lid: Ae, line: Ie, pupil: le, side: Me, glints, iris, inner } = c[ce],
         Fe = Math.max(
           Pe,
           W,
@@ -648,6 +650,9 @@ export function createPet(i, hamster = false) {
               act.squint,
           ) * (1 - act.wide),
         );
+      // 眯起来时亮光跟着收掉，不然压扁成一道一道的白杠
+      const shut = smoothstep(Fe, 0.28, 0.62);
+      (glints.scale.set(1 - 0.75 * shut, 1, 1), (glints.visible = shut < 0.98), (iris.roughness = 0.13 + 0.42 * shut), (inner.roughness = 0.22 + 0.4 * shut));
       (Ae.scale.set(1 + 0.102 * de, Math.max(0.017, 1 - Fe) * (1 + 0.14 * de), Math.max(0.04, 1 - Fe * 0.96)),
         (Ae.visible = Fe < 0.926),
         (Ie.visible = Fe > 0.72),
@@ -673,7 +678,7 @@ export function createPet(i, hamster = false) {
         ));
     }
     return (
-      M.update(ae, S, n.quaternion, Q, Math.max(K, act.wash), act.wash > K ? act.washTime : ee, act.hands, noseZ - 2.069, act.rear > 0.12 ? -0.7 * smoothstep(act.rear, 0.12, 0.3) : 0, hamster || ae.act > 0),
+      M.update(ae, S, n.quaternion, Q, Math.max(K, act.wash), act.wash > K ? act.washTime : ee, act.hands, noseZ - 2.069, act.floor, dt),
       M.contact.forEach((p, k) => rise(shadowPoints[k].copy(p), 0.6)),
       acts.after(ae),
       Math.abs(r.night.value - dusk) > 0.01 && warmSleeves(),
@@ -681,7 +686,8 @@ export function createPet(i, hamster = false) {
       (a.emissiveIntensity = 0.29 + ae.rub * 0.23 + 0.057 * de),
       o(Te, act.edge, act.drop),
       {
-        air: act.lift + act.rear * 0.5,
+        air: act.lift,
+        rear: act.rear,
         ground: act.drop,
         squint: 1 - c[0].lid.scale.y,
         roll: C.z,

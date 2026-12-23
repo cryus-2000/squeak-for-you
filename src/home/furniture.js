@@ -96,7 +96,7 @@ const WHEEL = 0.38; // 跑轮朝向，从正前方往右量
 export const CATALOG = {
   house: {
     name: '小木屋', cost: 0, size: [3.5, 3], tip: '点一下掀开屋顶',
-    solids: [[0, 0, 1.73, 1.45]], room: [1.58, 1.27, 0.46], floor: () => 0.07,
+    solids: [[0, 0, 1.75, 1.46]], room: [1.58, 1.27, 0.46], floor: () => 0.07,
     spots: [{ act: 'sleep', from: [0, 2.15], inside: true, seats: [[-0.79, 0.07, -0.7, PI / 2], [0.79, 0.07, -0.7, -PI / 2]], ways: [-1, 1].map((s) => ({
       curl: s, in: [[0, 0, 1.55], [s * 0.05, 0.07, 1.1], [s * 0.4, 0.07, 0.7], [s * 0.9, 0.07, 0.35], [s * 1.12, 0.07, -0.1], [s * 1.1, 0.07, -0.45], [s * 0.77, 0.07, -0.72], [s * 0.46, 0.07, -0.58], [s * 0.39, 0.07, -0.25]],
       out: [[s * 0.33, 0.07, 0.25], [s * 0.1, 0.07, 0.85], [0, 0.07, 1.3], [0, 0, 1.6], [0, 0, 2.15]],
@@ -139,8 +139,8 @@ export const CATALOG = {
     },
   },
   bottle: {
-    name: '水壶', cost: 0, size: [1, 1.5], solids: [[0, -0.15, 0.36, 0.36]], keep: true, tip: '点一下加水',
-    spots: [{ act: 'drink', from: [0, 1.62], seats: [[0, 0, 0, PI]], reach: [0, 0.585, 0.17] }],
+    name: '水壶', cost: 0, size: [1, 1.5], solids: [[0, -0.19, 0.41, 0.38]], keep: true, tip: '点一下加水',
+    spots: [{ act: 'drink', from: [0, 1.62], seats: [[0, 0, 0, PI]], reach: [0, 0.565, 0.205] }],
     build(g) {
       box(g, 0.8, 0.1, 0.7, M.oak, 0, 0.05, -0.2); box(g, 0.12, 2.3, 0.12, M.oak, 0, 1.15, -0.42);
       box(g, 0.5, 0.1, 0.1, M.oak, 0, 1.45, -0.3);
@@ -155,7 +155,7 @@ export const CATALOG = {
   wheel: {
     // 敞着的那面朝前，再往右前方斜一点：横屏竖屏都看得见里面在跑
     name: '静音跑轮', cost: 0, size: [4, 2.5], tilt: WHEEL - PI / 2, solids: [[-0.15 * sin(WHEEL), -0.15 * cos(WHEEL), 0.83, 1.75, WHEEL - PI / 2]],
-    spots: [{ act: 'wheel', from: [1.76 * sin(WHEEL), 1.76 * cos(WHEEL)], seats: [[0, 0.215, 0, WHEEL - PI / 2]], hop: 0.55, wheel: 1.66 }],
+    spots: [{ act: 'wheel', from: [1.76 * sin(WHEEL), 1.76 * cos(WHEEL)], seats: [[0, 0.24, 0, WHEEL - PI / 2]], hop: 0.55, wheel: 1.66 }],
     build(root) {
       const g = new Group(); g.rotation.y = WHEEL - PI / 2; root.add(g);
       const R = 1.7, W = 1.15, spin = new Group(); spin.position.set(0, R + 0.2, 0); g.add(spin);
@@ -172,8 +172,8 @@ export const CATALOG = {
     },
   },
   tunnel: {
-    name: '软木隧道', cost: 0, size: [2, 3.5], solids: [[0, 0, 0.78, 1.6]],
-    room: [0.6, 9, 0.6], spots: [{ act: 'tunnel', from: [0, 2.2], to: [0, -2.2], rail: [[0, 0, 1.62], [0, 0.02, 0], [0, 0, -1.62]] }],
+    name: '软木隧道', cost: 0, size: [2, 3.5], solids: [[0, 0, 0.8, 1.66]],
+    room: [0.6, 9, 0.6], walls: [[-0.73, 0, 0.07, 1.66], [0.73, 0, 0.07, 1.66]], spots: [{ act: 'tunnel', from: [0, 2.2], to: [0, -2.2], rail: [[0, 0, 1.62], [0, 0.02, 0], [0, 0, -1.62]] }],
     build(g) {
       const arc = PI * 1.44, L = 3.2, n = 40, rows = 14;
       for (const [r, m, flip] of [[0.76, M.cork, 0], [0.66, M.corkIn, 1]]) {
@@ -264,13 +264,13 @@ export const CATALOG = {
     name: '苹果枝', cost: 2, size: [2, 1], solids: [[0, 0, 0.8, 0.28]],
     spots: [{ act: 'chew', from: [0, 1.35], seats: [[0, 0, 0, PI]], reach: [0, 0.3, 0.13], paws: [0, 0.3, 0.06] }, { act: 'chew', from: [0, -1.35], seats: [[0, 0, 0, 0]], reach: [0, 0.27, -0.16], paws: [0, 0.27, -0.09] }],
     build(g) {
-      tube(g, [[-0.8, 0.14, 0.1], [-0.2, 0.17, -0.05], [0.4, 0.14, 0.06], [0.82, 0.24, -0.08]], 0.12, M.cork);
+      tube(g, [[-0.7, 0.14, 0.08], [-0.2, 0.17, -0.05], [0.36, 0.14, 0.06], [0.68, 0.22, -0.06]], 0.12, M.cork);
       tube(g, [[-0.6, 0.1, -0.2], [0, 0.32, 0.03], [0.55, 0.38, 0.12]], 0.075, M.cork);
-      for (const [x, y, z] of [[0.6, 0.45, 0.14], [0.85, 0.36, -0.08], [-0.2, 0.36, 0.02]]) { const l = add(g, new SphereGeometry(0.12, 10, 6), M.leaf, x, y, z); l.scale.set(1.3, 0.16, 0.7); l.rotation.set(0.4, x * 3, 0.5); }
+      for (const [x, y, z] of [[0.6, 0.45, 0.14], [0.64, 0.38, -0.1], [-0.2, 0.36, 0.02]]) { const l = add(g, new SphereGeometry(0.12, 10, 6), M.leaf, x, y, z); l.scale.set(1.3, 0.16, 0.7); l.rotation.set(0.4, x * 3, 0.5); }
     },
   },
   peas: {
-    name: '捞豌豆水盆', cost: 8, size: [2.5, 2.5], only: 'rats', solids: [[0, 0, 1.0, 1.0]],
+    name: '捞豌豆水盆', cost: 8, size: [2.5, 2.5], only: 'rats', solids: [[0, 0, 1.03, 1.03]],
     spots: [0, 1, 2].map((i) => { const a = i * PI * 0.5 - PI / 2, s = Math.sin(a), c = Math.cos(a); return { act: 'fish', from: [s * 1.95, c * 1.95], seats: [[0, 0, 0, a + PI]], reach: [s * 0.62, 0.42, c * 0.62], paws: [s * 0.96, 0.33, c * 0.96], dip: [s * 0.62, 0.2, c * 0.62], rim: true }; }),
     build(g) {
       lathe(g, [[0, 0.04], [0.82, 0.05], [0.93, 0.28], [0.98, 0.32], [1.03, 0.28], [0.95, 0], [0, 0]], M.ceramic);
@@ -280,7 +280,7 @@ export const CATALOG = {
   },
   millet: {
     name: '谷穗盆栽', cost: 4, size: [1, 1], solids: [[0, 0, 0.38, 0.38]],
-    spots: [{ act: 'nibble', from: [0, 1.4], seats: [[0, 0, 0, PI]], reach: [0, 1.12, 0.44], paws: [0, 0.98, 0.4] }],
+    spots: [{ act: 'nibble', from: [0, 1.4], seats: [[0, 0, 0, PI]], reach: [0, 1.1, 0.57], paws: [0, 0.98, 0.5] }],
     build(g) {
       lathe(g, [[0, 0], [0.28, 0], [0.36, 0.42], [0.32, 0.44], [0.29, 0.36], [0, 0.36]], M.coral);
       const ear = M.std(0xdcb35f, 0.95);
@@ -325,10 +325,27 @@ function tray(g, w, d, h, wall, fill, level) {
   q.computeVertexNormals(); add(g, q, fill);
 }
 
+// 新成员上门用的小纸箱。不是家具：不卖、不能摆，只在 parcel.js 里用。口朝 +z
+export const PARCEL = {
+  name: '小纸箱', size: [1.7, 2.24], rim: [0.76, 0.93], solids: [[0, -0.04, 0.8, 1.03]], walls: [[-0.66, 0, 0.04, 0.97], [0.66, 0, 0.04, 0.97], [0, -0.95, 0.66, 0.04]], spots: [{ act: 'parcel', from: [0, 2.1], taken: [], seats: [[0, 0, 0, 0]] }],
+  build(g) {
+    const w = 1.32, d = 1.9, h = 0.76, t = 0.035, tape = M.std(0xe6cf9f, 0.4), ink = M.std(0x8a5a3c, 0.9), flap = (x, y, z) => { const q = new Group(); q.position.set(x, y, z); g.add(q); return q; };
+    box(g, w, 0.025, d, M.card, 0, 0.0125, 0); box(g, w, h, t, M.card, 0, h / 2, -d / 2);
+    for (const s of [-1, 1]) wallWithHole(g, d, h, t, [[-0.42, 0.44, 0.075], [0, 0.44, 0.075], [0.42, 0.44, 0.075]], M.card, (s * w) / 2, 0, 0, PI / 2);
+    const front = flap(0, 0.02, d / 2); box(front, w - 0.04, h - 0.02, t, M.card, 0, h / 2, 0);
+    // 箱口印了个小脚印
+    const dot = (x, y, r) => { const o = add(front, new CylinderGeometry(r, r, 0.006, 18), ink, x, y, t / 2 + 0.003, [PI / 2, 0, 0]); o.castShadow = false; };
+    dot(0, 0.32, 0.105); for (const [x, y] of [[-0.14, 0.44], [-0.05, 0.51], [0.05, 0.51], [0.14, 0.44]]) dot(x, y, 0.042);
+    const L = flap(-w / 2, h, 0), R = flap(w / 2, h, 0), B = flap(0, h + 0.03, -d / 2);
+    box(L, w / 2, 0.025, d, M.card, w / 4, 0.012, 0); box(R, w / 2, 0.025, d, M.card, -w / 4, 0.012, 0); box(L, 0.12, 0.008, d + 0.01, tape, w / 2 - 0.06, 0.029, 0);
+    box(B, w - 0.06, 0.02, 0.4, M.card, 0, 0.01, 0.2);
+    g.userData.flaps = [L, R, B]; g.userData.front = front;
+  },
+};
 export function makeFurniture(key, unit) {
   materials();
   const g = new Group();
-  CATALOG[key].build(g); fuse(g);
+  (key === 'parcel' ? PARCEL : CATALOG[key]).build(g); fuse(g);
   g.scale.setScalar(unit);
   return g;
 }

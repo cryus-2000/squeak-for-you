@@ -3,27 +3,28 @@ import { Home } from '../home/home.js';
 import { HOMES, PETS } from '../pets.js';
 import { ICONS } from '../icons.js';
 import { GIFTS, SNACKS } from '../sim/goods.js';
+import { PARCEL } from '../sim/copy.js';
 import { arrange, squeeze } from './arrange.js';
 import { TOOLS, dots, face } from './markup.js';
 
 const { abs, hypot, max, min, sin, cos } = Math;
 const clamp = (v, a, b) => max(a, min(b, v));
-const TIPS = { bowl: '点一下添粮', bottle: '点一下换水', house: '点一下掀开屋顶' };
+const TIPS = { bowl: '点一下添粮', bottle: '点一下换水', house: '点一下掀开屋顶', parcel: '点一下打开' };
 
 export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
   const { $, all } = ui, save = sim.state, homes = new Map();
   let home = null, live = false, card = null, tool = '', snack = 'seed', editing = false, shelf = 'furniture', picked = null, was = null, kept = null;
   let hover = null, keyStroke = false, cardAt = 0, captionAt = 14, captionPet = -1, clock = 0, greeting = '', arranging = 0, padAt = 0;
-  let pending = null, undo = null, watch = null, lastTap = null, giftAt = 0;
+  let pending = null, undo = null, watch = null, lastTap = null, giftAt = 0, fresh = null, boxAt = 0, owed = sim.unmet(), owedAt = 2;
 
   // —— 哪个家 ——
   function make(key) {
     const ctx = {
-      renderer, lite: lite || ui.slow, night: ui.isNight(),
+      renderer, lite: lite || ui.slow, night: ui.isNight(), still: ui.calm, residents: (k) => sim.residents(k),
       getCare: (k) => sim.care(k), getLayout: (k) => sim.layout(k), getBond: (i) => sim.bond(i).level,
       sound: (kind, i, gain) => live && sound.play(kind, i, gain), stopSound: (kind) => sound.stop(kind),
       save: () => { const h = homes.get(key); if (h) sim.setLayout(key, placed(h)); },
-      event: (kind, data) => { if (live) { sim.event(kind, data); ui.happened(); } },
+      event: (kind, data) => { if (live && !ui.gated) { sim.event(kind, data); ui.happened(); } }, // 还没进门，窝里的事先不算
       giftFor: (i) => { // 今天轮不到它送，就空着手来看看你
         if (!sim.giftDue(i)) return null;
         const mine = GIFTS.filter((g) => g.from.includes(i)), fresh = mine.filter((g) => !save.gifts[g.key]), from = fresh.length ? fresh : mine;
@@ -39,7 +40,7 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
   function open(key) {
     if (home?.key === key) return home;
     if (editing) edit(false);
-    closeCard(); setTool('');
+    closeCard(); closeFresh(); setTool('');
     const on = live;
     if (on) home?.stop();
     if (!homes.has(key)) {
@@ -50,22 +51,26 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
     const h = homes.get(key); h.lite = lite || ui.slow; homes.delete(key); homes.set(key, h); // 最近用的排后面
     home = h; home.night = ui.isNight(); watch = null;
     if (save.home !== key) { save.home = key; ui.persist(); }
+    if (key !== 'rats') homes.get('rats')?.parcel(false);
     if (on) { home.start(); title(); }
     return home;
   }
   function title() {
     const h = home.data;
-    ui.text('#name', h.name); ui.text('#kind', h.solo ? PETS[h.pets[0]].type : '九只大鼠');
+    ui.text('#name', h.name); count();
     all('[data-home]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.home === home.key));
     canvas.setAttribute('aria-label', `${h.name}。方向键转动，加减号缩放，方括号键挑一只鼠鼠，空格摸摸它`);
     caption(greeting); captionAt = clock + (greeting ? 12 : 0.6); greeting = '';
   }
+  const count = () => { if (home && live) ui.text('#kind', sim.headcount(home.key)); };
   const caption = (t) => ui.text('#secret', t || '');
 
   // —— 小卡片 ——
+  const closer = (z) => { kept ||= { zoom: home.view.zoom, x: home.view.x, z: home.view.z }; home.view.zoom = z; };
+  const unfollow = () => { home.view.follow = null; if (kept) { Object.assign(home.view, kept); kept = null; } };
   function openCard(p) {
-    if (!p) return closeCard();
-    if (home.view.zoom < 1.3) { kept ||= { zoom: home.view.zoom, x: home.view.x, z: home.view.z }; home.view.zoom = home.data.solo ? 1.25 : 1.5; }
+    if (!p) return closeCard(); if (fresh?.shown) closeFresh();
+    if (home.view.zoom < 1.3) closer(home.data.solo ? 1.25 : 1.5);
     card = p; home.view.follow = p; drawCard(true); ui.guide();
   }
   function drawCard(fresh) {
@@ -90,28 +95,59 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
   function call() {
     const p = card; if (!p) return;
     sound.play('squeak', p.index, 0.25);
-    if (p.queue || p.busy || p.doing === 'hand' || !home.callPet(p)) ui.note(`${PETS[p.index].name}正忙着呢，等会儿再叫。`);
+    if (p.queue || p.busy || !home.callPet(p)) ui.note(`${PETS[p.index].name}正忙着呢，等会儿再叫。`);
   }
   function closeCard() {
     if (!card) return;
     card = null; keyStroke = false; $('#card').hidden = true;
-    if (home) { home.view.follow = null; if (kept) { Object.assign(home.view, kept); kept = null; } }
+    if (home) unfollow();
     ui.guide();
+  }
+
+  // —— 新来的 ——
+  // 纸箱打开，等它自己走出来抖完毛，再说它是谁
+  function greet(r) {
+    if (!r) return; closeCard(); closeFresh(); setTool(''); ui.note('', 0, PARCEL.notice);
+    const h = home, me = (fresh = { r, shown: false }); caption('小纸箱开了。'); ui.refresh();
+    if (h.key !== 'rats') homes.get('rats')?.parcel(false);
+    h.join(r.i).then(() => { if (fresh !== me) return; if (!live || home !== h || editing) closeFresh(); else introduce(me); });
+  }
+  // 说说它是谁：镜头跟着它，别让它在卡片上头只剩一小点
+  function introduce(me) {
+    const { r } = me, el = $('#fresh'), p = home.pets.find((q) => q.index === r.i); fresh = me; closeCard(); me.shown = true; me.p = p; sim.introduced(r.i); sound.play('bell', null, 0.3);
+    if (p) { closer(max(home.view.zoom, innerWidth / innerHeight < 0.85 ? (innerHeight < 700 ? 2.7 : 2) : 1.4)); Object.assign(home.view, { follow: p, x: p.shown[2].x, z: p.shown[2].z }); }
+    el.innerHTML = `<div class="who">${face(r.i)}<div><h2>${r.name}<small>${r.kind}</small></h2><p class="now">刚到</p></div></div><p class="trait">${r.text}</p><p class="where">${r.note}</p><div class="acts"><button class="main" data-do="hold">${PARCEL.pet}</button><button data-do="later">${PARCEL.later}</button></div>`;
+    el.querySelector('[data-do="hold"]').onclick = () => { closeFresh(); ui.toClose(r.i); }; el.querySelector('[data-do="later"]').onclick = () => { closeFresh(); canvas.focus({ preventScroll: true }); };
+    el.hidden = false; captionAt = clock + 1; ui.guide(); el.querySelector('.main').focus({ preventScroll: true });
+  }
+  // 还没来得及介绍就去了别处：先说一句是谁到了，等回到这个家、手上空了再把卡片补上
+  function closeFresh(quiet) {
+    const f = fresh; if (!f) return; fresh = null; boxAt = clock + 8; $('#fresh').hidden = true; captionAt = clock + 1;
+    if (f.shown) unfollow(); else { owed.push(f.r); owedAt = clock + 1.5; if (!quiet) ui.note(`${f.r.name}到了，是只${f.r.kind}。`, 0, 0, face(f.r.i)); }
+    ui.refresh();
+  }
+  function catchUp() {
+    if (!owed.length || clock < owedAt || fresh || card || tool || editing || grab || keyStroke || ui.gated || ui.moving || home.joining) return; owedAt = clock + 0.5;
+    owed = owed.filter((r) => !((save.pats >> r.i) & 1)); // 已经抱着摸过的，用不着再介绍
+    const r = owed.find((q) => q.home === home.key); if (r) { owed = owed.filter((q) => q !== r); introduce({ r }); }
+  }
+  // 下一位够了：纸箱摆在大鼠家里等着。手上正摸着、拖着的时候先不摆
+  function knockers() {
+    if (clock < boxAt) return; boxAt = clock + 0.6;
+    if (home.key === 'rats' && !fresh && !editing && !grab && !keyStroke && !home.wanted && !home.joining && sim.next()?.ready) home.parcel(true);
   }
 
   // —— 手里拿的东西 ——
   function setTool(key) {
     if (tool === key && key) key = '';
     if (tool && !key) ui.note('', 0, TOOLS.find((q) => q.key === tool).say);
-    if (tool === 'hand' && home) home.offerHand(false);
     if (tool === 'toy' && home) home.moveToy(0, 0, false);
     tool = key;
     all('[data-tool][aria-pressed]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tool === key));
     $('#snacks').hidden = key !== 'treat';
     canvas.dataset.holding = key;
-    if (key) { closeCard(); const t = TOOLS.find((q) => q.key === key); ui.note(t.say, 3200, 1); }
+    if (key) { closeCard(); if (fresh?.shown) closeFresh(); const t = TOOLS.find((q) => q.key === key); ui.note(t.say, 3200, 1); }
     if (key === 'treat') drawSnacks();
-    if (key === 'hand') home.offerHand(true, innerWidth / 2, innerHeight * 0.52);
     ui.guide();
   }
   function drawSnacks() {
@@ -149,10 +185,6 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
       home.addTreat(snack, p.x, p.z); sound.play('rustle', null, 0.4);
       if (snack !== 'seed') drawSnacks();
     } else if (tool === 'paper') { home.scatterPaper(p.x, p.z); sound.play('paper', null, 0.7); }
-    else if (tool === 'hand') {
-      home.offerHand(true, x, y); const r = home.hand.refused; // 手心里坐着一只，挪不开
-      if (r) ui.note(`${PETS[r.index].name}还在你手上，等它下去了再挪。`, 2000, 1);
-    }
     else if (tool === 'toy') home.moveToy(p.x, p.z);
   }
   function tend(what) {
@@ -170,8 +202,8 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
   // —— 布置 ——
   function edit(on) {
     if (editing === on) return;
-    if (on) { closeCard(); setTool(''); kept = { ...home.view, follow: null }; Object.assign(home.view, innerHeight < 550 && innerWidth > innerHeight ? { zoom: 1, x: 0, z: 0, el: 1.22, az: 0 } : { zoom: 1, x: 0, z: 0, el: 1.02 }); shelf = 'furniture'; }
-    drop(); undo = null; editing = on; arranging = 0; picked = null;
+    if (on) { closeCard(); closeFresh(true); setTool(''); kept = { ...home.view, follow: null }; Object.assign(home.view, innerHeight < 550 && innerWidth > innerHeight ? { zoom: 1, x: 0, z: 0, el: 1.22, az: 0 } : { zoom: 1, x: 0, z: 0, el: 1.02 }); shelf = 'furniture'; }
+    drop(); undo = null; editing = on; owedAt = clock + 1.2; arranging = 0; picked = null;
     // 收摊时地上没吃的零食要是被收走了，买来的退回罐子
     const lying = home.treats.map((t) => t);
     home.setEditing(on);
@@ -267,7 +299,7 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
     const poor = max(0, g.cost - save.seeds), no = g.full || g.locked;
     picked = no || poor ? null : g.key;
     drawShelf();
-    tellYard(no ? `${g.name}：${g.why}。` : poor ? `${g.name}要 ${g.cost} 颗瓜子，还差 ${poor} 颗。摸摸它们就有了。` : g.kind === 'treat' ? `${g.name}，${g.cost} 颗瓜子一包，${g.pack} 份。` : `${g.name}，${g.cost} 颗瓜子。${g.kind === 'bedding' ? '买一次，四个家都能铺。' : ''}`);
+    tellYard(no ? `${g.name}：${g.why}。` : poor ? `${g.name}要 ${g.cost} 颗瓜子，还差 ${poor} 颗。摸摸它们就有了。` : g.kind === 'treat' ? `${g.name}，${g.cost} 颗瓜子一包，${g.pack} 份。` : `${g.name}，${g.cost} 颗瓜子。${g.kind === 'bedding' ? '买一次，哪个家都能铺。' : ''}`);
     if (picked) { $('#buy').textContent = `用 ${g.cost} 颗瓜子换`; $('#buy').onclick = () => buy(g); }
   }
   function buy(g) {
@@ -395,13 +427,13 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
     const { x, y } = g; if (g.pan) return;
     if (g.again !== null && !editing && !tool) return ui.toClose(g.again);
     if (editing) { if (g.kind !== 'item') { if (home.selected || picked || pending) select(null); } return; }
-    if (tool && tool !== 'hand') return tool === 'toy' ? null : useTool(x, y);
-    if (g.pet) { if (tool === 'hand') return useTool(x, y); if (!tool) lastTap = { x, y, i: g.pet.index, at: performance.now() }; return card === g.pet ? closeCard() : openCard(g.pet); }
+    if (tool) return tool === 'toy' ? null : useTool(x, y);
+    if (home.parcelAt(x, y)) return ui.meetNext();
+    if (g.pet) { lastTap = { x, y, i: g.pet.index, at: performance.now() }; return card === g.pet ? closeCard() : openCard(g.pet); }
     const f = home.itemAt(x, y);
     if (f?.key === 'bowl') return tend('food');
     if (f?.key === 'bottle') return tend('water');
     if (f?.group.userData.lid) { f.lidUp = !f.lidUp; sound.play('place', null, 0.35); return; }
-    if (tool === 'hand') return useTool(x, y);
     closeCard();
   }
   function up(e) {
@@ -422,8 +454,8 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
   function drawHover() {
     if (!hover || grab || hover.done === hover.at) return; hover.done = hover.at;
     const { x, y } = hover, p = editing || tool ? null : petAt(x, y), f = p ? null : home.itemAt(x, y), tip = $('#tip');
-    const text = editing ? '' : p ? PETS[p.index].name : tool && tool !== 'hand' ? '' : f && TIPS[f.key] ? `${f.def.name}，${f.lidUp ? '点一下盖上屋顶' : TIPS[f.key]}` : '';
-    canvas.style.cursor = editing ? (f ? 'grab' : '') : p ? 'grab' : text ? 'pointer' : tool && tool !== 'hand' ? 'crosshair' : '';
+    const text = editing ? '' : p ? PETS[p.index].name : tool ? '' : f && TIPS[f.key] ? `${f.def.name}，${f.lidUp ? '点一下盖上屋顶' : TIPS[f.key]}` : '';
+    canvas.style.cursor = editing ? (f ? 'grab' : '') : p ? 'grab' : text ? 'pointer' : tool ? 'crosshair' : '';
     tip.textContent = text; tip.classList.toggle('shown', !!text);
     if (text) tip.style.transform = `translate(${clamp(x + 16, 8, innerWidth - tip.offsetWidth - 8)}px,${clamp(y + 18, 8, innerHeight - tip.offsetHeight - 8)}px)`;
   }
@@ -431,7 +463,7 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
   function key(e) {
     const v = home.view, k = e.key;
     if (e.type === 'keyup') { if (k === ' ') keyStroke = false; return false; }
-    if (k === 'Escape') { if (editing) home.selected || picked || pending ? select(null) : edit(false); else if (card) closeCard(); else if (tool) setTool(''); else return false; return true; }
+    if (k === 'Escape') { if (editing) home.selected || picked || pending ? select(null) : edit(false); else if (card) closeCard(); else if (fresh?.shown) closeFresh(); else if (tool) setTool(''); else return false; return true; }
     if (e.target !== canvas) return false;
     const f = editing && home.selected;
     if (f && k.startsWith('Arrow')) { // 选中的家具用方向键挪
@@ -455,7 +487,7 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
     let t = h * (small ? 0.05 : 0.04), b = h * (small ? 0.1 : 0.09), l = w * 0.04, r = l;
     if (tall) { t = rect('header').bottom + 8; b = h - rect('#homeBar').top + 4; l = r = home.data.solo ? 6 : -w * 0.09; } // 竖屏窄，围栏两头让它出去一点，鼠鼠才看得清
     if (editing) { t = tall ? rect('header').bottom : small ? 56 : 40; if (small && !tall) { t = 60; b = 8; l = 8; r = w - rect('.shelf').left + 6; } else { b = h - rect('.shelf').top + 74; if (tall) l = r = 8; } } // 不跟着提示文字的长短变，不然一松手整个窝会跳
-    else if (card) { const c = rect('#card'); if (tall) b = h - c.top + 6; else l = c.right; }
+    else if (card || fresh?.shown) { const c = rect(card ? '#card' : '#fresh'); if (tall) b = h - c.top + 6; else l = c.right; }
     home.pad = { t, r, b, l };
   }
 
@@ -466,30 +498,30 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
     if (clock > padAt && grab?.kind !== 'item') { padAt = clock + 0.25; measure(); }
     home.frame(dt); renderer.render(home.scene, home.camera); drawHover();
     if (card && clock > cardAt) { cardAt = clock + 0.4; drawCard(); }
-    tag(); bring();
+    tag(); bring(); knockers(); catchUp();
     if (watch && !editing) { // 刚摸过放回来的那只，先说它
       if (clock > watch.until) { watch = null; captionAt = clock + 5; } else if (clock > watch.at) { watch.at = clock + 0.4; captionAt = clock + 5; caption(`${PETS[watch.p.index].name}，${watch.p.status}`); }
     }
-    if (clock > captionAt && !editing) { // 这会儿谁在干什么
+    if (clock > captionAt && !editing && (!fresh || fresh.shown)) { // 这会儿谁在干什么
       captionAt = clock + 7;
       const L = home.pets.filter((p) => p.index !== captionPet || home.pets.length === 1), busy = L.filter((p) => !/发呆|四处|意犹未尽|愣/.test(p.status)), p = (busy.length ? busy : L)[(Math.random() * (busy.length || L.length)) | 0];
       captionPet = p.index; caption(`${PETS[p.index].name}，${p.status}`);
     }
-    const g = !editing && !card && !tool && sim.guide(), spot = $('#spot'), b = g?.id === 'refill' && home.items.find((f) => f.key === 'bowl');
+    const g = !ui.gated && !editing && !card && !fresh && !tool && sim.guide(), spot = $('#spot'), b = g?.id === 'refill' && home.items.find((f) => f.key === 'bowl');
     if (spot.hidden === !!b) spot.hidden = !b;
     if (b) { const [x, y] = home.screen(b.group.position); spot.style.transform = `translate(${x}px,${y}px)`; }
   }
 
-  // 小卡片说的是哪一只：名字挂在它头顶，在屋里就挂在屋顶上
+  // 小卡片说的是哪一只：名字挂在它头顶，在屋里就挂在屋顶上。竖屏地方窄，新来的名字卡片上有，就不挂了
   function tag() {
-    const el = $('#tag'), p = card; if (el.hidden === !!p) el.hidden = !p; if (!p) return;
+    const el = $('#tag'), p = card || (fresh?.shown && innerWidth / innerHeight >= 0.85 && fresh.p); if (el.hidden === !!p) el.hidden = !p; if (!p) return;
     ui.text('#tag', PETS[p.index].name);
     const f = p.inside && p.slot?.f, v = (f ? f.group.position : p.shown[3]).clone(); v.y = f ? { hammock: 1.7, bed: 0.9, stone: 0.7, sand: 0.9 }[f.key] ?? 2.1 : v.y + 0.75 * p.k; if (f) v.y *= home.unit;
     const [x, y] = home.screen(v); el.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`;
   }
   // 谁想送东西：等它闲下来，让它自己叼过来
   function bring() {
-    if (clock < giftAt || editing || tool || grab) return; giftAt = clock + 1.5;
+    if (clock < giftAt || editing || tool || grab || fresh || ui.gated) return; giftAt = clock + 1.5;
     const i = sim.wanting().find((k) => PETS[k].home === home.key), p = i !== undefined && home.pets.find((q) => q.index === i);
     if (p && p.free && !p.guest && p.gift && p.doing !== 'gift') { giftAt = clock + 25; p.interrupt(p.gift(), 'gift'); }
   }
@@ -506,9 +538,9 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
   $('#goods').addEventListener('wheel', (e) => { const n = $('#goods'); if (n.scrollWidth > n.clientWidth + 2 && abs(e.deltaY) > abs(e.deltaX)) { n.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 30 : 1); e.preventDefault(); } }, { passive: false });
 
   return {
-    open, openCard, closeCard, tend, edit, setTool, frame, key, wheel, cancel,
+    open, openCard, closeCard, greet, count, tend, edit, setTool, frame, key, wheel, cancel,
     pointer: { down, move, up }, leave: tipOff,
-    get home() { return home; }, get editing() { return editing; }, get tool() { return tool; }, get card() { return card; },
+    get home() { return home; }, get editing() { return editing; }, get tool() { return tool; }, get card() { return card; }, get fresh() { return !!fresh; },
     say(t) { if (live) { caption(t); captionAt = clock + 12; } else greeting = t; },
     // 摸完放回来：窝里给它安排一段，字幕照它真在做的写
     welcome(i, sec) {
@@ -516,7 +548,7 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
       home.afterPetting(i, sec, () => { if (live) { caption(`${PETS[i].name}回窝了，先抖了抖毛。`); captionAt = clock + 5; watch = { p, at: clock + 2.2, until: clock + 16 }; } });
       watch = { p, at: clock + 1.6, until: clock + 14 }; giftAt = clock + 9;
     },
-    start() { live = true; home.start(); title(); padAt = 0; }, stop() { cancel(); closeCard(); setTool(''); home.stop(); live = false; },
+    start() { live = true; home.start(); title(); padAt = 0; owedAt = clock + 2; }, stop() { cancel(); closeCard(); setTool(''); home.stop(); live = false; if (fresh?.shown) closeFresh(); },
     // 抱起来：镜头先凑过去
     lean(i) { const p = home.pets.find((q) => q.index === i); if (p) { kept = kept || { zoom: home.view.zoom, x: home.view.x, z: home.view.z }; home.view.follow = p; home.view.zoom = 2.6; } },
     unlean() { home.view.follow = null; lastTap = null; if (kept) { Object.assign(home.view, kept); kept = null; } },

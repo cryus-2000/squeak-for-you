@@ -1,19 +1,22 @@
-// 后加的互动：舔酸奶、躲猫猫、站起来闻手、坐小秤、塞颊囊、挠痒痒。
+// 后加的互动：舔酸奶、躲猫猫、站起来、坐小秤、塞颊囊、挠痒痒。
 // tick() 只给出“这一刻身体各处要偏多少”，真正摆姿势的还是 pet.js；道具都挂在鼠鼠的 root 上。
 import {
-  BoxGeometry, CanvasTexture, CatmullRomCurve3, CylinderGeometry, DoubleSide, ExtrudeGeometry, Euler, Group, LatheGeometry, MathUtils, Matrix4, Mesh,
-  MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, Shape, SphereGeometry, SRGBColorSpace, TubeGeometry, Vector2, Vector3,
+  BoxGeometry, CanvasTexture, CylinderGeometry, DoubleSide, ExtrudeGeometry, Euler, Group, LatheGeometry, MathUtils, Matrix4, Mesh,
+  MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, Shape, SphereGeometry, SRGBColorSpace, Vector2, Vector3,
 } from 'three';
-import { aim, CHEST_TURN, fromChest, loft } from './limbs.js';
-import { bodyPoint } from './coat.js';
+import { aim, CHEST_TURN, fromChest } from './limbs.js';
+import { lipTop } from './bedding.js';
 
-const { smoothstep: ss, clamp, lerp } = MathUtils;
+const { smoothstep: ss, clamp, damp, lerp } = MathUtils;
 const v3 = (...i) => new Vector3(...i);
 const std = (color, roughness = 0.7, more = {}) => new MeshStandardMaterial({ color, roughness, ...more });
 const BALL = new SphereGeometry(1, 28, 20);
 const FACING = 0.525; // 做动作时脸朝的方向
 const PLATE = 1.74; // 秤台半径
 const PLATE_H = 0.25;
+const DISH = 0.44; // 小碟半径
+const DISH_H = 0.153;
+export const TICKLE = 7.4; // 挠痒痒这一小段多长
 // a→b 起来，c→d 落下
 const win = (t, a, b, c, d) => ss(t, a, b) * (1 - ss(t, c, d));
 // 从 from 跳到 to 的抛物线
@@ -38,75 +41,40 @@ function blobTexture() {
   return new CanvasTexture(c);
 }
 
-function makeSpoon() {
-  const g = new Group(), wood = std(0xcf9f70, 0.62, { side: DoubleSide });
-  const bowl = new Mesh(new LatheGeometry([[0, -0.1], [0.1, -0.093], [0.185, -0.052], [0.232, 0.004], [0.222, 0.016], [0.205, 0.004], [0.165, -0.036], [0.09, -0.068], [0, -0.074]].map((p) => new Vector2(...p)), 40), wood);
-  bowl.scale.z = 1.28;
-  const grip = std(0xffffff, 0.62, { vertexColors: true });
-  grip.color.set(0xcf9f70);
-  loft(g, grip, [[0.27, 0.004, 0.004, -0.012, 1], [0.28, 0.07, 0.022, -0.006, 1], [0.42, 0.05, 0.026, 0.02, 1], [0.9, 0.045, 0.027, 0.05, 1], [2.6, 0.062, 0.03, 0.1, 1], [5.2, 0.085, 0.034, 0.14, 1], [5.35, 0.06, 0.026, 0.14, 1], [5.4, 0.004, 0.004, 0.14, 1]], 14);
-  const milk = new Mesh(BALL, std(0xfffbf2, 0.36));
-  g.add(bowl, milk);
+// 浅口小碟，底在原点
+function makeDish() {
+  const g = new Group(), clay = std(0xd08f6e, 0.45, { side: DoubleSide, transparent: true }), glaze = std(0xeec9a8, 0.36, { side: DoubleSide, transparent: true });
+  const turn = (p, m) => g.add(new Mesh(new LatheGeometry(p.map((q) => new Vector2(...q)), 56), m));
+  turn([[0, 0.004], [0.26, 0.004], [0.285, 0.012], [0.3, 0.03], [0.385, 0.075], [0.432, 0.125], [DISH, 0.142], [0.434, DISH_H]], clay);
+  turn([[0.434, DISH_H], [0.422, 0.15], [0.4, 0.118], [0.35, 0.078], [0.28, 0.052], [0, 0.044]], glaze);
+  const milk = new Mesh(BALL, std(0xfffbf2, 0.36, { transparent: true }));
+  g.add(milk);
   return {
     root: g,
-    fill(level) {
-      const k = Math.sqrt(clamp(level, 0, 1));
-      milk.visible = level > 0.02;
-      milk.position.y = -0.028 - 0.03 * (1 - k);
-      milk.scale.set(0.196 * (0.45 + 0.55 * k), 0.02 + 0.055 * k, 0.25 * (0.45 + 0.55 * k));
+    // 剩多少；返回奶面有多高
+    fill(level, alpha) {
+      const k = clamp(level, 0, 1), y = 0.05 + 0.065 * k;
+      milk.visible = k > 0.02;
+      milk.position.y = y - 0.012;
+      milk.scale.set(0.2 + 0.19 * Math.sqrt(k), 0.012 + 0.008 * k, 0.2 + 0.19 * Math.sqrt(k));
+      clay.opacity = glaze.opacity = milk.material.opacity = alpha;
+      return y;
     },
   };
 }
 
-// 一只右手，食指伸在前面。指尖在原点，手臂在 +z 那头，一直伸到画面外
-function makeFinger() {
-  const g = new Group(), skin = std(0xf3c3a4, 0.68, { vertexColors: true }), plain = std(0xe6b496, 0.7), shift = 0.4;
-  loft(g, skin, [
-    [0, 0.004, 0.004, 0, 0.97], [0.012, 0.058, 0.05, 0, 0.98], [0.05, 0.106, 0.09, 0.004, 1], [0.12, 0.139, 0.121, 0.01, 1], [0.24, 0.155, 0.137, 0.018, 1], [0.42, 0.157, 0.142, 0.03, 1],
-    [0.56, 0.158, 0.147, 0.046, 0.93], [0.62, 0.163, 0.153, 0.054, 0.88], [0.7, 0.161, 0.15, 0.06, 0.97], [1.0, 0.164, 0.152, 0.08, 1], [1.12, 0.172, 0.163, 0.086, 0.93], [1.19, 0.178, 0.169, 0.088, 0.87],
-    [1.28, 0.176, 0.168, 0.086, 0.97], [1.6, 0.185, 0.172, 0.072, 1], [2.0, 0.17, 0.13, 0.112, 1], [2.5, 0.12, 0.07, 0.15, 1], [2.9, 0.02, 0.01, 0.17, 1],
-  ], 26);
-  const palm = loft(g, skin, [
-    [1.5, 0.01, 0.01, 0, 0.9], [1.54, 0.4, 0.15, 0, 0.93], [1.66, 0.52, 0.215, 0, 0.98], [2.0, 0.575, 0.25, -0.01, 1], [2.5, 0.55, 0.25, -0.02, 1], [3.0, 0.44, 0.235, -0.03, 1], [3.4, 0.39, 0.23, -0.04, 0.96], [4.2, 0.4, 0.25, -0.06, 0.9],
-  ], 30);
-  palm.position.x = shift;
-  const roll = (points, r) => {
-    const m = new Mesh(new TubeGeometry(new CatmullRomCurve3(points.map((p) => v3(...p))), 28, r, 16), plain);
-    m.add(...[points[0], points[points.length - 1]].map((p) => {
-      const b = new Mesh(BALL, plain);
-      b.position.set(...p);
-      b.scale.setScalar(r);
-      return b;
-    }));
-    g.add(m);
-  };
-  // 另外三根指头蜷着，拇指搭在旁边
-  [[0.3, 0.158, 0], [0.585, 0.15, 0.05], [0.84, 0.13, 0.13]].forEach(([x, r, z]) =>
-    roll([[x, 0.045, 1.72 + z], [x, 0.035, 1.4 + z], [x - 0.01, -0.13, 1.2 + z], [x - 0.02, -0.32, 1.34 + z], [x - 0.03, -0.3, 1.62 + z]], r));
-  roll([[0.2, -0.07, 2.85], [-0.09, -0.11, 2.25], [-0.2, -0.18, 1.82], [-0.13, -0.25, 1.45]], 0.152);
-  const cuff = loft(g, std(0xf0dcc2, 0.95, { vertexColors: true }), [
-    [3.42, 0.41, 0.27, -0.05, 0.75], [3.4, 0.47, 0.33, -0.05, 0.92], [3.46, 0.52, 0.38, -0.05, 1], [3.62, 0.53, 0.39, -0.05, 0.93], [3.66, 0.55, 0.41, -0.05, 1], [3.86, 0.55, 0.41, -0.06, 0.93], [3.9, 0.57, 0.43, -0.06, 1], [5, 0.62, 0.46, -0.1, 1], [10, 0.95, 0.7, -0.3, 1],
-  ], 30);
-  cuff.position.x = shift;
-  const nail = new Mesh(BALL, std(0xf9d3c4, 0.34)), rim = new Mesh(BALL, std(0xfff1e6, 0.4));
-  nail.scale.set(0.096, 0.03, 0.125);
-  nail.position.set(0, 0.131, 0.205);
-  nail.rotation.x = -0.14;
-  rim.scale.set(0.074, 0.016, 0.05);
-  rim.position.set(0, 0.121, 0.1);
-  rim.rotation.x = -0.42;
-  g.add(nail, rim);
-  return g;
-}
-
 function makeCard() {
-  const g = new Group(), w = 0.98, r = 0.13, s = new Shape();
+  // 三折的纸板：中间一面，两边各有一截往看的人这边折，自己就立得住
+  const g = new Group(), w = 0.86, r = 0.1, s = new Shape(), side = new Shape();
   s.moveTo(-w, 0);
-  s.lineTo(-w, 1 - r);
-  s.quadraticCurveTo(-w, 1, -w + r, 1);
-  s.lineTo(w - r, 1);
-  s.quadraticCurveTo(w, 1, w, 1 - r);
+  s.lineTo(-w, 1);
+  s.lineTo(w, 1);
   s.lineTo(w, 0);
+  side.moveTo(0, 0);
+  side.lineTo(0, 1);
+  side.lineTo(0.36 - r, 0.95);
+  side.quadraticCurveTo(0.36, 0.94, 0.36, 0.94 - r);
+  side.lineTo(0.36, 0);
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 262;
@@ -140,8 +108,15 @@ function makeCard() {
   map.anisotropy = 4;
   map.repeat.set(0.5 / w, 1);
   map.offset.set(0.5, 0);
-  const m = new Mesh(new ExtrudeGeometry(s, { depth: 0.05, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 2, curveSegments: 8 }), [std(0xffffff, 0.92, { map }), std(0xc6925f, 0.95)]);
-  g.add(m);
+  const thick = { depth: 0.04, bevelSize: 0.01, bevelThickness: 0.01, bevelSegments: 2, curveSegments: 8 }, faces = [std(0xffffff, 0.92, { map, transparent: true }), std(0xc6925f, 0.95, { transparent: true })];
+  g.add(new Mesh(new ExtrudeGeometry(s, thick), faces));
+  for (const i of [-1, 1]) {
+    const m = new Mesh(new ExtrudeGeometry(side, thick), faces);
+    m.position.set(i * (w - 0.005), 0, i < 0 ? 0.045 : 0);
+    m.rotation.y = i < 0 ? Math.PI + 0.95 : -0.95;
+    g.add(m);
+  }
+  g.fade = (k) => faces.forEach((m) => (m.opacity = k));
   return g;
 }
 
@@ -159,7 +134,8 @@ function makeScale(blob) {
   const map = new CanvasTexture(c);
   map.colorSpace = SRGBColorSpace;
   map.anisotropy = 4;
-  const panel = new Group(), frame = new Mesh(new BoxGeometry(1.0, 0.205, 0.1), body), lcd = new Mesh(new PlaneGeometry(0.9, 0.163), new MeshBasicMaterial({ map }));
+  const panel = new Group(), frame = new Mesh(new BoxGeometry(1.0, 0.205, 0.1), body), lcd = new Mesh(new PlaneGeometry(0.9, 0.163), new MeshBasicMaterial({ map, transparent: true }));
+  for (const m of [body, top, brass]) m.transparent = true;
   frame.position.set(0, 0.113, 1.665);
   lcd.position.set(0, 0.113, 1.7165);
   panel.add(frame, lcd);
@@ -172,6 +148,9 @@ function makeScale(blob) {
     root: g,
     panel,
     shadow,
+    fade(k) {
+      for (const m of [body, top, brass, lcd.material]) m.opacity = k;
+    },
     print(text) {
       if (text === shown) return;
       shown = text;
@@ -192,8 +171,9 @@ function makeScale(blob) {
   };
 }
 
-export function createActs({ root, spine, front, head, muzzle, hamster, noseZ, table, place }) {
+export function createActs({ root, spine, front, head, muzzle, hamster, noseZ }) {
   const faceZ = noseZ - 2.069; // 仓鼠脸短多少
+  const tall = hamster ? 0.6 : 0.72; // 站直了前半身抬起多少弧度；仓鼠脖子短，再高后背要起褶
   const blob = blobTexture();
   let props = null; // 第一次用到再做
   let size = 1;
@@ -223,7 +203,7 @@ export function createActs({ root, spine, front, head, muzzle, hamster, noseZ, t
       root.add(m);
       return m;
     };
-    const spoon = makeSpoon(), card = makeCard(), scale = makeScale(blob), finger = makeFinger();
+    const dish = makeDish(), card = makeCard(), scale = makeScale(blob);
     const shell = std(0x8d6a4e, 0.55), stripe = std(0xf6e6cd, 0.6), seeds = [];
     for (let i = 0; i < 6; i++) {
       const s = new Group(), a = new Mesh(BALL, shell), b = new Mesh(BALL, stripe);
@@ -232,25 +212,25 @@ export function createActs({ root, spine, front, head, muzzle, hamster, noseZ, t
       s.add(a, b);
       seeds.push(s);
     }
-    root.add(spoon.root, card, scale.root, finger, ...seeds.slice(1));
+    root.add(dish.root, card, scale.root, ...seeds.slice(1));
     front.add(seeds[0]);
-    props = { spoon, card, scale, finger, seeds, dab, cardShade: shade(), plateShade: shade() };
+    props = { dish, card, scale, seeds, dab, dishShade: shade(), cardShade: shade(), plateShade: shade() };
     hide();
     return props;
   }
   function hide() {
     if (!props) return;
-    for (const o of [props.spoon.root, props.card, props.scale.root, props.finger, props.dab, props.cardShade, props.plateShade, ...props.seeds]) o.visible = false;
+    for (const o of [props.dish.root, props.card, props.scale.root, props.dab, props.dishShade, props.cardShade, props.plateShade, ...props.seeds]) o.visible = false;
   }
 
   const REST = {
     hold: 0, yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, z: 0, rear: 0, lift: 0, squash: 0, tilt: 0, pitchBody: 0, turn: 0, sniff: 0, jaw: 0,
-    squint: 0, wide: 0, look: 0, ears: 0, whiskers: 0, wash: 0, drop: 0, press: 0, tongue: 0,
+    squint: 0, wide: 0, look: 0, ears: 0, whiskers: 0, wash: 0, drop: 0, floor: 0, outX: 0, outZ: 0, tongue: 0,
   };
-  const out = { ...REST, edge: PLATE, washTime: 0, hands: null, contact: v3(), slide: v3() };
+  const out = { ...REST, edge: PLATE, washTime: 0, hands: null };
   const S = new Matrix4(), Q = new Quaternion(), E = new Euler(0, 0, 0, 'YXZ'), M = new Matrix4();
 
-  // 镜头在鼠鼠自己坐标里的方位角，夹在脸的左右各 limit 以内：手永远从看的人这边伸进来
+  // 镜头在鼠鼠自己坐标里的方位角，夹在脸的左右各 limit 以内
   const viewer = (shift = 0, limit = 0.95) => FACING + clamp(-root.rotation.y - FACING + shift, -limit, limit);
   const heading = (yaw, y) => v3(Math.sin(yaw), y, Math.cos(yaw)).normalize();
   // 摆好姿势以后，脸上某一点会在哪儿（root 坐标）；道具按这个停，不会因为头在动而戳进去
@@ -267,58 +247,55 @@ export function createActs({ root, spine, front, head, muzzle, hamster, noseZ, t
     M.multiplyMatrices(spine.matrix, front.matrix).invert();
     return p.applyMatrix4(M);
   }
-  const NOSE = v3(0, 0.62, noseZ + 0.1), MOUTH = v3(0, 0.5, noseZ + 0.02);
-
-  function setFinger(p, dir, roll = 0) {
-    const { finger } = props;
-    finger.visible = true;
-    finger.scale.setScalar(0.82 / size);
-    finger.position.copy(p);
-    finger.quaternion.copy(aim(dir, v3(0, 1, 0))).multiply(Q.setFromAxisAngle(v3(0, 0, 1), roll));
-  }
+  const MOUTH = v3(0, 0.49, noseZ + 0.02);
 
   // 手自然垂在胸前（站起来时）
   const tucked = (i, reach, sway = 0) => ({
-    goal: fromChest(i * 0.2, -0.13 + sway, 1.6 + faceZ * 0.8), turn: CHEST_TURN.clone().multiply(aim(v3(-i * 0.14, -0.5, 0.86), v3(i * 0.1, 0.86, 0.5))), reach, bend: 0.42, fan: 0.08, arc: 0.03,
+    goal: fromChest(i * 0.19, -0.2 + sway, 1.36 + faceZ * 0.5), turn: CHEST_TURN.clone().multiply(aim(v3(-i * 0.14, -0.5, 0.86), v3(i * 0.1, 0.86, 0.5))), reach, bend: 0.42, fan: 0.08, arc: 0.03,
   });
 
+  const HOP = 0.4;
+  const fresh = () => ({ level: 0, phase: 0, side: 1, quiet: 0, want: 0, at: -9, high: 0, way: 1, hops: 0, alone: 0, back: 0 });
+  let giggle = fresh();
+
   const play = {
-    // 闻一闻勺子 → 两只爪子扶住 → 一下一下舔 → 抬头咂咂嘴 → 接着舔 → 勺子拿走，抹抹嘴
-    yogurt(t, a, n) {
-      const { spoon, dab } = build();
-      const hold = win(t, 0.1, 0.55, 4.9, 5.4), near = win(t, 0.62, 1.0, 3.55, 3.9), sip = win(t, 1.02, 1.2, 2.32, 2.45) + win(t, 2.86, 2.98, 3.5, 3.62);
-      const beat = 0.5 - 0.5 * Math.cos((t - 1.02) * Math.PI * 2 * 3.7), pause = win(t, 2.4, 2.55, 2.75, 2.9);
-      n.hold = hold;
-      n.sniff = win(t, 0.12, 0.3, 0.9, 1.05);
-      n.pitch = 0.05 * near + 0.075 * sip * beat - 0.2 * pause - 0.07 * n.sniff;
-      n.y = -0.03 * sip * beat + 0.03 * pause;
-      n.z = 0.11 * near * (1 - pause);
+    // 低头闻闻小碟 → 爪子扶住碟沿 → 一下一下舔 → 抬头咂咂嘴 → 接着舔 → 抹抹嘴。碟子从头到尾不动
+    yogurt(t, a, n, ae) {
+      const { dish, dishShade, dab } = build();
+      const low = win(t, 0.35, 0.85, 3.7, 4.1), pause = win(t, 2.45, 2.68, 2.92, 3.15), sip = win(t, 1.05, 1.2, 2.38, 2.5) + win(t, 3.1, 3.22, 3.57, 3.7);
+      const beat = 0.5 - 0.5 * Math.cos((t - 1.05) * Math.PI * 2 * 3.7), down = low * (1 - 0.62 * pause);
+      // 碟子放在鼻子底下；窝垫铺着时大个子的碟子搁在垫沿上
+      const at = fromChest(0, 0, 2.35 + faceZ * 0.92), base = ae.nest ? lipTop(at.x * size, at.z * size, DISH * 0.9 * size) / size : 0;
+      const level = 1 - 0.55 * ss(t, 1.05, 2.5) - 0.4 * ss(t, 3.1, 3.7), alpha = win(t, 0.02, 0.32, 4.95, 5.35) * a;
+      at.y = base + 0.008;
+      dish.root.visible = dishShade.visible = alpha > 0.01;
+      dish.root.position.copy(at);
+      const milk = at.y + dish.fill(level, alpha);
+      dishShade.position.set(at.x, base + 0.014, at.z);
+      dishShade.scale.set(1.25, 1.25, 1);
+      dishShade.material.opacity = 0.8 * alpha;
+      n.hold = win(t, 0.05, 0.4, 4.9, 5.4);
+      n.sniff = win(t, 0.25, 0.45, 0.95, 1.1) + 0.6 * win(t, 4.0, 4.1, 4.2, 4.3);
+      // 前半身撑起一点再低头，下巴才不会磕在碟沿上；嘴停在奶面上方一舌头远
+      const P = 0.38, R = 0.13, touch = settled(MOUTH, { pitch: P, rear: R }).y;
+      n.rear = R * down;
+      n.pitch = P * down + 0.045 * sip * beat - 0.06 * pause;
+      n.y = (milk + 0.135 - touch) * down - 0.012 * sip * beat;
       n.tongue = sip * Math.max(0, beat * 1.25 - 0.2);
-      n.jaw = 0.9 * sip * beat + 0.8 * pause * Math.max(0, Math.sin(t * 30));
-      n.squint = 0.52 * near * (1 - pause * 0.6) + 0.1 * beat * sip;
-      n.ears = 0.16 * near - 0.2 * n.sniff;
+      n.jaw = 0.8 * sip * beat + 0.8 * pause * Math.max(0, Math.sin(t * 30));
+      n.squint = 0.42 * down * (1 - pause) + 0.08 * beat * sip;
+      n.ears = 0.14 * down - 0.16 * n.sniff;
       n.look = 0.3 * pause;
-      const level = 1 - 0.52 * ss(t, 1.05, 2.4) - 0.48 * ss(t, 2.9, 3.6);
-      // 勺沿贴着下唇，勺底不碰下巴
-      const k = 1 / Math.sqrt(size), dir = heading(viewer(0.34, 0.9), 0.13), mouth = settled(MOUTH, { pitch: 0.05, z: 0.11 });
-      const at = mouth.addScaledVector(heading(FACING, 0), 0.15 + 0.235 * k);
-      at.y -= 0.125;
-      const away = (1 - ss(t, 0.12, 0.78)) * 3.4 + ss(t, 3.72, 4.3) * 3.6 + (1 - a) * 2.4;
-      spoon.root.visible = away < 3.3;
-      spoon.root.scale.setScalar(k);
-      spoon.root.quaternion.copy(aim(dir, v3(0, 1, 0)));
-      spoon.root.position.copy(at).addScaledVector(dir, away);
-      spoon.root.position.y += 0.05 * away;
-      spoon.fill(level);
-      const grab = win(t, 0.74, 1.04, 3.42, 3.75);
+      const grab = win(t, 0.4, 0.85, 3.78, 4.09);
+      n.floor = -0.5 * grab;
       n.hands = [-1, 1].map((i) => ({
-        goal: toFront(at.clone().add(v3(i * 0.29 * k, -0.075, -0.13 * k).applyAxisAngle(v3(0, 1, 0), FACING))),
-        turn: CHEST_TURN.clone().multiply(aim(v3(-i * 0.42, 0.16, 0.86), v3(i * 0.86, 0.3, 0.4))), reach: grab, bend: 0.4, fan: 0.06, arc: 0.05,
+        goal: toFront(fromChest(i * 0.4, 0, 2.13 + faceZ * 0.92).setY(at.y + 0.17)),
+        turn: CHEST_TURN.clone().multiply(aim(v3(-i * 0.3, -0.3, 0.9), v3(i * 0.3, 0.9, 0.3))), reach: grab, bend: 0.5, fan: 0.09, arc: 0.03, low: 0.55 * (1 - 0.5 * pause),
       }));
-      n.washTime = 0.3 + (t - 3.95) * 0.82;
-      n.wash = win(t, 3.95, 4.3, 4.72, 5.12);
-      dab.visible = t > 1.3 && t < 4.75 && a > 0.4;
-      dab.scale.setScalar(ss(t, 1.3, 1.9) * (1 - ss(t, 4.35, 4.72)));
+      n.washTime = 0.3 + (t - 4.1) * 0.82;
+      n.wash = win(t, 4.1, 4.4, 4.78, 5.15);
+      dab.visible = t > 1.3 && t < 4.9 && a > 0.4;
+      dab.scale.setScalar(ss(t, 1.3, 1.9) * (1 - ss(t, 4.5, 4.88)));
     },
 
     // 纸板推过来 → 一缩，只剩两只耳朵 → 露出眼睛左右看看 → 又缩回去 → 嘿，出来了
@@ -332,6 +309,7 @@ export function createActs({ root, spine, front, head, muzzle, hamster, noseZ, t
       n.pitch = 0.1 * down - 0.1 * pop + 0.03 * bounce;
       n.squash = 0.1 * down - 0.05 * pop + 0.05 * bounce + 0.04 * win(t, 2.6, 2.7, 2.72, 2.8);
       n.rear = 0.19 * pop + 0.05 * bounce * pop;
+      n.floor = -0.3 * pop;
       n.yaw = 0.16 * half * Math.sin((t - 1.72) * 9.5);
       n.look = 1.4 * half * Math.sin((t - 1.72) * 9.5);
       n.ears = 0.55 * first * (1 - half) * (1 - out1) * (0.75 + 0.25 * Math.sin(t * 19)) - 0.3 * pop;
@@ -341,74 +319,65 @@ export function createActs({ root, spine, front, head, muzzle, hamster, noseZ, t
       n.sniff = 0.7 * win(t, 0.12, 0.3, 0.6, 0.7) + pop;
       n.jaw = pop * Math.max(0, Math.sin((t - 2.8) * 15)) * (1 - ss(t, 3.1, 3.3));
       // 窝垫铺着的时候，大个子的纸板立在垫圈外面，小个子的整块都在垫圈里
-      const d = Math.max(2.52 + faceZ, ae.nest && size > 0.8 ? 2.66 / size : 0), tall = 0.93, slide = (1 - ss(t, 0.05, 0.55)) * 3.6 + ss(t, 3.4, 3.88) * 3.8 + (1 - a) * 2.4;
-      const p = fromChest(0, 0, d), dir = heading(viewer(0, 0.8), 0);
-      card.visible = cardShade.visible = slide < 3.55;
+      const d = Math.max(2.52 + faceZ, ae.nest && size > 0.8 ? 2.66 / size : 0), tall = 0.93, slide = (1 - ss(t, 0, 0.44)) * 3.6 + ss(t, 3.4, 3.88) * 3.8, alpha = a * (1 - ss(slide, 2.2, 3.5));
+      const p = fromChest(0, 0, d), dir = heading(ae.nest ? 0.805 : viewer(0, 0.8), 0);
+      card.visible = cardShade.visible = alpha > 0.02;
+      card.fade(alpha);
       card.position.copy(p).addScaledVector(dir, slide);
-      if (ae.nest) card.position.y += (0.6 / size) * ss(slide, 0.02, 0.55) * (1 - ss(slide, 1.6, 3));
+      if (ae.nest) card.position.y = Math.max(...[0, 0.3].map((q) => lipTop((card.position.x + dir.x * q) * size, (card.position.z + dir.z * q) * size, 0.12 * size))) / size;
       card.quaternion.copy(CHEST_TURN);
       card.scale.set(1, tall, 1);
       cardShade.position.set(card.position.x, 0.014, card.position.z);
       cardShade.rotation.set(-Math.PI / 2, 0, FACING);
       cardShade.scale.set(2.5, 0.62, 1);
-      cardShade.material.opacity = 0.75;
-      // 爪子扒在纸板上沿
-      const grab = win(t, 0.6, 0.84, 3.16, 3.42);
+      cardShade.material.opacity = 0.75 * alpha;
+      // 爪子扒在纸板上沿。从侧面看，缩着的时候纸板挡不住胳膊，就先收着，等头抬起来了再搭
+      const side = ss(Math.abs(viewer(0, 3) - FACING), 0.4, 0.8), grab = win(t, 0.4, 0.68, 3.16, 3.42) * lerp(1, ss(t, 2.85, 3.02), side);
       n.hands = [-1, 1].map((i) => ({
-        goal: toFront(fromChest(i * 0.44, tall + 0.075, d - 0.075)), turn: CHEST_TURN.clone().multiply(aim(v3(-i * 0.05, -0.1, 0.99), v3(0, 0.99, 0.1))), reach: grab, bend: 0.98, fan: 0.09, arc: 0.12, low: 1 - pop,
+        goal: toFront(fromChest(i * 0.44, tall + 0.075 + card.position.y, d - 0.075)), turn: CHEST_TURN.clone().multiply(aim(v3(-i * 0.05, -0.1, 0.99), v3(0, 0.99, 0.1))), reach: grab, bend: 0.98, fan: 0.09, arc: 0.12, low: 1 - pop,
       }));
     },
 
-    // 蹲一下 → 站起来 → 凑近闻指尖 → 抱住舔两口 → 落回来
+    // 蹲一下 → 站起来，前爪收在胸前 → 朝看的人闻 → 左边看看、右边看看 → 落回来
     stand(t, a, n) {
-      build();
-      const hold = win(t, 0.05, 0.4, 3.75, 4.3), up = ss(t, 0.32, 0.8) * (1 - ss(t, 3.3, 3.72)), over = up * Math.exp(-Math.max(0, t - 0.74) * 5) * Math.sin(Math.max(0, t - 0.74) * 10);
-      const hug = win(t, 1.72, 2.05, 2.95, 3.2), sip = win(t, 2.08, 2.2, 2.86, 2.98), beat = 0.5 - 0.5 * Math.cos((t - 2.08) * Math.PI * 2 * 3.4);
-      const land = win(t, 3.66, 3.76, 3.78, 4.1);
-      n.hold = hold;
-      n.rear = 0.47 * up + 0.07 * over;
+      const up = ss(t, 0.32, 0.82) * (1 - ss(t, 3.62, 4.06)), over = up * Math.exp(-Math.max(0, t - 0.76) * 5) * Math.sin(Math.max(0, t - 0.76) * 10);
+      const smell = win(t, 0.6, 0.9, 1.85, 2.1) + win(t, 3.1, 3.3, 3.5, 3.65), left = win(t, 1.95, 2.25, 2.45, 2.75), right = win(t, 2.5, 2.8, 3.0, 3.25), land = win(t, 4.0, 4.1, 4.12, 4.45);
+      // 脸往你这边转。脸本来就偏右，再往右拧肩膀后面要起褶：从背后那边看的时候就不拧了
+      const far = viewer(0, 3) - FACING, ease = 1 - ss(far, 0.4, 1.1), you = clamp(far, -0.42, hamster ? 0.1 : 0.28) * ease;
+      n.hold = win(t, 0.05, 0.4, 4.1, 4.6);
+      n.rear = tall * up + 0.09 * over;
+      n.floor = -0.7 * up;
       n.squash = 0.075 * win(t, 0.08, 0.28, 0.32, 0.5) - 0.03 * up + 0.085 * land;
-      n.pitch = 0.17 * up + 0.05 * sip * beat - 0.05 * win(t, 1.0, 1.2, 1.6, 1.8);
-      n.z = 0.07 * win(t, 0.95, 1.25, 2.95, 3.2) + 0.02 * Math.sin(t * 9) * win(t, 1.0, 1.2, 1.7, 1.9);
-      n.yaw = 0.05 * Math.sin(t * 3.1) * up;
-      n.sniff = win(t, 0.5, 0.8, 2.0, 2.2) + 0.5 * win(t, 2.95, 3.1, 3.3, 3.5);
+      n.pitch = 0.5 * tall * up - 0.05 * smell * (0.6 + 0.4 * Math.sin(t * 5)) + 0.04 * (left + right);
+      n.z = 0.04 * smell;
+      n.yaw = up * (you * (1 - 0.8 * Math.max(left, right)) + (hamster ? 0.12 : 0.24) * ease * right - 0.3 * left + 0.02 * Math.sin(t * 3.1));
+      n.roll = 0.05 * (left - right);
+      n.look = 0.7 * (right - left);
+      n.sniff = Math.min(1, smell + 0.35 * up);
       n.ears = -0.28 * up;
-      n.wide = 0.5 * up * (1 - hug);
-      n.squint = 0.4 * hug;
-      n.tongue = sip * Math.max(0, beat * 1.2 - 0.2);
-      n.jaw = 0.7 * sip * beat;
-      const dir = heading(viewer(0.42, 0.8), -0.3), nose = settled(NOSE, { pitch: 0.17, z: 0.07, rear: 0.47 });
-      const p = nose.addScaledVector(heading(FACING, 0), 0.13 + 0.1 * (1 - hug));
-      p.y -= 0.1 + 0.05 * hug;
-      const away = (1 - ss(t, 0.45, 1.05)) * 3 + ss(t, 3.15, 3.65) * 3.2 + (1 - a) * 2.4;
-      if (away < 2.95) setFinger(p.clone().addScaledVector(dir, away), dir, 0.03 * Math.sin(t * 4));
-      else props.finger.visible = false;
-      const f = 0.82 / size, grab = CHEST_TURN.clone();
-      n.hands = [-1, 1].map((i) => {
-        const w = tucked(i, up, 0.014 * Math.sin(t * 6 + i));
-        if (hug <= 0) return w;
-        const side = v3(i, 0, 0).applyAxisAngle(v3(0, 1, 0), Math.atan2(dir.x, dir.z));
-        const g = toFront(p.clone().addScaledVector(dir, 0.3).addScaledVector(side, 0.15 * f + 0.06).add(v3(0, -0.1, -0.06)));
-        w.goal.lerp(g, hug);
-        w.turn.slerp(grab.clone().multiply(aim(v3(-i * 0.36, 0.42, 0.83), v3(i * 0.88, 0.25, 0.4))), hug);
-        w.bend = lerp(w.bend, 0.34, hug);
-        return w;
-      });
+      n.wide = 0.5 * up;
+      n.hands = [-1, 1].map((i) => tucked(i, up, 0.012 * Math.sin(t * 6 + i)));
     },
 
-    // 蹲 → 蹦起来，秤从脚下冒出来 → 落稳，数字晃两下定住 → 低头看看，再看看你 → 蹦下来
+    // 蹲 → 蹦起来，秤贴着垫子滑到脚下 → 落稳，数字晃两下定住 → 低头看看，再看看你 → 蹦下来
     scale(t, a, n, ae) {
       const { scale, plateShade } = build();
       const H = PLATE_H, on = 0.36, off = 3.95, long = 0.56;
-      const lift = t < off ? hop(t, on, long, 0.52, 0, H) : hop(t, off, long, 0.4, H, 0);
+      const lift = t < off ? hop(t, on, long, 0.6, 0, H) : hop(t, off, long, 0.6, H, 0);
       const air = win(t, on, on + 0.08, on + long - 0.06, on + long) + win(t, off, off + 0.08, off + long - 0.06, off + long);
       const thump = (at) => (t < at ? 0 : Math.exp(-(t - at) * 7) * Math.cos((t - at) * 15) * ss(t, at, at + 0.05));
       n.hold = win(t, 0.05, 0.35, 4.4, 4.8);
       n.lift = lift;
+      // 头上有棚子：大个子往外蹦一点，后背才不会顶穿棚顶；最大的那几只蹦得更开，坐着时也往前挪一点
+      const big = size > 1, up1 = clamp((t - on) / long, 0, 1), up2 = clamp((t - off) / long, 0, 1);
+      const far = (u) => Math.sin(Math.PI * u) ** (big ? 0.7 : 1);
+      const out = ae.hood && size > 0.8 ? (big ? 0.6 : 0.5) * (far(up1) + far(up2)) + (big ? 0.2 : 0) * ss(up1, 0, 1) * (1 - ss(up2, 0, 1)) : 0, front = heading(viewer(0, 9), 0);
+      n.outX = front.x * out;
+      n.outZ = front.z * out;
       n.squash = 0.1 * win(t, 0.08, 0.28, 0.34, 0.44) + 0.1 * win(t, 3.66, 3.86, 3.93, 4.03) - 0.045 * air + 0.11 * (thump(on + long) + thump(off + long));
       n.pitchBody = 0.09 * (arch(t, on, long) + arch(t, off, long));
-      n.pitch = -0.1 * air + 0.09 * win(t, 1.2, 1.5, 2.2, 2.45) - 0.08 * win(t, 2.4, 2.7, 3.4, 3.7);
-      n.y = -0.05 * win(t, 1.2, 1.5, 2.2, 2.45);
+      n.pitch = -0.1 * air + (hamster ? 0.05 : 0.09) * win(t, 1.2, 1.5, 2.2, 2.45) - 0.08 * win(t, 2.4, 2.7, 3.4, 3.7);
+      n.y = (hamster ? 0 : -0.05) * win(t, 1.2, 1.5, 2.2, 2.45);
       n.yaw = 0.05 * Math.sin((t - 1.3) * 5) * win(t, 1.2, 1.5, 2.1, 2.4);
       n.roll = 0.1 * win(t, 2.45, 2.7, 3.3, 3.6);
       n.ears = 0.4 * air - 0.2 * win(t, 2.3, 2.6, 3.4, 3.7);
@@ -416,17 +385,27 @@ export function createActs({ root, spine, front, head, muzzle, hamster, noseZ, t
       n.sniff = win(t, 1.15, 1.4, 2.1, 2.4);
       n.look = 0.3 * Math.sin(t * 4) * win(t, 1.2, 1.5, 2.1, 2.4);
       n.edge = PLATE;
-      // 尾巴搭在秤边上：身子到了台面高度就全垂下去，跳得更高时跟着身子走
-      n.drop = Math.min(lift, H) * (1 - air * 0.4) * 0.62;
-      const grow = Math.min(ss(t, on + 0.1, on + 0.2) * (0.35 + 0.65 * spring(t, on + 0.1, 20, 11)), 1) * (1 - ss(t, off + 0.2, off + 0.36)) * a;
-      scale.root.visible = plateShade.visible = grow > 0.01;
-      // 台面高度不能超过脚底
-      scale.root.scale.set(Math.max(0.01, grow), Math.max(0.01, Math.min(grow, (Math.max(0, lift * a) + 0.002) / 0.25)), Math.max(0.01, grow));
+      n.drop = t > on + long * 0.5 && t < off + long * 0.5 ? H * 0.85 * (1 - air) * a : 0; // 坐稳了，悬在秤外的尾巴垂到垫子上
+      // 身子腾空时它才进到脚下、离开脚下；没铺窝垫从看的人这边来，铺着就走窝垫最矮的那个口子
+      const slide = 7.4 * (t < 2 ? (1 - clamp((t - 0.06) / 0.8, 0, 1)) ** 1.1 : clamp((t - off - 0.09) / 0.74, 0, 1) ** 1.1), dir = heading(ae.nest ? 0.805 : viewer(0, 9), 0);
+      const inside = slide < 7.3, sink = Math.min(1, Math.max(0, lift * a + 0.002) / H);
+      scale.root.visible = plateShade.visible = inside && a > 0.03;
+      scale.root.position.copy(dir).multiplyScalar(slide);
+      plateShade.position.set(scale.root.position.x, 0.014, scale.root.position.z);
+      // 过窝垫矮沿时抬一下
+      if (ae.nest) scale.root.position.y = (0.17 / size) * ss(slide + PLATE, 1.95 / size, 2.15 / size) * (1 - ss(slide - PLATE, 2.5 / size, 2.7 / size));
+      scale.root.scale.set(1, a < 1 ? Math.max(0.01, sink) : 1, 1); // 半路被打断：台面跟着脚一起落下去、淡掉
+      // 转到侧面时，窝垫那个口子正对着棚子的柱子：秤滑过柱子那一段先淡掉
+      const seen = ae.nest && ae.hood ? 1 - ss(slide, 0.35, 0.85) * ss(Math.abs(root.rotation.y + 0.805), 0.45, 0.75) : 1;
+      if (seen < 0.01) scale.root.visible = plateShade.visible = false;
+      scale.fade(a * seen);
       scale.panel.rotation.y = -root.rotation.y;
       scale.shadow.scale.set(2.5, 3.1, 1);
-      scale.shadow.material.opacity = 0.8 * (1 - 0.75 * ss(lift - H, 0.02, 0.5));
-      plateShade.scale.set(4.3 * grow, 4.3 * grow, 1);
-      plateShade.material.opacity = 0.85;
+      scale.shadow.position.set(-scale.root.position.x, 0.256, -scale.root.position.z);
+      scale.shadow.visible = slide < 0.3;
+      scale.shadow.material.opacity = 0.8 * a * (1 - 0.75 * ss(lift - H, 0.02, 0.5)) * (1 - ss(slide, 0.02, 0.28));
+      plateShade.scale.set(4.3, 4.3, 1);
+      plateShade.material.opacity = 0.85 * a * seen;
       const at = on + long, g = ae.grams;
       const wobble = t < at ? 0 : 1 + 0.32 * Math.exp(-(t - at) * 4.2) * Math.cos((t - at) * 16);
       scale.print(g == null ? '- -' : String(t < at || t > off ? 0 : t > 2.05 ? g : Math.max(0, Math.round(g * wobble * ss(t, at, at + 0.12)))));
@@ -485,67 +464,64 @@ export function createActs({ root, spine, front, head, muzzle, hamster, noseZ, t
       });
     },
 
-    // 挠肚子边 → 笑得缩成一团 → 手指跑到前面，它转头追，蹦一下、再蹦一下 → 一把按住
-    tickle(t, a, n) {
-      build();
-      const cam = -root.rotation.y, s = Math.sin(cam) >= 0 ? 1 : -1; // 挠朝着人的那一边
-      const rub = win(t, 0.42, 0.6, 1.42, 1.56), shake = Math.sin(t * 34), wig = Math.sin(t * 27);
-      const hopA = 1.98, hopB = 2.72, long = 0.42;
-      const airA = win(t, hopA, hopA + 0.07, hopA + long - 0.05, hopA + long), airB = win(t, hopB, hopB + 0.07, hopB + long - 0.05, hopB + long);
-      const thump = (at) => (t < at ? 0 : Math.exp(-(t - at) * 9) * Math.cos((t - at) * 15) * ss(t, at, at + 0.04));
-      const right = ss(t, 1.5, 1.84) * (1 - ss(t, 2.14, 2.34)), left = ss(t, 2.14, 2.34) * (1 - ss(t, 2.88, 3.08)), mid = ss(t, 2.88, 3.08) * (1 - ss(t, 3.95, 4.2));
-      n.hold = win(t, 0.3, 0.5, 4.15, 4.6);
-      n.lift = Math.max(0, hop(t, hopA, long, 0.34)) * (t < hopA + long ? 1 : 0) + Math.max(0, hop(t, hopB, long, 0.42)) * (t > hopB ? 1 : 0);
-      n.pitchBody = 0.07 * (arch(t, hopA, long) + arch(t, hopB, long));
-      n.turn = 0.16 * (ss(t, hopA, hopA + long) - ss(t, hopB, hopB + long)) - 0.15 * (ss(t, hopB, hopB + long) - ss(t, 3.35, 3.9));
-      n.squash = rub * (0.05 + 0.02 * shake) + 0.085 * (win(t, 1.8, 1.93, 1.96, 2.04) + win(t, 2.54, 2.67, 2.7, 2.78)) - 0.04 * (airA + airB) + 0.08 * (thump(hopA + long) + thump(hopB + long));
-      n.tilt = rub * s * (0.03 + 0.012 * shake);
-      n.x = rub * -s * 0.05;
-      n.yaw = 0.27 * right - 0.3 * left - n.turn * 0.6 + rub * s * (0.2 + 0.03 * shake);
-      n.roll = rub * -s * 0.16 + 0.07 * left - 0.07 * right;
-      n.pitch = 0.05 * rub - 0.13 * (airA + airB) + 0.03 * mid;
-      n.y = -0.05 * rub;
-      n.jaw = Math.max(0, Math.sin(t * 36)) * Math.max(rub, airA, airB);
-      n.squint = 0.8 * rub;
-      n.wide = 0.9 * Math.max(right, left) * (1 - rub);
-      n.ears = 0.5 * rub + 0.35 * (airA + airB) - 0.2 * mid;
-      n.sniff = 0.6 * win(t, 1.6, 1.8, 3.9, 4.1);
-      n.look = 0.8 * right - 0.8 * left;
-      // 手指：先在身侧，再到面前左右躲
-      const base = bodyPoint(0.375, (s * Math.PI) / 2 + s * 0.12, table), spot = place(base);
-      n.contact.copy(spot).add(v3(0, 0.02 * wig, 0.09 * wig));
-      n.slide.set(0, 0.2 * wig, 0.7 * wig);
-      n.press = 0.72 * rub * (0.8 + 0.2 * wig);
-      const flank = n.contact.clone();
-      flank.x += s * (0.045 - 0.12 * n.press);
-      flank.applyMatrix4(spine.matrix);
-      const sideDir = v3(Math.sin(cam), 0.16, Math.cos(cam)).normalize().multiplyScalar(0.8).add(v3(s * 0.75, 0, 0.25)).normalize();
-      const y = 0.62, far = 2.72, dir = heading(viewer(0.42, 0.8), -0.28);
-      const target = flank.clone();
-      target.lerp(fromChest(0.72, y + 0.1, far + 0.12), right + (left + mid > 0 || t > 2.2 ? 1 - right : 0));
-      target.lerp(fromChest(-0.74, y + 0.16, far + 0.1), Math.max(left, t > 2.36 ? 1 : 0));
-      target.lerp(fromChest(0.02, y - 0.08, far - 0.24), t > 2.88 ? ss(t, 2.88, 3.12) : 0);
-      const go = ss(t, 1.5, 1.84), aimAt = sideDir.clone().lerp(dir, go).normalize();
-      // 从身侧到面前绕开肩膀走
-      const swing = Math.sin(Math.PI * go) * 0.55;
-      target.addScaledVector(v3(s, 0, 0.6).normalize(), swing);
-      const away = (1 - ss(t, 0.05, 0.42)) * 3 + ss(t, 3.95, 4.35) * 3.2 + (1 - a) * 2.4;
-      if (away < 2.95) setFinger(target.addScaledVector(aimAt, away).add(v3(0, 0.03 * wig * (right + left) - 0.06 * away, 0)), aimAt, 0.12 * wig * Math.max(rub, 0.4 * (right + left)));
-      else props.finger.visible = false;
-      // 两只爪子按住手指
-      const grab = win(t, 3.22, 3.42, 3.78, 4.02), tip = fromChest(0.02, y - 0.08, far - 0.24);
-      n.hands = [-1, 1].map((i) => ({
-        goal: toFront(tip.clone().addScaledVector(dir, 0.1).add(v3(i * (0.125 / size + 0.05), 0.06, -0.06).applyAxisAngle(v3(0, 1, 0), FACING))),
-        turn: CHEST_TURN.clone().multiply(aim(v3(-i * 0.4, 0.02, 0.9), v3(i * 0.7, 0.7, 0.1))), reach: grab, bend: 0.4, fan: 0.08, arc: 0.16,
-      }));
-      n.squint += 0.35 * grab;
-      n.tongue = 0;
+    // 玩家自己来挠。挠得越快越扭、越缩、越爱蹦；没人挠就自己蹦两下，回头看你
+    tickle(t, a, n, ae, dt) {
+      const k = giggle, on = win(t, 0.1, 0.4, TICKLE - 0.7, TICKLE - 0.05), raw = clamp(ae.scratch || 0, 0, 1);
+      if (a === 1) {
+        k.level = damp(k.level, raw, raw > k.level ? 7 : 3.2, dt);
+        k.phase += dt * (11 + 13 * k.level);
+        k.side = damp(k.side, ae.side, 8, dt);
+        if (raw > 0.15) k.quiet = 0;
+        else k.quiet += dt;
+        const done = t - k.at > HOP + 0.12;
+        if (k.quiet > 1.5) k.want += dt * 0.95 * (k.alone < 2); // 没人理：自己蹦两下就算了
+        else k.want += dt * k.level * 1.25;
+        if (done && k.want > 1 && t > 0.6 && t < TICKLE - 1.35) {
+          k.want = 0;
+          k.at = t + 0.14;
+          k.high = 0.17 + 0.17 * k.level;
+          k.way = -k.way;
+          k.hops++;
+          if (k.quiet > 1.5) k.alone++;
+        }
+        k.back = damp(k.back, k.quiet > 0.9 && t > 1.2 && t - k.at > HOP ? 1 : 0, 5, dt);
+      }
+      const L = k.level * on, wig = Math.sin(k.phase), quick = Math.sin(k.phase * 1.7 + 1), s = k.side, u = t - k.at;
+      const air = win(u, 0, 0.06, HOP - 0.05, HOP), crouch = win(u, -0.14, -0.03, 0, 0.07), thump = u < HOP ? 0 : Math.exp(-(u - HOP) * 9) * Math.cos((u - HOP) * 15) * ss(u, HOP, HOP + 0.04);
+      // 回头看你也一样：从背后那边看的时候不再往右拧，不然肩膀后面起褶
+      const far = viewer(0, 3) - FACING, you = clamp(far, -0.45, 0.3) * (1 - ss(far, 0.4, 1.1)) * k.back * on;
+      n.hold = 0.75 * on;
+      n.lift = Math.max(0, hop(t, k.at, HOP, k.high)) * (u > 0 ? 1 : 0);
+      n.pitchBody = 0.06 * arch(t, k.at, HOP);
+      // 往手的另一边躲，屁股来回扭
+      n.turn = L * (0.075 * wig + 0.05 * s) + 0.06 * k.way * Math.sin(Math.PI * clamp(u / HOP, 0, 1));
+      n.tilt = L * s * (0.022 + 0.01 * quick);
+      n.x = -L * s * 0.05;
+      n.squash = L * (0.05 + 0.014 * quick) + 0.08 * crouch - 0.04 * air + 0.07 * thump;
+      n.y = -0.05 * L;
+      n.yaw = L * s * (0.2 + 0.07 * wig) + you - n.turn * 0.5;
+      n.roll = -L * s * (0.13 + 0.05 * wig);
+      n.pitch = 0.06 * L + 0.02 * L * quick - 0.1 * air - 0.05 * k.back * on;
+      n.jaw = Math.max(0, Math.sin(k.phase * 2)) * Math.max(0.8 * L, 0.7 * air);
+      n.squint = 0.62 * L;
+      n.wide = Math.max(0.7 * k.back * on * (1 - L), 0.6 * air);
+      n.ears = 0.45 * L + 0.3 * air - 0.18 * k.back * on;
+      n.sniff = 0.8 * k.back * on;
+      n.look = you;
     },
   };
 
   return {
     setPet(p) {
       size = p.size;
+      giggle = fresh();
+    },
+    // 新的一段挠痒痒开始
+    begin() {
+      giggle = fresh();
+    },
+    get tickle() {
+      return giggle;
     },
     tick(ae, dt) {
       Object.assign(out, REST);

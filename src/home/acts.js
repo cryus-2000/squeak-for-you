@@ -19,6 +19,7 @@ export const acts = {
     if (this.inside) yield* this.leave(); else this.release();
   },
   choose() {
+    if (this.fresh > this.home.time) return 'linger';
     const { need: n, pet, home } = this, L = pet.likes, ham = pet.hamster, night = home.night, bond = this.bond;
     const w = {
       sleep: (1.15 - n.energy) ** 3 * (night ? 1.2 : 3.2) * (L.sleep || 1) * (n.energy < 0.12 ? 12 : 1) * (home.time - (this.woke ?? -99) < 25 ? 0.1 : 1),
@@ -155,7 +156,21 @@ export const acts = {
   },
   *sitBack() {
     this.jam = 0; const over = this.slot?.s.rim && this.action.mouth; if (over) { over.y += 0.24 * this.home.unit; this.rig.setPose('crouch', 7); yield* this.wait(0.3); }
-    this.action.over = 0; if (!over) this.action.mouth = null; this.action.paw = null; this.leanOn = false; this.reachOut = false; this.backing = true; const x = this.c.x - sin(this.h) * 0.22 * this.k, z = this.c.z - cos(this.h) * 0.22 * this.k, x0 = this.c.x, z0 = this.c.z; yield* this.wait(0.3, (t) => { const e = ease(min(1, t / 0.3)); this.c.x = x0 + (x - x0) * e; this.c.z = z0 + (z - z0) * e; }); this.action.mouth = null; this.backing = false;
+    this.action.over = 0; if (!over) this.action.mouth = null; this.action.paw = null; this.leanOn = false; this.reachOut = false; this.backing = true;
+    // 先看好要退多远，脑袋才整个离开碗，一口气退过去；剩下的零头由 graze 慢慢让
+    const f = this.slot?.f, d = this.backOff(f), sx = sin(this.h), sz = cos(this.h), T = 0.3 + 0.5 * max(0, d / this.k - 0.22); let e0 = 0;
+    yield* this.wait(T, (t) => { const e = ease(min(1, t / T)); this.c.x -= sx * d * (e - e0); this.c.z -= sz * d * (e - e0); e0 = e; });
+    this.action.mouth = null; this.backing = false; if (f) this.graze = { f, max: 9 };
+  },
+  // 往后退多远，脑袋才不压着面前这件；后面有东西顶着就退到那儿为止
+  backOff(f) {
+    const nav = this.home.nav, k = this.k, sx = sin(this.h), sz = cos(this.h); let to = 0.22 * k; if (!f) return to;
+    for (let d = to; d < 0.62 * k; d += 0.02 * k) {
+      let on = 0, hit = 0;
+      for (const b of this.circles()) { const x = b.x - sx * d, z = b.z - sz * d, p = nav.push(x, z, b.r, f), q = nav.push(x, z, b.r); hit = max(hit, hypot(...p)); on = max(on, hypot(q[0] - p[0], q[1] - p[1])); }
+      if (hit > 0.02) break; to = d; if (on < 0.01) break;
+    }
+    return to;
   },
   *stash() { // 仓鼠：塞满颊囊，回窝藏粮
     const s = this.find('sleep', (f) => f.key === 'house')[0] || this.find('sleep')[0]; this.status = '鼓着腮帮子往家搬粮'; this.rig.cheekGoal = 1;
@@ -186,8 +201,6 @@ export const acts = {
     this.home.hush(this); const v = this.speed / R; this.speed = 0; this.need.fun = 1; this.home.coast(w.spin, v); this.tell('wheel', { item: 'wheel', sec: Math.round(T) });
     yield* this.wait(0.7); this.halt();
   },
-  // 出了洞口往空的那边拐
-  wayOut(to, ux, uz) { const at = (a) => ({ x: to.x + (ux * cos(a) + uz * sin(a)) * 0.75 * this.k, y: 0, z: to.z + (uz * cos(a) - ux * sin(a)) * 0.75 * this.k }), room = (p) => min(this.home.nav.clearance(p.x, p.z), this.r + 0.3) + (this.home.clearOf(this, p.x, p.z) ? 0.2 : 0); return [0, 0.5, -0.5, 0.95, -0.95].map(at).reduce((b, p) => (room(p) > room(b) + 0.04 ? p : b)); },
   *tunnel() {
     const all = this.find('tunnel'); if (!all.length) return yield* this.explore();
     const q = pick(all); this.status = '钻隧道';
@@ -197,15 +210,15 @@ export const acts = {
     const from = this.standFor(this.path(q.f, rail), flip ? b : a), to = flip ? a : b;
     const pal = random() < 0.65 ? this.waiter(to) : null; // 有同伴在附近就绕到另一头等着
     if (yield* this.goTo(from.x, from.z, { speed: 1.5 })) {
-      const door = flip ? b : a, dx = to.x - door.x, dz = to.z - door.z, l = hypot(dx, dz), pts = [...this.path(q.f, rail), { x: to.x, y: 0, z: to.z }, this.wayOut(to, dx / l, dz / l)];
-      this.guest = pal; yield* this.line(pts); this.busy = true;
+      const door = flip ? b : a, dx = to.x - door.x, dz = to.z - door.z, l = hypot(dx, dz), pts = [...this.path(q.f, rail), { x: to.x, y: 0, z: to.z }];
+      this.guest = pal; if (!(yield* this.line(pts))) { this.guest = null; this.release(); return; } this.busy = true;
       yield* this.run(pts.slice(0, 3), 1.6 * this.k, { yieldTo: false });
       // 出口探头，外面有人等着就先碰碰鼻子
       const waiting = pal && pal.guest === this && hypot(pal.c.x - to.x, pal.c.z - to.z) < 2.2;
       if (waiting || random() < 0.45) { this.status = '从隧道里探头'; this.rig.setPose('sniff', 5); this.action.sniff = 1; if (waiting) { this.lookAt = pal.shown[4]; pal.lookAt = this.shown[4]; } yield* this.wait(waiting ? 1.4 : range(1.2, 3)); this.action.sniff = undefined; this.lookAt = null; }
-      const end = this.home.nav.clearance(pts[4].x, pts[4].z) > this.r ? pts.slice(3) : [pts[3]];
-      yield* this.run(end, 1.4 * this.k, { yieldTo: false });
-      this.c.y = 0; this.busy = false; this.tell('tunnel', { item: 'tunnel', ...(waiting ? { with: [pal.index] } : {}) });
+      // 一直走到屁股也出了洞，再往空的那边拐
+      yield* this.run([pts[3], ...this.clearOut(q.f, pts[3], pts[2])], 1.4 * this.k, { yieldTo: false });
+      this.c.y = 0; this.busy = false; this.shed = q.f; this.tell('tunnel', { item: 'tunnel', ...(waiting ? { with: [pal.index] } : {}) });
       this.release();
       if (waiting && pal.guest === this) { pal.guest = null; this.guest = null; if (pal.free) yield* this.greetWith(pal); }
     }

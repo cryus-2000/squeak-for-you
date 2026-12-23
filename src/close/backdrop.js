@@ -59,6 +59,7 @@ export function createBackdrop(i) {
   };
   // 离地多高（影子变淡）、有没有长尾巴
   s.air = { value: 0 };
+  s.rear = { value: 0 }; // 站起来了，影子缩到屁股底下
   s.tailed = { value: 1 };
   let r = new Mesh(
     new PlaneGeometry(2, 2),
@@ -98,7 +99,7 @@ export function createBackdrop(i) {
       fragmentShader: `
  varying vec3 world;
  uniform sampler2D cloth;
- uniform float dim,angle,bed,size,air,tailed;
+ uniform float dim,angle,bed,size,air,tailed,rear;
  uniform vec3 paws[2];
  uniform vec3 treat;
  uniform vec3 decor;
@@ -113,15 +114,16 @@ export function createBackdrop(i) {
   col*=.945-.045*sin(q.y*5.+sin(q.x*3.))-.022*sin(8.*q.x)-.05*sin(q.x*3.2+sin(q.y*2.));
   col*=mix(vec3(1.),vec3(.62,.779,.67),decor.x);
   p/=size;
-  float grounding=oc(p-vec2(0.,-.19),vec2(1.34,2.36));
-  float dark=oc(p-vec2(0.,-.25),vec2(.94,1.80))+.64*oc(p-vec2(.075,1.1),vec2(.72,.715));
+  float grounding=oc(p-vec2(0.,-.19-.55*rear),vec2(1.34,2.36-.9*rear));
+  float dark=oc(p-vec2(0.,-.25-.65*rear),vec2(.94,1.80-.95*rear))+.64*(1.-rear)*oc(p-vec2(.075,1.1),vec2(.72,.715));
   float feet=oc(p-paws[0].xy,vec2(.136,.193))*paws[0].z+oc(p-paws[1].xy,vec2(.136,.193))*paws[1].z;
   feet+=oc(p-treat.xy,vec2(.168,.134))*treat.z;
   float curl=length(vec2((p.x-.18)*.95,(p.y+.45)*.672));
   float tail=exp(-pow(abs(curl-1.17)*10.,2.))*smoothstep(.15,.91,p.x)*(1.-smoothstep(.4,1.24,p.y));
-  float rim=length(world.xz*vec2(1.,1.09-.16*smoothstep(.06,.92,world.z*.45)));
+  vec2 w=mat2(cos(angle+.805),sin(angle+.805),-sin(angle+.805),cos(angle+.805))*world.xz;
+  float rim=length(w*vec2(1.,1.09-.16*smoothstep(.06,.92,w.y*.45)));
   float ring=exp(-pow(abs(rim-2.17)*3.8,2.))*bed;
-  float shadow=clamp((.28*grounding+.87*dark)*(1.-.62*air)+(.48*feet+.31*tail*tailed)*(1.-air)+.55*ring,0.,.87);
+  float shadow=clamp((.28*grounding+.87*dark)*(1.-.62*air)+(.48*feet*(1.-rear)+.31*tail*tailed)*(1.-air)+.55*ring,0.,.87);
   col*=mix(vec3(1.),vec3(.36,.24,.208),shadow);
   col*=mix(vec3(1.),vec3(.69,.53,.478),dim);
   gl_FragColor=vec4(col,(1.-edge)*smoothstep(-4.,-1.74,world.z));
@@ -198,8 +200,8 @@ export function createBackdrop(i) {
         (u.visible = !!S.lamp), (_.intensity = S.lamp ? 2 : 0),
         (h.visible = S.cushion));
     },
-    update(S, C, P, v, air = 0, tailed = 1) {
-      ((s.size.value = v), (s.air.value = Math.min(1, air * 1.6)), (s.tailed.value = tailed), n.update(performance.now() / 1e3));
+    update(S, C, P, v, air = 0, tailed = 1, rear = 0) {
+      ((s.size.value = v), (s.air.value = Math.min(1, air * 1.6)), (s.tailed.value = tailed), (s.rear.value = Math.min(1, rear * 1.25)), n.update(performance.now() / 1e3, S + 0.805));
       let b = (s.dim.value = MathUtils.damp(s.dim.value, E, 6, P));
       ((s.angle.value = S),
         (s.aspect.value = C),

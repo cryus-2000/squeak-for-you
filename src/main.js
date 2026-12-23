@@ -4,7 +4,7 @@ import { createUI } from './ui/ui.js';
 import { renewLight } from './home/home.js';
 
 if (!window.HTMLDialogElement || !HTMLDialogElement.prototype.showModal) throw Object.assign(new Error('old browser'), { old: true }); // iOS 15.4 以前
-const canvas = document.querySelector('#stage'), startup = document.querySelector('#startup');
+const canvas = document.querySelector('#stage'), gate = document.querySelector('#gate');
 const lite = matchMedia('(pointer:coarse)').matches || innerWidth < 750;
 const renderer = new WebGLRenderer({ canvas, alpha: false, antialias: true, powerPreference: 'high-performance' });
 renderer.setClearColor(0x8a6442, 1);
@@ -24,7 +24,7 @@ function fit() {
   ui.resize(w, h);
   settled = performance.now() + 1500; seen = 0; seenAt = 0;
 }
-const ui = createUI({ renderer, canvas, lite, onView(v) { view = v; canvas.dataset.view = v; last = 0; fit(); } });
+const ui = createUI({ renderer, canvas, lite, gate, onView(v) { view = v; canvas.dataset.view = v; last = 0; fit(); } });
 
 // 影子隔一帧画一次。后来才打开的家也要跟着
 function easy(on) { ui.slow = on; ui.home.each((h) => { h.lite = lite || on; if (h.live) { renderer.shadowMap.autoUpdate = !h.lite; renderer.shadowMap.needsUpdate = true; } }); }
@@ -38,7 +38,7 @@ function loop(now) {
   last = now;
   ui.frame(now, dt);
   shown++;
-  if (startup.isConnected && shown > 4) startup.remove();
+  if (shown === 4) ui.opened(); // 窝画出来了，开始界面的按钮这时候才亮
   if (chill && view === 'home' && now > chill && now - ui.touchedAt > 700) { chill = 0; idle(() => { if (view === 'home' && !lost && ui.warm()) chill = performance.now() + 600; last = 0; seen = seenAt = 0; }); }
   if (view !== 'home' || now < settled) return;
   seenAt ||= now; seen++;

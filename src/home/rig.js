@@ -512,7 +512,7 @@ export class Rig {
           tmpC.y = home.y + Math.max(0, Math.sin(p)) * 0.09 * k;
           target.lerp(tmpC, dw);
         }
-        // 前爪搭到碗沿、同伴、手指上
+        // 前爪搭到碗沿、同伴身上
         const i = leg - 2, P = action.paw?.[i];
         foot.w = lerp(foot.w, P ? 1 : 0, 1 - Math.exp(-dt * 11));
         if (P) foot.hold.copy(P);
@@ -597,30 +597,33 @@ export class Rig {
     P[1].copy(root).addScaledVector(back.setY(back.y - 0.35).normalize(), L);
     const floor = action.tailFloor || ((x, z, y) => ground[0].y);
     const curl = this.handW.tuck || 0, swing = this.turn * 0.1 + Math.sin(this.gait * TAU) * 0.12 * clamp(this.run, 0, 1);
-    for (let i = 2; i < n; i++) {
-      const p = P[i], q = P[i - 1];
-      p.y -= dt * 2.2 * k;
-      if (curl > 0.3) { // 睡觉时尾巴绕着身体
-        tmpA.subVectors(q, P[i - 2]).setY(0).normalize();
-        const turn = -this.mirror * 0.16, c = Math.cos(turn), s = Math.sin(turn);
-        tmpB.set(tmpA.x * c + tmpA.z * s, 0, -tmpA.x * s + tmpA.z * c).multiplyScalar(L).add(q); tmpB.y = p.y;
-        p.lerp(tmpB, Math.min(1, dt * 3 * curl));
-      } else {
-        // 往左拐尾巴就往右甩，走起来跟着胯摆
-        p.addScaledVector(this.right[0], swing * dt * k * i * 0.22);
-        if (this.run > 0.35) p.y += dt * 1.5 * k * Math.min(1, this.run) * (1 - i / n);
+    for (let i = 1; i < n; i++) {
+      const p = P[i], q = P[i - 1], r = sp.tail.r * k * (1 - 0.8 * (i / (n - 1)));
+      if (i > 1) {
+        p.y -= dt * 2.2 * k;
+        if (curl > 0.3) { // 睡觉时尾巴绕着身体
+          tmpA.subVectors(q, P[i - 2]).setY(0).normalize();
+          const turn = -this.mirror * 0.16, c = Math.cos(turn), s = Math.sin(turn);
+          tmpB.set(tmpA.x * c + tmpA.z * s, 0, -tmpA.x * s + tmpA.z * c).multiplyScalar(L).add(q); tmpB.y = p.y;
+          p.lerp(tmpB, Math.min(1, dt * 3 * curl));
+        } else {
+          // 往左拐尾巴就往右甩，走起来跟着胯摆
+          p.addScaledVector(this.right[0], swing * dt * k * i * 0.22);
+          if (this.run > 0.35) p.y += dt * 1.5 * k * Math.min(1, this.run) * (1 - i / n);
+        }
+        tmpA.subVectors(p, q);
+        // 限制弯折，免得打结
+        tmpB.subVectors(q, P[i - 2]).normalize();
+        const len = tmpA.length() || 1; tmpA.divideScalar(len);
+        const dot = tmpA.dot(tmpB);
+        if (dot < 0.8) tmpA.addScaledVector(tmpB, 0.8 - dot).normalize();
+        // 尾根有劲，斜着往后拖下去；直直垂到地上的话，尾巴梢就不知道该往哪边倒了
+        const steep = i < 9 ? 0.6 : 0.92; if (tmpA.y < -steep) { let x = tmpA.x, z = tmpA.z, l = Math.hypot(x, z); if (l < 0.25) { x = x * 0.5 + this.right[0].z * 0.3; z = z * 0.5 - this.right[0].x * 0.3; l = Math.hypot(x, z) || 1; } const f = Math.sqrt(1 - steep * steep) / l; tmpA.set(x * f, -steep, z * f); }
+        p.copy(q).addScaledVector(tmpA, L);
       }
-      tmpA.subVectors(p, q);
-      // 限制弯折，免得打结
-      tmpB.subVectors(q, P[i - 2]).normalize();
-      const len = tmpA.length() || 1; tmpA.divideScalar(len);
-      const dot = tmpA.dot(tmpB);
-      if (dot < 0.8) tmpA.addScaledVector(tmpB, 0.8 - dot).normalize();
-      p.copy(q).addScaledVector(tmpA, L);
-      const r = sp.tail.r * k * (1 - 0.8 * (i / (n - 1)));
       const fy = floor(p.x, p.z, p.y) + r + 0.004;
       if (p.y < fy) p.y = fy;
-      if (i > 1) { action.tailPush?.(p, r, i); tmpA.subVectors(p, q); const l = tmpA.length(); if (l > L * 1.25) p.copy(q).addScaledVector(tmpA, (L * 1.25) / l); }
+      action.tailPush?.(p, r, q); tmpA.subVectors(p, q); const l = tmpA.length(); if (l > L * 1.25) p.copy(q).addScaledVector(tmpA, (L * 1.25) / l);
     }
     const pos = this.tail.geometry.attributes.position, nor = this.tail.geometry.attributes.normal;
     for (let i = 0; i < n; i++) {

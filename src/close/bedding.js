@@ -14,6 +14,13 @@ import {
   Vector3,
 } from 'three';
 
+// 窝垫前沿在这一点有多高（鼠鼠坐标乘过个头以后的 x、z），reach 以内都算；没碰到就是 0
+export function lipTop(x, z, reach = 0) {
+  const a = Math.atan2(x, z) - 0.805, S = Math.cos(a), ss = MathUtils.smoothstep;
+  const P = 0.35 - 0.112 * ss(S, 0.23, 1), v = 0.336 - 0.235 * S - 0.05 * ss(S, 0.31, 0.92) + 0.009, mid = 2.17 + (0.335 * ss(S, 0.06, 0.92) - 0.19) * S * S;
+  const d = Math.max(0, Math.abs(Math.hypot(x, z) - mid) - reach) / P;
+  return d >= 1 ? 0 : Math.max(0, v - 0.037 + (v + 0.045) * Math.sqrt(1 - d * d) + 0.02);
+}
 export function createBedding(i, e) {
   let t = new Group(),
     n = new Group();
@@ -137,7 +144,9 @@ export function createBedding(i, e) {
       show(T) {
         ((t.visible = !!T.nest), (n.visible = !!T.hood));
       },
-      update(T) {
+      // 换个角度看的时候窝垫跟着一起转，矮的那边一直对着脸
+      update(T, turn = 0) {
+        t.rotation.y = turn;
         p.rotation.z = 0.091 * Math.sin(T * 2);
       },
     }

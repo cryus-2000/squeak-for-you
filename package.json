@@ -1,7 +1,8 @@
 {
   "name": "squeak-for-you",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.1.0",
+  "description": "莉莉的小老鼠：几只小老鼠住在网页里，来添把粮，摸一摸",
   "scripts": { "build": "node build.cjs", "dev": "node build.cjs --dev", "test": "node test/sim.test.cjs" },
   "devDependencies": { "esbuild": "^0.25.0", "three": "0.180.0" }
 }

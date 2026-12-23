@@ -25,6 +25,11 @@ const list = (v) => (Array.isArray(v) ? v : []);
 const num = (v, lo, hi, or) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : or);
 const int = (v, lo, hi, or) => Math.floor(num(v, lo, hi, or));
 const own = (o, k) => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined);
+// 新玩家一开始有哪几只（可可必须在），后面按什么顺序来，脚印攒到多少来一位
+export const START = [0, 1, 2, 3, 5], ORDER = [9, 4, 6, 10, 7, 8, 11], GATES = [8, 20, 36, 56, 80, 108, 140];
+const bits = (a) => a.reduce((n, i) => n | (1 << i), 0);
+// 2.0 才有的字段。有它们、又没有脚印的，就是十二只都在的那一版
+const TWO = ['home', 'pets', 'homes', 'layouts', 'stock', 'snacks', 'bedding', 'daily', 'diary', 'gifts', 'guide', 'seen'];
 export const isDay = (v) => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v);
 const day = (v) => (isDay(v) ? v : '');
 
@@ -81,11 +86,26 @@ export function readSave(raw) {
   t.seen = num(e.seen, 0, 8.64e15, 0); // 上次结算的时间
   t.guide = fresh ? 0 : int(e.guide, 0, 99, 99); // 引导走到第几句，老玩家直接算走完
   t.finale = int(e.finale, 0, 2, 0); // 十二只都摸过以后的那句话：0 还没到，1 该说了，2 说过了
+  // —— 谁已经到了 ——
+  const count = (v) => Number.isFinite(v) && v >= 0, valid = Number.isInteger(e.here) && e.here > 0 && e.here <= ALL_PETS;
+  // 摸过的、熟过的、日记里写到过的，肯定是到了的，标记坏了也不收回
+  const met = t.pats | t.rubbed | bits(PETS.map((_, i) => i).filter((i) => obj(list(e.pets)[i]).xp > 0)) | bits(list(e.diary).flatMap((q) => list(obj(q).pets)).filter((i) => Number.isInteger(i) && PETS[i]));
+  if (valid) t.here = e.here | met;
+  else if (!count(e.steps) && TWO.some((k) => own(e, k) !== undefined)) t.here = ALL_PETS; // 2.0 的存档，或者坏到认不出：宁可都留着
+  else t.here = met | (fresh || count(e.steps) ? 0 : bits([0, 1, 2, 3, 4])); // 更早的版本有前五只
+  t.here |= bits(START);
+  const come = (i) => !!((t.here >> i) & 1);
+  t.steps = count(e.steps) ? int(e.steps, 0, 1e9, 0) : valid ? ORDER.reduce((n, i, k) => (come(i) ? GATES[k] : n), 0) : 0;
+  t.since = int(e.since, 0, t.steps, 0); // 上一位来的时候脚印是多少，进度从这儿画起
+  t.seenNew = Number.isInteger(e.seenNew) ? e.seenNew & ALL_PETS : 0; // 谁的纸箱已经提过了
+  t.intro = Number.isInteger(e.intro) ? e.intro & t.here & ~(t.pats | t.rubbed) : 0; // 到了、可还没来得及介绍的（纸箱开到一半就关了页面），摸过就不用再说
+  if (!come(t.which)) t.which = 0;
+  if (!HOMES.find((h) => h.key === t.home).pets.some(come)) t.home = 'rats';
   t.homes = {}; t.layouts = {}; t.stock = {}; t.snacks = {}; t.bedding = { owned: {}, use: {} };
   const homes = obj(e.homes), layouts = obj(e.layouts), stock = obj(e.stock), snacks = obj(e.snacks), bed = obj(e.bedding);
   for (const [key, g] of Object.entries(FURNITURE)) if (!g.keep) t.stock[key] = int(stock[key], 0, 99, 0);
   for (const h of HOMES) {
-    const c = obj(homes[h.key]);
+    const c = h.pets.some(come) ? obj(homes[h.key]) : { food: 1, water: 1, clean: 1 }; // 还没住进来的，粮水都是满的
     t.homes[h.key] = { food: num(c.food, 0, 1, fresh && h.key === 'rats' ? 0.25 : 0.7), water: num(c.water, 0, 1, 0.75), clean: num(c.clean, 0, 1, 0.9) };
     const { layout, saved } = checkLayout(h.key, layouts[h.key]);
     t.layouts[h.key] = layout;
@@ -107,11 +127,12 @@ export function readSave(raw) {
 
   const d = obj(e.daily);
   t.daily = {
-    day: day(d.day), gifts: int(d.gifts, 0, 99, 0), prev: list(d.prev).filter((v) => typeof v === 'string' && KEYLIKE.test(v)).slice(0, 6),
+    day: day(d.day), gifts: int(d.gifts, 0, 99, 0), did: {}, prev: list(d.prev).filter((v) => typeof v === 'string' && KEYLIKE.test(v)).slice(0, 6),
     tasks: list(d.tasks).slice(0, 3).map(obj).filter((q) => typeof q.kind === 'string' && KEYLIKE.test(q.kind)).map((q) => ({
       kind: q.kind, home: HOMES.some((h) => h.key === q.home) ? q.home : null, pet: Number.isInteger(q.pet) && PETS[q.pet] ? q.pet : null, have: num(q.have, 0, 1e4, 0), taken: q.taken === true,
     })),
   };
+  for (const [k, v] of Object.entries(obj(d.did)).slice(0, 40)) if (KEYLIKE.test(k) && v > 0) t.daily.did[k] = int(v, 0, 999, 0);
   t.diary = trimDiary(list(e.diary).map(obj).filter((q) => day(q.day) && typeof q.text === 'string' && q.text).map((q) => ({
     day: q.day, time: typeof q.time === 'string' && /^\d\d:\d\d$/.test(q.time) ? q.time : '12:00', text: q.text.slice(0, 160),
     pets: list(q.pets).filter((i) => Number.isInteger(i) && PETS[i]).slice(0, 9), id: typeof q.id === 'string' && KEYLIKE.test(q.id) ? q.id : '',
@@ -120,7 +141,7 @@ export function readSave(raw) {
   const gifts = obj(e.gifts);
   for (const g of GIFTS) {
     const q = obj(gifts[g.key]), n = int(q.n, 0, 9999, 0);
-    if (n) t.gifts[g.key] = { n, pet: Number.isInteger(q.pet) && PETS[q.pet] ? q.pet : g.from[0], day: day(q.day) };
+    if (n) t.gifts[g.key] = { n, pet: Number.isInteger(q.pet) && PETS[q.pet] && come(q.pet) ? q.pet : g.from.find(come) ?? 0, day: day(q.day) };
   }
   return t;
 }

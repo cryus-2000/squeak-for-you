@@ -83,7 +83,7 @@ html, body {
 #loft .round { width:48px; height:48px; background:#fffaedf2; }
 #loft .round svg { width:24px; height:24px; }
 #music[aria-pressed=true] .off,
-#mute[aria-pressed=true] .audible, #mute[aria-pressed=false] .silent,
+:is(#mute,#hush)[aria-pressed=true] .audible, :is(#mute,#hush)[aria-pressed=false] .silent,
 #lamp[aria-pressed=false] .dawn, #lamp[aria-pressed=true] .dusk { display: none; }
 #loft #word {
   position: absolute; left: 50%; top: 15%; max-width: 90%;
@@ -156,7 +156,7 @@ html, body {
   font: inherit; overscroll-behavior: contain;
 }
 #loft .sheet::backdrop { background: #3018000c; pointer-events: auto; }
-#loft:has(dialog[open]) :is(footer,.switches,#guide,#card,#back) { visibility: hidden; }
+#loft:has(dialog[open]) :is(footer,.switches,#guide,#card,#fresh,#back,.go) { visibility: hidden; }
 #loft .shopTop, #loft .balance, #loft .shopBottom { display: flex; align-items: center; }
 #loft h2 { font-size: 24px; }
 #loft .balance { gap: 4px; margin-left: 13px; font-size: 13px; color: #764d30; }
@@ -321,7 +321,7 @@ html, body {
 }
 
 /* —— 小窝 / 特写 两套栏 —— */
-#loft.home :is(#closeBar,.at-close,#back), #loft.close :is(#homeBar,.at-home,.pills,#card,#guide,#spot,#yard) { display:none; }
+#loft.home :is(#closeBar,.at-close,#back), #loft.close :is(#homeBar,.at-home,.pills,#card,#fresh,#guide,#spot,#yard) { display:none; }
 #loft .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 #loft .paper { background:#fff7e9; border:1px solid #fff7eb; box-shadow:0 10px 36px #42220c33; border-radius:24px; pointer-events:auto; }
 #loft.night .paper { background:#fbead2; border-color:#fbeed8; }
@@ -383,17 +383,17 @@ html, body {
 #loft .thumb { width:44px; height:44px; object-fit:contain; pointer-events:none; }
 
 /* 鼠鼠的小卡片 */
-#loft #card { position:absolute; left:var(--left); bottom:calc(var(--bottom) + 100px); width:310px; padding:13px 16px 15px; }
-#loft #card .who { display:flex; align-items:center; gap:11px; }
-#loft #card .who > div { flex:1; min-width:0; }
-#loft #card .portrait svg { width:60px; height:60px; }
-#loft #card h2 { font-size:25px; gap:9px; line-height:1.25; align-items:baseline; }
-#loft #card h2 small { font:500 13px/1.3 'PingFang SC','Microsoft YaHei',sans-serif; color:var(--muted); letter-spacing:.06em; }
-#loft #card .shut { align-self:flex-start; margin:-6px -8px 0 0; }
-#loft #card p, #loft #card ul { margin:0; }
-#loft #card .now { color:var(--accent); font-size:14px; }
-#loft #card .trait { margin:7px 0 9px; font-size:14px; color:var(--muted); }
-#loft #card .bond { display:flex; align-items:center; justify-content:space-between; font-size:15px; padding-top:9px; border-top:1px dashed #d9bd97; }
+#loft :is(#card,#fresh) { position:absolute; left:var(--left); bottom:calc(var(--bottom) + 100px); width:310px; padding:13px 16px 15px; }
+#loft :is(#card,#fresh) .who { display:flex; align-items:center; gap:11px; }
+#loft :is(#card,#fresh) .who > div { flex:1; min-width:0; }
+#loft :is(#card,#fresh) .portrait svg { width:60px; height:60px; }
+#loft :is(#card,#fresh) h2 { font-size:25px; gap:9px; line-height:1.25; align-items:baseline; }
+#loft :is(#card,#fresh) h2 small { font:500 13px/1.3 'PingFang SC','Microsoft YaHei',sans-serif; color:var(--muted); letter-spacing:.06em; }
+#loft :is(#card,#fresh) .shut { align-self:flex-start; margin:-6px -8px 0 0; }
+#loft :is(#card,#fresh) p, #loft :is(#card,#fresh) ul { margin:0; }
+#loft :is(#card,#fresh) .now { color:var(--accent); font-size:14px; }
+#loft :is(#card,#fresh) .trait { margin:7px 0 9px; font-size:14px; color:var(--muted); }
+#loft :is(#card,#fresh) .bond { display:flex; align-items:center; justify-content:space-between; font-size:15px; padding-top:9px; border-top:1px dashed #d9bd97; }
 /* 底下的大按钮：摸 */
 #loft #homeBar .extras { align-items:flex-end; }
 #loft #pet { height:66px; padding:0 24px 0 12px; gap:7px; font-size:20px; font-weight:700; border:1px solid #863e29; box-shadow:0 3px 4px #6334082b,0 9px 24px #5c34163d,inset 0 -3px 0 #6e2f1e66; }
@@ -421,7 +421,7 @@ html, body {
 #loft .dots { display:flex; gap:4px; }
 #loft .dots i { width:20px; height:8px; border-radius:5px; background:linear-gradient(90deg,#d9785a calc(var(--v)*100%),#ead5b8 0); }
 #loft .likes { list-style:none; padding:0; font-size:14px; }
-#loft #card .likes { margin:7px 0 12px; }
+#loft :is(#card,#fresh) .likes { margin:7px 0 12px; }
 #loft .likes li { padding-left:15px; position:relative; }
 #loft .likes li::before { content:""; position:absolute; left:2px; top:.6em; width:6px; height:6px; border-radius:50%; background:#d9785a; }
 #loft .likes .dim { color:var(--muted); }
@@ -536,7 +536,8 @@ html, body {
 
 /* 特写底栏：十二只放不下就左右滑 */
 #loft #closeBar { grid-template-columns:minmax(200px,1fr) minmax(0,auto) minmax(max-content,1fr); }
-#loft .pets { justify-self:center; max-width:min(100%,960px); overflow-x:auto; scrollbar-width:none; overscroll-behavior-x:contain; --l:0px; --r:0px; -webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--l),#000 calc(100% - var(--r)),transparent); mask-image:linear-gradient(90deg,transparent,#000 var(--l),#000 calc(100% - var(--r)),transparent); }
+#loft .row12 { justify-self:center; max-width:min(100%,1010px); min-width:0; }
+#loft .pets { display:flex; gap:inherit; min-width:0; overflow-x:auto; scrollbar-width:none; overscroll-behavior-x:contain; --l:0px; --r:0px; -webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--l),#000 calc(100% - var(--r)),transparent); mask-image:linear-gradient(90deg,transparent,#000 var(--l),#000 calc(100% - var(--r)),transparent); }
 #loft .pets::-webkit-scrollbar { display:none; }
 #loft .pets.more-left { --l:34px; }
 #loft .pets.more-right { --r:34px; }
@@ -548,7 +549,6 @@ html, body {
 #loft.night #veil { background:radial-gradient(circle,#6b4129,#33190e); }
 #loft #veil.on { opacity:1; pointer-events:auto; }
 #loft #veil svg { width:112px; height:112px; color:#603f32; }
-#startup { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); z-index:80; color:#5b3e2d; font:17px/1.7 sans-serif; text-align:center; pointer-events:none; background:#fff9ece8; border-radius:20px; padding:12px 24px; max-width:80%; min-width:11em; box-sizing:border-box; }
 @media (hover:hover) {
   #loft .tools .pet:hover svg { transform:translateY(-3px) rotate(-4deg); }
   #loft .tools .pet svg { transition:transform .21s; }
@@ -560,8 +560,8 @@ html, body {
   #loft .tools .pet > svg { width:31px; height:31px; margin:4px 0 3px; }
   #loft .homes .pet, #loft .tools .pet { width:56px; }
   #loft #back { height:44px; }
-  #loft #card { bottom:calc(var(--bottom) + 84px); }
-  #loft .pets { max-width:100%; }
+  #loft :is(#card,#fresh) { bottom:calc(var(--bottom) + 84px); }
+  #loft .row12 { max-width:100%; }
 }
 @media (max-width:1180px) and (min-width:856px) { #loft #note { top:calc(var(--top) + 62px); max-width:420px; } }
 @media (max-width:855px) and (min-height:550px), (max-width:469px) {
@@ -606,13 +606,14 @@ html, body {
   #loft #snacks .thumb { width:34px; height:34px; }
   #loft #snacks b { font-size:13px; }
   #loft #snacks small { font-size:12px; }
-  #loft #card { right:var(--right); width:auto; max-width:400px; margin:auto; bottom:calc(var(--bottom) + 142px + clamp(7px,1.45vh,14px)); padding:10px 14px 12px; }
-  #loft #card .portrait svg { width:50px; height:50px; }
-  #loft #card .trait { margin:2px 0 6px; }
-  #loft #card .bond { padding-top:6px; }
-  #loft #card .likes { margin:4px 0 8px; font-size:13px; }
+  #loft :is(#card,#fresh) { right:var(--right); width:auto; max-width:400px; margin:auto; bottom:calc(var(--bottom) + 142px + clamp(7px,1.45vh,14px)); padding:10px 14px 12px; }
+  #loft :is(#card,#fresh) .portrait svg { width:50px; height:50px; }
+  #loft :is(#card,#fresh) .trait { margin:2px 0 6px; }
+  #loft :is(#card,#fresh) .bond { padding-top:6px; }
+  #loft :is(#card,#fresh) .likes { margin:4px 0 8px; font-size:13px; }
   #loft #closeBar { grid-template-columns:minmax(0,1fr) auto; }
-  #loft #closeBar .pets { grid-area:1/1/2/3; }
+  #loft #closeBar .row12 { grid-area:1/1/2/3; justify-self:stretch; }
+  #loft #closeBar .pets { flex:1; }
   #loft .pets .pet { width:62px; }
   #loft .sheet, #loft .sheet.wide { width:auto; max-width:440px; }
   #loft #yard { gap:7px; }
@@ -636,7 +637,7 @@ html, body {
   #loft .games { gap:7px; }
   #loft .tray { gap:6px; }
 }
-@media (max-height:640px) and (max-width:469px) { #loft:has(#card:not([hidden])) :is(.pills,#secret) { visibility:hidden; } }
+@media (max-height:640px) and (max-width:469px) { #loft:has(:is(#card,#fresh):not([hidden])) :is(.pills,#secret) { visibility:hidden; } }
 @media (max-width:365px) { #loft .shelfTop { gap:2px; flex-wrap:nowrap; } #loft .tabs button { padding:0 4px; } #loft.close #kind { display:none; } #loft .shelf .balance svg { display:none; } #loft .shelf .balance { font-size:13px; margin-left:0; } #loft .shelf .balance strong { font-size:13px; } #loft :is(#tidy,#done) { padding:0 5px; font-size:13px; } #loft .shelfTop { gap:3px; } #loft #care { gap:8px; padding-inline:9px; } #loft #care i { width:20px; } }
 @media (max-height:549px) and (min-width:470px) {
   #loft h1 { min-height:34px; }
@@ -646,24 +647,24 @@ html, body {
   #loft.home #secret { grid-column:1/3; margin-top:5px; font-size:13px; padding:3px 11px; }
   #loft #care { gap:8px; padding:0 11px 0 8px; }
   #loft #care i { width:20px; }
-  #loft.home:has(#card:not([hidden])) .title { visibility:hidden; }
+  #loft.home:has(:is(#card,#fresh):not([hidden])) .title { visibility:hidden; }
   #loft #homeBar { grid-template-columns:auto auto auto; justify-content:space-between; }
   #loft #back { margin-top:0; padding:0 12px 0 9px; }
   #loft #back b { font-size:13px; }
   #loft #note { top:calc(var(--top) + 50px); max-width:46%; font-size:14px; padding:7px 15px; }
+  #loft.close #note { max-width:58%; } /* 尽量一行说完，别挡着耳朵 */
   #loft .homes .pet, #loft .tools .pet { width:clamp(44px,6.4vw,56px); }
   #loft .homes .pet b { font-size:11px; letter-spacing:0; }
   #loft .tools .pet > svg { width:24px; height:24px; margin:3px 0 1px; }
   #loft #closeBar { grid-template-columns:auto minmax(0,1fr) auto; }
   #loft #closeBar .viewpoint { width:134px; }
-  #loft .pets { justify-self:center; }
   #loft .pets .pet { width:50px; }
-  #loft #card { top:var(--top); bottom:auto; width:264px; max-height:calc(100% - var(--top) - var(--bottom)); overflow:auto; padding:8px 13px 10px; border-radius:19px; z-index:2; }
-  #loft #card .portrait svg { width:44px; height:44px; }
-  #loft #card h2 { font-size:21px; }
-  #loft #card .trait { margin:2px 0 5px; font-size:13px; }
-  #loft #card .bond { padding-top:5px; font-size:14px; }
-  #loft #card .likes { margin:3px 0 7px; font-size:13px; }
+  #loft :is(#card,#fresh) { top:var(--top); bottom:auto; width:264px; max-height:calc(100% - var(--top) - var(--bottom)); overflow:auto; padding:8px 13px 10px; border-radius:19px; z-index:2; }
+  #loft :is(#card,#fresh) .portrait svg { width:44px; height:44px; }
+  #loft :is(#card,#fresh) h2 { font-size:21px; }
+  #loft :is(#card,#fresh) .trait { margin:2px 0 5px; font-size:13px; }
+  #loft :is(#card,#fresh) .bond { padding-top:5px; font-size:14px; }
+  #loft :is(#card,#fresh) .likes { margin:3px 0 7px; font-size:13px; }
   #loft .sheet, #loft .sheet.wide { width:min(430px,calc(100% - var(--left) - var(--right))); padding:4px 14px 10px; border-radius:19px; margin-block:auto; }
   #loft .sheet .shopTop { top:-4px; margin:-4px -14px 0; padding:4px 14px 2px; }
   #loft .sheet .goods { grid-template-columns:repeat(3,1fr); }
@@ -698,7 +699,7 @@ html, body {
 }
 @media (max-height:549px) and (min-width:470px) and (max-width:639px) { #loft .pills .purse { display:none; } #loft :is(.homes,.tools) .pet { width:44px; } }
 @media (max-height:549px) and (min-width:470px) and (max-width:760px) { #loft #snacks { position:absolute; left:50%; bottom:calc(100% + 6px); transform:translateX(-50%); width:max-content; } #loft #snacks button { flex:none; } }
-@media (max-height:360px) and (min-width:470px) { #loft:has(#card:not([hidden])) :is(.homes,.middle) { visibility:hidden; } }
+@media (max-height:360px) and (min-width:470px) { #loft:has(:is(#card,#fresh):not([hidden])) :is(.homes,.middle) { visibility:hidden; } }
 @media (max-width:340px) { #loft .tabs { gap:0; } #loft :is(#tidy,#done) { padding:0 2px; min-width:44px; } }
 @media (max-height:549px) { #loft.home:has(#note.shown) #secret { visibility:hidden; } }
 /* 竖屏的特写：名字一行，交情和瓜子一行，摸哪儿跟在后面 */
@@ -727,7 +728,8 @@ html, body {
   #loft #snacks .thumb { width:26px; height:26px; }
   #loft #snacks b { font-size:12px; }
   #loft #snacks button { flex:1 1 auto; }
-  #loft #card { bottom:calc(var(--bottom) + 118px); }
+  #loft :is(#card,#fresh) { bottom:calc(var(--bottom) + 118px); }
+  #loft #fresh .who > div { display:flex; align-items:baseline; justify-content:space-between; }
 }
 @media (max-height:549px) and (min-width:470px) {
   #loft.close .title { display:grid; grid-template-columns:auto auto 1fr; column-gap:10px; align-items:center; }
@@ -760,3 +762,83 @@ html, body {
 /* 提示盖在上面时，底下那句等它淡干净了再出来 */
 #loft.home #secret { transition:visibility 0s .22s; }
 #loft.home:has(#note.shown) #secret { transition-delay:0s; }
+
+/* —— 开始界面：窝就在后面，字写在窝的上方 —— */
+:root[data-night] body { background:#3a2114; }
+#gate { position:fixed; inset:0; z-index:5; pointer-events:none; color:#4a2413; padding:max(env(safe-area-inset-top),4.2vh) max(env(safe-area-inset-right),var(--edge)) max(env(safe-area-inset-bottom),20px) max(env(safe-area-inset-left),var(--edge)); font:500 17px/1.5 'PingFang SC','Microsoft YaHei',system-ui,sans-serif; user-select:none; -webkit-user-select:none; transition:opacity .45s; }
+#gate, #gate * { box-sizing:border-box; }
+#gate h1 { display:flex; flex-wrap:wrap; gap:0 1.2vh; height:min(15.5vh,9.4vw); margin:0; font-size:0; }
+#gate h1 svg { display:block; transform:none; height:100%; width:auto; overflow:visible; fill:none; stroke:currentColor; }
+#gate #startup { font-weight:600; width:fit-content; max-width:min(30em,60vw); min-height:1.5em; margin:.9vh 0 0 6px; font-size:clamp(15px,1.3vw,19px); letter-spacing:.04em; text-wrap:pretty; }
+#gate .go { display:flex; align-items:center; gap:10px; margin-top:1.9vh; pointer-events:auto; width:fit-content; animation:rise .4s ease-out; }
+@keyframes rise { from { opacity:0; transform:translateY(8px); } }
+#loft #enter { height:58px; padding:0 34px; font-size:20px; font-weight:700; letter-spacing:.08em; border:1px solid #863e29; border-radius:20px; box-shadow:0 3px 4px #6334082b,0 9px 24px #5c34163d,inset 0 -3px 0 #6e2f1e66; }
+#gate .round { color:#513327; }
+:root:not([data-keys]) #loft #enter:focus-visible { outline:none; }
+#gate.gone { opacity:0; }
+#gate.gone .go { pointer-events:none; }
+#loft.night #gate, :root[data-night] #gate { color:#fff1d8; }
+#loft.gate :is(header,footer,#note,#word,#tip,#guide,#spot,#tag,#card,#fresh) { visibility:hidden; opacity:0; }
+#loft :is(header,#homeBar) { transition:opacity .5s .25s; }
+#loft.gate { background:none; }
+
+/* —— 下一位、新来的 —— */
+#loft .next { color:#8d6a52; flex:none; }
+#loft .next .portrait { color:#b08a69; }
+#loft .next .portrait svg { stroke-width:1.6; }
+#loft .next .say { display:block; }
+#loft .next small { display:none; font-size:12px; color:var(--muted); }
+#loft .next .bar { width:70%; height:5px; margin-top:1px; }
+#loft .next.ready { color:#783c26; background:#fbe3c4; }
+#loft .next.ready .portrait { color:#603f32; animation:stir 2.4s ease-in-out infinite; }
+@keyframes stir { 0%,62%,100% { transform:none; } 66%,78%,90% { transform:rotate(-7deg); } 72%,84% { transform:rotate(7deg) translateY(-2px); } }
+#loft .row12 .next { margin-left:4px; width:clamp(66px,5.85vw,86px); }
+#loft :is(#fresh,.wipe) p { text-wrap:pretty; }
+#loft #note.live { pointer-events:auto; cursor:pointer; min-height:44px; }
+#loft #note svg { width:34px; height:34px; flex:none; margin:-4px 0; }
+#loft #fresh .where { margin:0 0 12px; font-size:14px; }
+#loft #fresh .trait { color:var(--ink); }
+#loft #fresh .acts button { padding:0 8px; }
+#loft .again { width:100%; min-height:50px; justify-content:flex-start; border-radius:10px; font-size:15px; font-weight:600; color:#8f321c; border-top:1px dashed #d9bd97; }
+#loft .wipe { padding:12px 0 6px; border-top:1px dashed #d9bd97; font-size:14px; }
+#loft .wipe p { margin:5px 0 0; }
+#loft .wipe .acts { margin-top:11px; }
+/* 地方够的时候，剪影旁边写得下一句话 */
+#loft #homeBar .homes .next.wide { width:auto; min-width:134px; display:grid; grid-template-columns:auto 1fr; align-content:center; gap:3px 7px; padding:0 8px 0 5px; text-align:left; }
+#loft .homes .wide .portrait { grid-row:1/3; }
+#loft .homes .wide .say { align-self:end; }
+#loft .homes .wide small { display:block; white-space:nowrap; line-height:1.4; }
+#loft .homes .next.wide .bar { width:100%; align-self:start; margin:0; }
+#loft .homes .wide.ready .bar { display:none; }
+#loft .homes .wide.ready .say { grid-row:1/3; align-self:center; }
+@media (max-width:855px) and (min-height:550px), (max-width:469px) {
+  #gate { padding-top:max(calc(env(safe-area-inset-top) + 8px),3.4vh); }
+  #gate h1 { height:auto; gap:0; }
+  #gate h1 svg { height:min(11.8vh,25vw); }
+  #gate h1 svg+svg { margin-left:min(8.5vh,18vw); margin-top:-.6vh; }
+  #gate #startup { max-width:none; }
+  #gate .go { position:absolute; left:0; right:0; bottom:max(calc(env(safe-area-inset-bottom) + 10px),2.6vh); width:auto; padding:0 var(--edge); margin:0; }
+  #loft #enter { flex:1; }
+  #loft #homeBar .homes .next { width:46px; }
+  #loft .row12 .next { width:58px; margin-left:0; }
+}
+@media (max-width:469px) and (max-height:740px) { #loft .next .bar { height:4px; margin:0; } }
+@media (max-width:1010px) and (min-width:856px), (max-height:670px) and (min-width:470px) { #loft .row12 .next { width:58px; } }
+@media (max-height:549px) and (min-width:470px) {
+  #gate { padding-top:max(env(safe-area-inset-top),8px); }
+  #gate h1 { height:min(17vh,9vw); }
+  #gate #startup { margin-top:2px; font-size:14px; }
+  #gate .go { margin-top:6px; }
+  #loft #enter { height:44px; font-size:16px; padding:0 24px; border-radius:16px; }
+  #loft #fresh .where { font-size:13px; margin-bottom:8px; }
+  #loft .next .bar { height:4px; margin:0; }
+}
+@media (prefers-reduced-motion:reduce) { #gate, #loft :is(header,#homeBar) { transition:none; } #gate .go, #loft .next.ready .portrait { animation:none; } }
+/* 长一点的话往下让，别压着名字和交情那几条 */
+@media (max-width:1180px) and (min-width:856px) and (min-height:550px) { #loft #word.long { top:calc(var(--top) + 118px); } }
+@media (max-width:855px) and (min-height:550px), (max-width:469px) {
+  #loft #word.long { top:calc(var(--top) + 136px); }
+  #loft #homeBar .homes .next.wide { min-width:0; flex:1; }
+  #loft .homes .wide.ready b { display:none; }
+  #loft .homes .wide.ready small { white-space:normal; font-size:13px; font-weight:600; color:#783c26; }
+}

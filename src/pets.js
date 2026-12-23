@@ -36,7 +36,7 @@ export const PETS = [
   {
     name: '可可', type: '暹罗', coat: '#eedcc2', ear: '#5b4238', cue: '摸鼻梁', hint: '顺着鼻梁往上摸', call: '吱咿',
     size: 0.98, back: [0.94, 0.965, 1.02], tempo: 1.04, ears: [0.522, 1.214, 1.06, 0.36, 1.06, 1.08], eyes: 1.03, sleeve: 0x6d5143, jaw: 0x5a4036,
-    home: 'rats', scale: 0.97, coatId: 'siamese', eye: 0x33090a, nose: 0x7d5750, skin: '#a98377', earIn: '#a87568', tail: '#8d6a5d', trait: '黏人，手伸进来就靠过来',
+    home: 'rats', scale: 0.97, coatId: 'siamese', eye: 0x33090a, nose: 0x7d5750, skin: '#a98377', earIn: '#a87568', tail: '#8d6a5d', trait: '黏人，你一出声它就靠过来',
     likes: { explore: 1, wheel: 0.6, nest: 1.1, groomOther: 1.4, climb: 1.2, dig: 0.6, play: 1.1 },
   },
   {
