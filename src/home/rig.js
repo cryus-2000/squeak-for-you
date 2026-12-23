@@ -198,6 +198,9 @@ export const POSES = {
   box: { hip: 0.82, pitch: [0.72, 0.95, 0.92, 0.62], yaw: [0, 0, 0, 0], head: 0.02, hands: 'chest' },
   pin: { hip: 0.94, pitch: [0.42, 0.66, 0.42, 0.06], yaw: [0, 0, 0, 0], head: -0.55, hands: 'ground' },
   belly: { hip: 1, pitch: [0, 0.02, 0.05, 0.16], yaw: [0, 0, 0, 0], head: 0.42, hands: 'ground' },
+  // 扒着栏杆往下看；个子小的踮起脚尖，下巴刚够着
+  rail: { hip: 0.95, pitch: [0.8, 0.92, 0.85, 0.5], yaw: [0, 0, 0, 0], head: -0.35, hands: 'chest' },
+  tiptoe: { hip: 1.02, pitch: [1.2, 1.35, 1.35, 1.15], yaw: [0, 0, 0, 0], head: -0.2, hands: 'chest' },
   bow: { hip: 1.1, pitch: [-0.1, -0.2, -0.16, 0.02], yaw: [0, 0, 0, 0], head: 0.12, hands: 'reach' },
   stretch: { hip: 1.13, pitch: [-0.12, -0.24, -0.16, 0.08], yaw: [0, 0, 0, 0], head: 0.36, hands: 'reach', shut: 0.75 },
   curl: { hip: 0.86, pitch: [0, 0, -0.03, -0.05], yaw: [0, 0, 0, 0], head: -0.2, headYaw: 0.75, hands: 'tuck', shut: 1 },
@@ -596,12 +599,16 @@ export class Rig {
     P[0].copy(root);
     P[1].copy(root).addScaledVector(back.setY(back.y - 0.35).normalize(), L);
     const floor = action.tailFloor || ((x, z, y) => ground[0].y);
+    const poise = action.poise || 0, py = this.yawAt(0); // poise：站起来往外探的时候，尾巴平着伸在后头，梢儿翘着左右找平衡
     const curl = this.handW.tuck || 0, swing = this.turn * 0.1 + Math.sin(this.gait * TAU) * 0.12 * clamp(this.run, 0, 1);
     for (let i = 1; i < n; i++) {
       const p = P[i], q = P[i - 1], r = sp.tail.r * k * (1 - 0.8 * (i / (n - 1)));
       if (i > 1) {
         p.y -= dt * 2.2 * k;
-        if (curl > 0.3) { // 睡觉时尾巴绕着身体
+        if (poise > 0.01) {
+          const t = i / (n - 1), a = py + (0.55 * Math.sin(T * 1.7 - t * 2.4) - this.lookYaw * 0.6) * t; tmpB.set(-Math.sin(a), 0, -Math.cos(a)).multiplyScalar(L).add(q); tmpB.y = q.y + L * 0.55 * smooth(0.35, 1, t);
+          p.lerp(tmpB, Math.min(1, dt * 7 * poise)); p.y += dt * 2.2 * k * poise * smooth(0.3, 0.7, t);
+        } else        if (curl > 0.3) { // 睡觉时尾巴绕着身体
           tmpA.subVectors(q, P[i - 2]).setY(0).normalize();
           const turn = -this.mirror * 0.16, c = Math.cos(turn), s = Math.sin(turn);
           tmpB.set(tmpA.x * c + tmpA.z * s, 0, -tmpA.x * s + tmpA.z * c).multiplyScalar(L).add(q); tmpB.y = p.y;

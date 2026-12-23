@@ -7,7 +7,7 @@ const { hypot, atan2, sin, cos, min, max, random, PI, abs, sign } = Math;
 const dist = (a, b) => hypot(a.c.x - b.c.x, a.c.z - b.c.z);
 
 export const social = {
-  mates(filter) { return this.home.pets.filter((o) => o !== this && o.free && (!filter || filter(o))); },
+  mates(filter) { return this.home.pets.filter((o) => o !== this && o.lv === this.lv && o.free && (!filter || filter(o))); },
   // 牵头的一方：叫上 o，两边都就位了再开始
   *together(o, kind, play) {
     if (!o.freeFor(this)) { this.seeking = null; return false; }
@@ -30,13 +30,13 @@ export const social = {
     try {
       this.halt(); yield* this.wait(range(0.1, 0.3)); this.status = '看着' + who.pet.name + '过来'; this.lookAt = who.rig.joint[4]; this.hear(who.c.x, who.c.z, 0.5); this.rig.setPose('sniff', 5);
       // 转过去之前看看转得开不，旁边挤着别的鼠就只扭头
-      const roomy = (h) => [this.front, this.front + 0.3].every((d) => this.home.clearOf(this, this.c.x + sin(h) * d, this.c.z + cos(h) * d, who) && this.home.nav.clearance(this.c.x + sin(h) * d, this.c.z + cos(h) * d) > this.r);
+      const roomy = (h) => [this.front, this.front + 0.3].every((d) => this.home.clearOf(this, this.c.x + sin(h) * d, this.c.z + cos(h) * d, who) && this.nav.clearance(this.c.x + sin(h) * d, this.c.z + cos(h) * d) > this.r);
       for (let t = 0, n = 0; t < 12 && who.seeking === this;) { t += yield; const h = atan2(who.c.x - this.c.x, who.c.z - this.c.z); if (turn && n < 2 && dist(this, who) < 3.2 && abs(wrap(h - this.h)) > 0.5 && this.touching < 0.01 && roomy(h)) { n++; yield* this.faceTo(who.c); this.rig.setPose('sniff', 5); } }
     } finally { if (this.held === who) this.held = null; this.lookAt = null; if (this.status !== was) this.status = '在发呆'; }
   },
   // 走到 o 跟前：站在它附近、有空地的一侧
   *approach(o, gap, speed = 1.3, dirs, tries = 2) {
-    const u = atan2(this.c.x - o.c.x, this.c.z - o.c.z), nav = this.home.nav;
+    const u = atan2(this.c.x - o.c.x, this.c.z - o.c.z), nav = this.nav;
     const sides = (R) => (dirs || [0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, 2.6, -2.6].map((a) => u + a)).map((a) => ({ a, x: o.c.x + sin(a) * R, z: o.c.z + cos(a) * R })).filter((p) => nav.clearance(p.x, p.z) > this.r + 0.04 && nav.clearance((p.x + o.c.x) / 2, (p.z + o.c.z) / 2) > 0.15 && this.home.clearOf(this, p.x, p.z, o));
     let list = sides(gap); if (!list.length) list = sides(gap + 0.5); if (!list.length) list = sides(gap - 0.25); // 靠着墙或者边上有别的鼠，就站远一点、近一点
     if (!list.length) return null;
@@ -74,7 +74,7 @@ export const social = {
   },
   // 两只鼻尖往中间凑，留一线缝；高度取中间，个头差得多时大的低头、小的仰头
   noseTo(o, t) {
-    const a = this.rig.mouthPoint(), b = o.rig.mouthPoint(), dx = b.x - a.x, dz = b.z - a.z, l = hypot(dx, dz) || 1, y = (0.32 * this.k + 0.32 * o.k) / 2 + 0.02 * sin(t * 5), mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, g = 0.045;
+    const a = this.rig.mouthPoint(), b = o.rig.mouthPoint(), dx = b.x - a.x, dz = b.z - a.z, l = hypot(dx, dz) || 1, y = this.y0 + (0.32 * this.k + 0.32 * o.k) / 2 + 0.02 * sin(t * 5), mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, g = 0.045;
     const ux = sin(this.h), uz = cos(this.h);
     this.action.mouth = { x: mx - ux * g, y, z: mz - uz * g }; o.action.mouth = { x: mx + ux * g, y, z: mz + uz * g };
     this.reachOut = o.reachOut = l < 1.6; this.lookAt = o.rig.joint[4]; o.lookAt = this.rig.joint[4]; this.action.sniff = o.action.sniff = 1;
@@ -132,24 +132,24 @@ export const social = {
   },
   // 翻来滚去要地方：这儿太挤就一起挪到旁边的空地
   *arena(o, d) {
-    const nav = this.home.nav, gap = (this.nose + o.nose + 0.45) / 2, mx = (this.c.x + o.c.x) / 2, mz = (this.c.z + o.c.z) / 2;
-    const roomy = (x, z) => nav.clearance(x, z) > 1.25 && !this.home.pets.some((q) => q !== this && q !== o && q.onFloor && hypot(q.c.x - x, q.c.z - z) < 1.9);
+    const nav = this.nav, gap = (this.nose + o.nose + 0.45) / 2, mx = (this.c.x + o.c.x) / 2, mz = (this.c.z + o.c.z) / 2;
+    const roomy = (x, z) => nav.clearance(x, z) > 1.25 && !this.home.pets.some((q) => q !== this && q !== o && q.stands(this.lv) && hypot(q.c.x - x, q.c.z - z) < 1.9);
     if (roomy(mx, mz) || nav.clearance(o.c.x, o.c.z) > 1.15 && nav.clearance(this.c.x, this.c.z) > 0.7) return;
     let best = null, bd = 4.5;
     for (let i = 0; i < 60; i++) { const a = random() * 6.28, r = 0.6 + 3.4 * random(), x = mx + sin(a) * r, z = mz + cos(a) * r; if (r < bd && roomy(x, z)) { bd = r; best = { x, z }; } }
-    if (!best) return;
+    if (!best) { if (this.home.lvs > 1 && min(nav.clearance(o.c.x, o.c.z), nav.clearance(this.c.x, this.c.z)) < 0.85) d.on = false; return; } // 楼上贴着墙没地方滚，不打了
     // 一前一后过去，领头的站远的那头
     const a = atan2(best.x - mx, best.z - mz), P = (s) => ({ x: best.x + sin(a) * gap * s, z: best.z + cos(a) * gap * s }), [A, B] = dist(this, { c: best }) < dist(o, { c: best }) ? [this, o] : [o, this], p = P(1), q = P(-1); let there = 0;
     const go = function* (x, y, wait) { if (wait) yield* x.beat(wait, d); yield* x.goTo(y.x, y.z, { speed: 1.9, tries: 2, near: 0.1, until: () => !d.on }); there++; };
     const far = go(A, p, 0), back = go(B, q, 0.35); if (A === this) { d.task = back; yield* far; } else { d.task = far; yield* back; }
     for (let t = 0; there < 2 && d.on && t < 4;) t += yield;
   },
-  *popHere() { this.say('squeak', 0.3); const p = this.landing(0.4); yield* this.hop(p.x, 0, p.z, p.h, 0.34 * this.k); },
+  *popHere() { this.say('squeak', 0.3); const p = this.landing(0.4); yield* this.hop(p.x, this.y0, p.z, p.h, 0.34 * this.k); },
   // 蹦起来落在哪、转多少：从头到屁股都要落得下，不然就原地跳
   landing(turn) {
     for (let i = 0; i < 12; i++) {
       const h = this.h + range(-turn, turn), x = this.c.x + range(-0.2, 0.2), z = this.c.z + range(-0.2, 0.2);
-      if ([this.front + 0.12, this.front / 2, 0, -this.rump * 0.55].every((d) => this.home.nav.clearance(x + sin(h) * d, z + cos(h) * d) > this.r && this.home.clearOf(this, x + sin(h) * d, z + cos(h) * d))) return { x, z, h };
+      if ([this.front + 0.12, this.front / 2, 0, -this.rump * 0.55].every((d) => this.nav.clearance(x + sin(h) * d, z + cos(h) * d) > this.r && this.home.clearOf(this, x + sin(h) * d, z + cos(h) * d))) return { x, z, h };
     }
     return { x: this.c.x, z: this.c.z, h: this.h };
   },
@@ -176,7 +176,7 @@ export const social = {
     // B 顺势倒下：一边转成横的一边翻身，A 退半步再压上去
     const u = atan2(A.c.x - B.c.x, A.c.z - B.c.z), h0 = B.h, lies = (s) => { const q = B.fit(B.c.x, B.c.z, u + (s * PI) / 2, 0); return q.left < 0.02 && q.l < 0.3; }, s0 = random() < 0.5 ? 1 : -1, s = lies(s0) ? s0 : lies(-s0) ? -s0 : 0;
     if (!s) return true; // 这儿横着躺不下，不翻了
-    const dh = wrap(u + (s * PI) / 2 - h0), D0 = dist(A, B), D1 = (A.nose + B.r) * 1.02, nav = this.home.nav;
+    const dh = wrap(u + (s * PI) / 2 - h0), D0 = dist(A, B), D1 = (A.nose + B.r) * 1.02, nav = this.nav;
     A.rig.setPose('crouch', 8); B.rig.setPose('belly', 8); B.rollTo = s * PI; B.action.kick = 1; A.lookAt = B.rig.joint[3];
     if (!(yield* this.beat(0.62, d, (t, dt) => { const e = ease(min(1, t / 0.6)); B.swing(wrap(h0 + dh * e - B.h), 0, dt); const l = dist(A, B), g = clamp((D0 + (D1 - D0) * e - l), -2 * dt, 2 * dt); A.nudge(((A.c.x - B.c.x) / l) * g, ((A.c.z - B.c.z) / l) * g); A.h += clamp(wrap(atan2(B.c.x - A.c.x, B.c.z - A.c.z) - A.h), -3 * dt, 3 * dt); }))) return false;
     A.status = '把' + B.pet.name + '按住了'; B.status = '翻过来露着肚皮'; A.rig.setPose('pin', 7); if (random() < 0.4) B.say('squeak', 0.3);
@@ -188,8 +188,8 @@ export const social = {
       A.h += clamp(wrap(atan2(B.c.x - A.c.x, B.c.z - A.c.z) - A.h), -1.5 * dt, 1.5 * dt);
     }))) return false;
     // 松开：A 往后跳一小步，B 翻回来抖一抖
-    A.endNose(); A.action.paw = null; B.action.kick = 0.3; B.rollTo = 0; B.rig.setPose('crouch', 6); A.rig.setPose('stand', 9);
-    if (!(yield* this.beat(0.55, d, (t, dt) => { const l = dist(A, B), v = l < D1 + 0.25 ? 1.3 * dt : 0; const x = ((A.c.x - B.c.x) / l) * v, z = ((A.c.z - B.c.z) / l) * v; if (nav.clearance(A.c.x + x, A.c.z + z) > A.r) A.nudge(x, z); }))) return false;
+    A.endNose(); A.action.paw = null; B.action.kick = 0.3; A.rig.setPose('perch', 9); let up = 0;
+    if (!(yield* this.beat(0.75, d, (t, dt) => { if (!up && t > 0.22) { up = 1; B.rollTo = 0; B.rig.setPose('crouch', 6); } if (up === 1 && t > 0.5) { up = 2; A.rig.setPose('stand', 7); } const l = dist(A, B), v = l < D1 + 0.3 ? min(1.7, t * 14) * dt : 0; /* 先抬头退开，底下那只再翻身 */ const x = ((A.c.x - B.c.x) / l) * v, z = ((A.c.z - B.c.z) / l) * v; if (nav.clearance(A.c.x + x, A.c.z + z) > A.r) A.nudge(x, z); }))) return false;
     B.action.kick = 0; if (!(yield* this.beat(0.35, d, (t) => { B.rig.tilt = 0.12 * sin(t * 40) * (1 - t / 0.35); }))) return false;
     B.rig.tilt = 0; A.status = B.status = '在打闹'; return true;
   },
@@ -216,6 +216,9 @@ export const social = {
     d.run = this; d.trail = this.shown.map((v) => ({ x: v.x, z: v.z })); this.status = '被' + o.pet.name + '追着跑';
     try {
       for (let n = 0; n < 4 && d.on; n++) {
+        // 偶尔一路窜到楼上（楼下）去，追的那只跟在后面
+        const to = n >= 1 && n < 3 && this.home.lvs > 1 && !d.climbed && random() < 0.35 ? pick([this.lv - 1, this.lv + 1].filter((l) => l >= 0 && l < this.home.lvs && this.home.mayGo(this, l))) : undefined, up = to !== undefined && this.home.freeSpot(this, 0.62, to);
+        if (up) { if (!(yield* this.goTo(up.x, up.z, { lv: to, speed: 2, tries: 2, until: () => !d.on }))) { d.lost = true; break; } d.legs++; d.climbed = true; for (let t = 0; t < 16 && d.on && (o.lv !== this.lv || o.link);) t += yield; if (o.lv !== this.lv) { d.lost = true; break; } for (let t = 0; t < 4 && d.on && dist(this, o) > 2.6;) t += yield; /* 到了新的一层，等它跟上来再跑 */ }
         const p = this.farSpot(o); if (p && (yield* this.goTo(p.x, p.z, { speed: 2.2, tries: 2, rush: true, until: () => !d.on || dist(this, o) > 3.8 }))) d.legs++;
         this.rig.setPose('crouch', 9); this.lookAt = o.rig.joint[4]; const near = this.rump + o.nose + 0.75;
         yield* this.beat(0.12, d); for (let t = 0; t < 2.6 && d.on && dist(this, o) > near;) t += yield; this.lookAt = null;
@@ -226,12 +229,16 @@ export const social = {
   // 追的那只：踩着前面那只跑过的路一直跟，不停下来重新找路
   *tail(o, d) {
     this.status = '追着' + o.pet.name + '跑'; this.guest = o; this.rig.setPose('bow', 9); yield* this.beat(0.28, d, (t) => { this.rig.bob = 0.012 * this.k * sin(t * 30); }); this.rig.bob = 0;
-    const on = () => d.on && d.run === o, mark = () => { const T = d.trail, a = T[T.length - 1], p = o.shown[4]; if (hypot(p.x - a.x, p.z - a.z) > 0.14) T.push({ x: p.x, z: p.z }); };
-    const sees = (p) => { const l = hypot(p.x - this.c.x, p.z - this.c.z), n = Math.ceil(l / 0.15), r = min(this.r, this.home.nav.clearance(this.c.x, this.c.z)) - 0.03; for (let i = 1; i <= n; i++) if (this.home.nav.clearance(this.c.x + ((p.x - this.c.x) * i) / n, this.c.z + ((p.z - this.c.z) * i) / n) < r) return false; return true; };
+    const on = () => d.on && d.run === o && (o.bound ?? o.lv) === this.lv, mark = () => { const T = d.trail, a = T[T.length - 1], p = o.shown[4]; if (hypot(p.x - a.x, p.z - a.z) > 0.14) T.push({ x: p.x, z: p.z }); };
+    const sees = (p) => { const l = hypot(p.x - this.c.x, p.z - this.c.z), n = Math.ceil(l / 0.15), r = min(this.r, this.nav.clearance(this.c.x, this.c.z)) - 0.03; for (let i = 1; i <= n; i++) if (this.nav.clearance(this.c.x + ((p.x - this.c.x) * i) / n, this.c.z + ((p.z - this.c.z) * i) / n) < r) return false; return true; };
     const keep = o.front + o.rump + 0.28, close = () => dist(this, o) < this.nose + o.rump + 0.3;
     let since = this.home.time, px = this.c.x, pz = this.c.z;
     try {
-      while (on()) {
+      while (d.on && d.run === o) {
+        if (!on()) { // 它上楼（下楼）了：跟上去，到了再接着追
+          const lv = o.bound ?? o.lv, p = this.home.freeSpot(this, 0.62, lv); if (!p || !(yield* this.goTo(p.x, p.z, { lv, speed: 2, tries: 1, near: 2, until: () => !d.on }))) { d.on = false; break; }
+          d.trail = o.shown.map((v) => ({ x: v.x, z: v.z })); since = this.home.time; yield; continue;
+        }
         // 怎么都追不过去（别的鼠堵在路上）就不玩了，不在那儿干站着
         if (close() || hypot(this.c.x - px, this.c.z - pz) > 0.5) { since = this.home.time; px = this.c.x; pz = this.c.z; } else if (this.home.time - since > 2.6) { d.on = false; break; }
         mark(); this.lookAt = o.rig.joint[2]; if (close()) { yield; continue; }
@@ -251,13 +258,13 @@ export const social = {
       let i = t.length - 1; while (i > 1 && end - L[i - 1] < 0.75 * this.k) i--;
       const to = atan2(dx, dz), off = abs(wrap(to - atan2(t[i].x - t[i - 1].x, t[i].z - t[i - 1].z))), now = abs(wrap(to - atan2(a.x - t[t.length - 2].x, a.z - t[t.length - 2].z)));
       if (off > 1.5 || now > 1.2) return first && l < this.front; // 刚起步时，贴着脑袋的点跳过去就行
-      t.push({ x: p.x, y: 0, z: p.z }); L.push(end + l); return true;
+      t.push({ x: p.x, y: this.y0, z: p.z }); L.push(end + l); return true;
     };
     for (const p of list) if (!add(p, true)) { sharp = true; break; }
     if (this.track.length < 7) { this.halt(); const p = list.find((q) => hypot(q.x - this.c.x, q.z - this.c.z) > this.front * 1.6) || list[list.length - 1]; if (abs(wrap(atan2(p.x - this.c.x, p.z - this.c.z) - this.h)) > 0.15) yield* this.faceTo(p); yield; return; }
     while (on()) {
       const dt = yield; mark();
-      for (; used < T.length && !sharp; used++) { const p = T[used], [x, z] = this.home.nav.push(p.x, p.z, this.r + 0.02); if (!add({ x: p.x + x, z: p.z + z })) sharp = true; }
+      for (; used < T.length && !sharp; used++) { const p = T[used], [x, z] = this.nav.push(p.x, p.z, this.r + 0.02); if (!add({ x: p.x + x, z: p.z + z })) sharp = true; }
       const left = this.len[this.len.length - 1] - this.s - (sharp && !close() ? 0.05 : keep); let v = clamp(left / 0.55, 0, 1) * clamp(max(own, o.speed * 1.12), 0, 3.6 * this.k);
       if (this.blocked()) { v = 0; stuck += dt; } else stuck = max(0, stuck - dt);
       this.speed += (v - this.speed) * min(1, dt * (v > this.speed ? 6 : 11)); this.s = min(this.len[this.len.length - 1] - 0.02, this.s + this.speed * dt);
@@ -271,9 +278,9 @@ export const social = {
   // —— 抢零食 ——
   thief() { const list = this.mates((o) => dist(o, this) < 4.5 && random() < 0.55 * (o.pet.likes.eat || 1)); return list.length ? this.nearest(list) : null; },
   *snatch(o) {
-    this.status = '盯上了' + o.pet.name + '的零食'; const has = () => o.prop?.userData.treat && !o.inside;
+    this.status = '盯上了' + o.pet.name + '的零食'; const has = () => o.prop?.userData.treat && !o.inside && o.lv === this.lv && !o.link;
     // 绕到嘴边去：正前方、左前、右前，哪边空走哪边
-    const side = () => { const m = o.rig.mouthPoint(), R = this.nose + 0.14; return [0.75, -0.75, 0, 1.3, -1.3].map((a) => ({ x: m.x + sin(o.h + a) * R, z: m.z + cos(o.h + a) * R })).filter((p) => this.home.nav.clearance(p.x, p.z) > this.r + 0.03 && this.home.clearOf(this, p.x, p.z)).sort((p, q) => hypot(p.x - this.c.x, p.z - this.c.z) - hypot(q.x - this.c.x, q.z - this.c.z))[0]; };
+    const side = () => { const m = o.rig.mouthPoint(), R = this.nose + 0.14; return [0.75, -0.75, 0, 1.3, -1.3].map((a) => ({ x: m.x + sin(o.h + a) * R, z: m.z + cos(o.h + a) * R })).filter((p) => this.nav.clearance(p.x, p.z) > this.r + 0.03 && this.home.clearOf(this, p.x, p.z)).sort((p, q) => hypot(p.x - this.c.x, p.z - this.c.z) - hypot(q.x - this.c.x, q.z - this.c.z))[0]; };
     const reach = () => { const m = o.rig.mouthPoint(); return hypot(m.x - this.c.x, m.z - this.c.z) < this.nose + 0.42 && abs(wrap(atan2(this.c.x - o.c.x, this.c.z - o.c.z) - o.h)) < 1.75; };
     for (const t0 = this.home.time; has() && this.home.time - t0 < 13;) {
       if (reach()) {
@@ -291,12 +298,12 @@ export const social = {
     }
     if (has()) { this.status = '没抢着，蹲在旁边看'; if (dist(this, o) < 3) yield* this.faceTo(o.c); this.rig.setPose('sit', 5); this.rig.handW.mouth = 0; this.lookAt = o.rig.joint[4]; this.rig.setPose('crouch', 5); for (let t = 0; t < 4 && has();) t += yield; this.lookAt = null; }
   },
-  *robbed(by) { this.status = '零食被' + by.pet.name + '抢走了'; this.rig.setPose('sniff', 8); this.lookAt = by.rig.joint[4]; yield* this.wait(1.1); if (random() < 0.5 && by.prop) { yield* this.goTo(by.c.x, by.c.z, { speed: 2.2, tries: 1, near: 1.7 }); } this.lookAt = null; this.rig.setPose('crouch', 5); this.action.sniff = 1; yield* this.wait(1.4); },
+  *robbed(by) { this.status = '零食被' + by.pet.name + '抢走了'; this.rig.setPose('sniff', 8); this.lookAt = by.rig.joint[4]; yield* this.wait(1.1); if (random() < 0.5 && by.prop && by.lv === this.lv) { yield* this.goTo(by.c.x, by.c.z, { speed: 2.2, tries: 1, near: 1.7 }); } this.lookAt = null; this.rig.setPose('crouch', 5); this.action.sniff = 1; yield* this.wait(1.4); },
 
   // 刚被你摸过的回来了，身上有你的味道：凑过去闻一圈
   *sniffOver(o) {
     const s = sign(sin(wrap(atan2(this.c.x - o.c.x, this.c.z - o.c.z) - o.h))) || 1, R = this.nose + o.r + 0.1, near = () => dist(this, o) < R + 0.7; this.status = '闻到' + o.pet.name + '身上有你的味道';
-    const p = [s, -s].flatMap((q) => [1.4, 0.9, 1.9].map((a) => o.h + q * a)).map((a) => ({ x: o.c.x + sin(a) * R, z: o.c.z + cos(a) * R })).find((q) => this.home.nav.clearance(q.x, q.z) > this.r + 0.04 && this.home.clearOf(this, q.x, q.z, o)); if (!p) return;
+    const p = [s, -s].flatMap((q) => [1.4, 0.9, 1.9].map((a) => o.h + q * a)).map((a) => ({ x: o.c.x + sin(a) * R, z: o.c.z + cos(a) * R })).find((q) => this.nav.clearance(q.x, q.z) > this.r + 0.04 && this.home.clearOf(this, q.x, q.z, o)); if (!p) return;
     const at = o.c.clone(), stay = () => hypot(o.c.x - at.x, o.c.z - at.z) < 0.7; this.guest = o;
     try { if (!(yield* this.goTo(p.x, p.z, { speed: 1.7, near: 0.1, tries: 2, until: () => !stay() })) || !stay() || !near()) return; } finally { this.guest = null; }
     this.status = '凑着闻' + o.pet.name; const b = sign(sin(wrap(atan2(this.c.x - o.c.x, this.c.z - o.c.z) - o.h))) || 1; yield* this.faceTo(onSkin(o.rig, o.J[3], b * 1.1)); this.rig.setPose('sniff', 5); this.action.sniff = 1; this.reachOut = true;
@@ -306,15 +313,16 @@ export const social = {
 
   // —— 排队等水壶 ——
   *queueUp(act) {
-    const u = this.home.unit, all = this.home.items.flatMap((f) => f.spots.filter((s) => s.act === act).map((s) => ({ f, s }))); if (!all.length || this.pet.hamster) return false;
+    const u = this.home.unit, all = this.home.items.flatMap((f) => f.spots.filter((s) => s.act === act).map((s) => ({ f, s }))).filter(({ f }, _, a) => (f.lv || 0) === this.lv || !a.some((q) => (q.f.lv || 0) === this.lv)); if (!all.length || this.pet.hamster) return false;
     const { f, s } = pick(all), line = (f.line ||= []); if (line.length >= 3) return false;
     line.push(this); this.status = '排队等水壶'; let place = -1;
     try {
+      if ((f.lv || 0) !== this.lv && !(yield* this.travel(f.lv || 0, { speed: 1.3 }, toWorld(f, u, ...s.from)))) return false; this.status = '排队等水壶';
       for (let t = 0; t < 26 && !f.gone;) {
         const n = line.indexOf(this); if (n === 0 && !s.taken[0]) return true;
         if (n !== place) {
           place = n; const a = toWorld(f, u, ...s.from);
-          const spot = [[0.95, 1.9], [-0.95, 1.9], [0, 2.6], [1.3, 3], [-1.3, 3], [0, 3.6]].map(([x, z]) => toWorld(f, u, x, s.from[1] - 1.62 + z + n * 0.5)).find((p) => this.home.nav.clearance(p.x, p.z) > this.r + 0.05 && this.home.clearOf(this, p.x, p.z) && hypot(p.x - a.x, p.z - a.z) > 0.8 * u);
+          const spot = [[0.95, 1.9], [-0.95, 1.9], [0, 2.6], [1.3, 3], [-1.3, 3], [0, 3.6]].map(([x, z]) => toWorld(f, u, x, s.from[1] - 1.62 + z + n * 0.5)).find((p) => this.nav.clearance(p.x, p.z) > this.r + 0.05 && this.home.clearOf(this, p.x, p.z) && hypot(p.x - a.x, p.z - a.z) > 0.8 * u);
           if (!spot) return false; if (!(yield* this.goTo(spot.x, spot.z, { speed: 1.3, tries: 2 }))) return false; yield* this.faceTo(f); this.rig.setPose('crouch', 5);
         }
         const who = s.taken[0]; this.lookAt = who ? who.rig.joint[4] : f; const dt = yield; t += dt;
@@ -331,17 +339,17 @@ export const social = {
   },
   *awaitExit(who, end) {
     this.status = '在隧道口等' + who.pet.name; const dx = end.x - who.slot?.f.x, dz = end.z - who.slot?.f.z, l = hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
-    const p = [0.95, -0.95, 0.75, -0.75].map((s) => ({ x: end.x + ux * 0.95 - uz * s * 1.25, z: end.z + uz * 0.95 + ux * s * 1.25 })).find((q) => this.home.nav.clearance(q.x, q.z) > this.r && this.home.clearOf(this, q.x, q.z)); if (!p) return;
+    const p = [0.95, -0.95, 0.75, -0.75].map((s) => ({ x: end.x + ux * 0.95 - uz * s * 1.25, z: end.z + uz * 0.95 + ux * s * 1.25 })).find((q) => this.nav.clearance(q.x, q.z) > this.r && this.home.clearOf(this, q.x, q.z)); if (!p) return;
     if (!(yield* this.goTo(p.x, p.z, { speed: 1.9, tries: 2 }))) return; yield* this.faceTo({ x: end.x - ux * 0.3, z: end.z - uz * 0.3 });
-    this.guest = who; this.rig.setPose('sniff', 5); this.action.sniff = 1; this.lookAt = { x: end.x - ux, y: 0.3, z: end.z - uz };
+    this.guest = who; this.rig.setPose('sniff', 5); this.action.sniff = 1; this.lookAt = { x: end.x - ux, y: this.y0 + 0.3, z: end.z - uz };
     try { for (let t = 0; t < 9 && this.guest === who && who.guest === this;) t += yield; } finally { this.guest = null; this.lookAt = null; }
     yield* this.wait(0.5);
   },
 
   // —— 挤着睡 ——
-  sleeper() { return this.home.pets.filter((o) => o !== this && o.asleep && o.onFloor && !o.slot && this.home.pets.filter((q) => q.pal === o && q.asleep).length < 2).sort((a, b) => dist(a, this) - dist(b, this))[0] || null; },
+  sleeper() { return this.home.pets.filter((o) => o !== this && o.lv === this.lv && o.asleep && o.onFloor && !o.slot && this.home.pets.filter((q) => q.pal === o && q.asleep).length < 2).sort((a, b) => dist(a, this) - dist(b, this))[0] || null; },
   *snuggle(o) {
-    const h = o.rig.yawAt(2), nav = this.home.nav, R = this.nose + 0.75 * o.k; this.status = '去找' + o.pet.name + '挤着睡';
+    const h = o.rig.yawAt(2), nav = this.nav, R = this.nose + 0.75 * o.k; this.status = '去找' + o.pet.name + '挤着睡';
     const ways = [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, PI].map((a) => atan2(this.c.x - o.c.x, this.c.z - o.c.z) + a).map((a) => ({ a, x: o.c.x + sin(a) * R, z: o.c.z + cos(a) * R })).filter((p) => nav.clearance(p.x, p.z) > this.r + 0.05 && this.home.clearOf(this, p.x, p.z, o)); void h;
     if (!ways.length) return false; this.guest = o; let ok = false; for (const w of [ways[0], ways[ways.length >> 1]]) if (!ok && o.asleep) ok = yield* this.goTo(w.x, w.z, { speed: 1.1, tries: 2, near: 0.1, until: () => !o.asleep }); if (!ok || !o.asleep) { this.guest = null; return false; }
     this.pal = o; this.buddy = o; yield* this.faceTo(o.rig.joint[2]);

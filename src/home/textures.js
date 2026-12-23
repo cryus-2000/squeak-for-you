@@ -5,7 +5,7 @@ let seed = 5;
 export const rnd = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
 export const reseed = (n) => { seed = n >>> 0; };
 
-function canvas(w, h, draw, repeat = [1, 1]) {
+export function canvas(w, h, draw, repeat = [1, 1]) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   draw(c.getContext('2d'), w, h);
@@ -54,18 +54,22 @@ export function bedding(repeat, tones = ['#f4e3c1', '#ead2a5', '#fbf0d9', '#dcbf
   }, repeat);
 }
 
-// 羊羔绒：一团团小卷
-export function fleece(base, repeat = [2, 2]) {
+// 绒布：短短一层绒，摸过的地方深浅不一，没有线圈
+export function plush(base, repeat = [2, 2]) {
   return canvas(512, 512, (g, w, h) => {
     g.fillStyle = base; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 2600; i++) {
-      const x = rnd() * w, y = rnd() * h, r = 7 + rnd() * 11, a = rnd() * 6.3, dark = i % 5 < 2;
-      for (const ox of [0, x > w - 24 ? -w : x < 24 ? w : null]) for (const oy of [0, y > h - 24 ? -h : y < 24 ? h : null]) {
-        if (ox === null || oy === null) continue;
-        g.strokeStyle = dark ? 'rgba(120,70,50,.13)' : 'rgba(255,250,242,.30)'; g.lineWidth = 2 + (i % 3); g.beginPath(); g.arc(x + ox, y + oy, r, a, a + 3.4); g.stroke();
-      }
-    }
+    const wrap = (x, y, r, f) => { for (const ox of [0, x > w - r ? -w : x < r ? w : null]) for (const oy of [0, y > h - r ? -h : y < r ? h : null]) if (ox !== null && oy !== null) f(x + ox, y + oy); };
+    for (let i = 0; i < 46; i++) { const r = 34 + rnd() * 60, c = i % 2 ? '255,248,238' : '150,92,70'; wrap(rnd() * w, rnd() * h, r, (x, y) => { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(${c},.10)`); q.addColorStop(1, `rgba(${c},0)`); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); }); }
+    g.lineWidth = 1.1; for (let i = 0; i < 15000; i++) { const x = rnd() * w, y = rnd() * h, a = 0.9 + rnd() * 1.3, l = 2 + rnd() * 3.5; g.strokeStyle = i % 5 < 2 ? 'rgba(130,78,58,.2)' : 'rgba(255,251,244,.34)'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
   }, repeat);
+}
+
+// 绒尖：一粒一粒，中间实边上虚。配合 alphaTest 用
+export function tips(color = '243,208,192') {
+  return canvas(256, 256, (g, w) => {
+    g.fillStyle = `rgba(${color},.02)`; g.fillRect(0, 0, w, w);
+    for (let j = 0; j < 30; j++) for (let i = 0; i < 30; i++) { const x = ((i + rnd() * 0.9) / 30) * w, y = ((j + rnd() * 0.9) / 30) * w, r = 5 + rnd() * 2.5; for (const ox of [0, x > w - r ? -w : x < r ? w : null]) for (const oy of [0, y > w - r ? -w : y < r ? w : null]) { if (ox === null || oy === null) continue; const q = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r); q.addColorStop(0, `rgba(${color},1)`); q.addColorStop(1, `rgba(${color},0)`); g.fillStyle = q; g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2); } }
+  });
 }
 
 export function grains(base, spots, repeat = [1, 1]) {

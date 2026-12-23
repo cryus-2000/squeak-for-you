@@ -13,7 +13,7 @@ const SNACK_KINDS = ['feed', 'apple', 'berry'];
 
 // 每只鼠鼠最喜欢被摸的地方，跟 pets.js 里的 cue 一一对应。点是在鼠鼠自己的坐标里：y 向上，z 朝前。
 // 脸平时是转向人的（约 0.57 弧度），要分左右时先转回来。
-const across = (i) => i.x * 0.842 - (i.z - 0.54) * 0.54;
+const across = (i) => i.x * 0.842 - (i.z - 0.54) * 0.54, ahead = (i) => i.x * 0.54 + (i.z - 0.54) * 0.842;
 export const FAVOURITE = [
   (i) => i.y > 1.03 && i.z > 0.6, // 糯米 耳根
   (i) => i.z < 0.71, // 花生 背
@@ -25,7 +25,7 @@ export const FAVOURITE = [
   (i) => i.y > 1.05 && i.z > 0.1 && i.z < 1.15, // 年糕 后颈
   (i) => i.y < 1.35 && i.z < 0.35, // 麻薯 腰窝
   (i) => i.y > 0.75 && i.z < 0.75, // 布丁 后背
-  (i) => i.y > 1.1 && i.z > 0.7, // 汤圆 头顶
+  (i) => i.y > 0.4 && i.y < 1.16 && ahead(i) > 0.72 && Math.abs(across(i) - 0.3) > 0.27, // 汤圆 侧脸，耳朵往前、鼻子两边
   (i) => i.y < 1.15 && i.z > 1.0, // 团子 脸蛋
 ];
 
@@ -251,6 +251,8 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
     // 不带事件调用＝窗口失焦、切后台，手直接松开
     if (!e || e.pointerId === undefined || pointer === e.pointerId) endTouch(true);
   }
+  // 汤圆怕手从头顶来，空格也改成摸它侧脸
+  const keySpot = () => (character === 10 ? [1.2, 0.9, 0.95] : [0.21, 1.21, 1.22]);
   // 空格＝摸一下耳根，按住算一直摸着。处理了就返回 true
   function key(e) {
     if (!active || e.code !== 'Space') return false;
@@ -261,7 +263,7 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
     }
     if (e.repeat) return pointer === -1;
     e.preventDefault?.();
-    beginTouch(-1, v3(0.21, 1.21, 1.22));
+    beginTouch(-1, v3(...keySpot()));
     return true;
   }
 
@@ -319,7 +321,7 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
     // 空格按着不放：手在耳根慢慢打圈，跟真的摸一样算数
     if (pointer === -1 && now - moveAt > 90) {
       const t = (now - touchAt) / 1e3 * 4.6;
-      rubAt(v3(0.21 + 0.13 * Math.sin(t), 1.21 + 0.03 * Math.cos(t), 1.17 + 0.09 * Math.cos(t)), now);
+      const [x, y, z] = keySpot(); rubAt(v3(x + 0.13 * Math.sin(t), y + 0.03 * Math.cos(t), z - 0.05 + 0.09 * Math.cos(t)), now);
     }
     if (stroking && !latency && n.depth > 0.025) latency = Math.max(1, Math.round(performance.now() - touchAt));
     if (now - hoverAt > 2600) hoverGoal.multiplyScalar(Math.exp(-dt * 3));

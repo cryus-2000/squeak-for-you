@@ -1,23 +1,23 @@
 // 纯数据：能买的东西。家具的 name / cost / only 必须和 src/home/furniture.js 的 CATALOG 一致（test/sim.test.cjs 会比对）。
 // kind: furniture 家具 | treat 零食 | bedding 垫料款式 | decor 特写画面的布置
-// level: 那个家的交情到几级才买得到；max: 一个家最多摆几个；sleep: 睡位
+// level: 那个家的交情到几级才买得到；max: 一个家最多摆几个（rats: 大鼠家另算）；more: 大鼠家每多一层楼多放一个；sleep: 睡位
 export const GOODS = [
-  { key: 'house', name: '小木屋', cost: 0, tags: ['hide', 'sleep'], sleep: 2, level: 0, max: 2 },
-  { key: 'bed', name: '羊毛圆窝', cost: 0, tags: ['sleep'], sleep: 1, level: 0, max: 2 },
+  { key: 'house', name: '小木屋', cost: 0, tags: ['hide', 'sleep'], sleep: 2, level: 0, max: 2, more: true },
+  { key: 'bed', name: '绒布圆窝', cost: 0, tags: ['sleep'], sleep: 1, level: 0, max: 2, more: true },
   { key: 'bowl', name: '粮碗', cost: 0, tags: ['food'], level: 0, max: 1, keep: true },
-  { key: 'bottle', name: '水壶', cost: 0, tags: ['water'], level: 0, max: 1, keep: true },
+  { key: 'bottle', name: '水壶', cost: 0, tags: ['water'], level: 0, max: 1, rats: 2, keep: true },
   { key: 'wheel', name: '静音跑轮', cost: 0, tags: ['run'], level: 0, max: 1 },
-  { key: 'tunnel', name: '软木隧道', cost: 0, tags: ['hide'], level: 0, max: 2 },
-  { key: 'hammock', name: '格子吊床', cost: 0, only: 'rats', tags: ['sleep', 'climb'], sleep: 2, level: 0, max: 2 },
+  { key: 'tunnel', name: '软木隧道', cost: 0, tags: ['hide'], level: 0, max: 2, more: true },
+  { key: 'hammock', name: '格子吊床', cost: 0, only: 'rats', tags: ['sleep', 'climb'], sleep: 2, level: 0, max: 2, more: true },
   { key: 'sand', name: '浴沙盆', cost: 0, only: 'hamster', tags: ['bath'], level: 0, max: 1 },
   { key: 'dig', name: '挖挖盆', cost: 6, tags: ['dig'], level: 2, max: 1 },
-  { key: 'shelf', name: '瞭望台', cost: 10, tags: ['climb'], level: 3, max: 1 },
-  { key: 'box', name: '快递纸箱', cost: 3, tags: ['hide', 'chew'], level: 0, max: 2 },
+  { key: 'shelf', name: '瞭望台', cost: 10, only: 'rats', tags: ['climb'], level: 3, max: 1 },
+  { key: 'box', name: '快递纸箱', cost: 3, tags: ['hide', 'chew'], level: 0, max: 2, more: true },
   { key: 'chew', name: '苹果枝', cost: 2, tags: ['chew'], level: 0, max: 2 },
   { key: 'peas', name: '捞豌豆水盆', cost: 8, only: 'rats', tags: ['forage'], level: 2, max: 1 },
   { key: 'millet', name: '谷穗盆栽', cost: 4, tags: ['forage'], level: 1, max: 2 },
-  { key: 'stone', name: '乘凉石板', cost: 3, tags: ['cool'], level: 1, max: 1 },
-  { key: 'lantern', name: '小夜灯', cost: 5, tags: ['light'], level: 0, max: 2 },
+  { key: 'stone', name: '乘凉石板', cost: 3, tags: ['cool'], level: 1, max: 1, more: true },
+  { key: 'lantern', name: '小夜灯', cost: 5, tags: ['light'], level: 0, max: 2, more: true },
 ].map((g) => ({ kind: 'furniture', only: undefined, sleep: 0, ...g }));
 
 // 瓜子随便撒；别的零食按小包买，一包 pack 份
@@ -27,14 +27,21 @@ export const SNACKS = [
   { key: 'berry', name: '蓝莓', cost: 3, pack: 10, level: 0 },
   { key: 'yogurt', name: '酸奶溶豆', cost: 3, pack: 8, level: 1 },
 ].map((g) => ({ kind: 'treat', tags: ['treat'], ...g }));
+// 银狐、三线这种小仓鼠容易得糖尿病，甜的不给，换成菜
+export const GREENS = [
+  { key: 'pea', name: '豌豆', cost: 2, pack: 10, level: 0 },
+  { key: 'broccoli', name: '西兰花', cost: 2, pack: 8, level: 0 },
+].map((g) => ({ kind: 'treat', tags: ['treat'], ...g }));
+export const SWEET = ['berry', 'yogurt', 'apple'];
 
-// 松木、雪松这类有香味的软木对呼吸道不好，所以一款都没有。买一次，四个家都能换。
+// 松木、雪松、带香味的对呼吸道不好，所以一款都没有；最省心的纸垫料一开始就有。买一次，四个家都能换。
+// key 是存档里的，改名字不改 key（hemp 早先叫亚麻秆，chamomile 早先叫洋甘菊刨花）
 export const BEDDING = [
+  { key: 'paper', name: '白纸棉', cost: 0, level: 0, tint: '#efe9dd' },
   { key: 'aspen', name: '白杨刨花', cost: 0, level: 0, tint: '#e6c995' },
-  { key: 'paper', name: '白纸棉', cost: 20, level: 1, tint: '#efe9dd' },
-  { key: 'hemp', name: '亚麻秆', cost: 45, level: 2, tint: '#cdb98d' },
+  { key: 'hemp', name: '汉麻秆', cost: 45, level: 2, tint: '#cdb98d' },
   { key: 'birch', name: '白桦落叶刨花', cost: 90, level: 3, tint: '#d2a876' },
-  { key: 'chamomile', name: '洋甘菊刨花', cost: 160, level: 4, tint: '#ecd58c' },
+  { key: 'chamomile', name: '碎纸卷', cost: 160, level: 4, tint: '#ead9bd' },
 ].map((g) => ({ kind: 'bedding', tags: ['bedding'], ...g }));
 
 export const FURNITURE = Object.fromEntries(GOODS.map((g) => [g.key, g]));
@@ -43,7 +50,14 @@ export const DEFAULT_KEYS = {
   rats: ['house', 'hammock', 'wheel', 'tunnel', 'bowl', 'bottle', 'bed'],
   hamster: ['house', 'wheel', 'tunnel', 'bowl', 'bottle', 'sand'],
 };
+// 大鼠家出厂的摆法，和 furniture.js 的 DEFAULTS.rats 一模一样。加了楼层以后要把它和楼上的写在一起
+export const GROUND = [
+  { key: 'house', x: -5.25, z: -2.75, r: 0 }, { key: 'hammock', x: 0, z: -3.25, r: 0 }, { key: 'wheel', x: 4.5, z: -3.5, r: 0 },
+  { key: 'tunnel', x: -1.75, z: 0.75, r: 1 }, { key: 'bowl', x: 3, z: 1.5, r: 0 }, { key: 'bottle', x: 6.75, z: 1.75, r: 3 }, { key: 'bed', x: -5.5, z: 2.75, r: 1 },
+];
 export const fits = (g, solo) => !g.only || (g.only === 'hamster') === !!solo;
+// 一个家最多放几个
+export const most = (g, solo, floors = 1) => (solo ? g.max : (g.rats || g.max) + (g.more ? floors - 1 : 0));
 
 // 鼠鼠会叼来的小东西。from 是会送它的鼠鼠编号
 export const GIFTS = [

@@ -1,11 +1,19 @@
 // 货架上的小图：直接拿窝里的模型拍一张
-import { AmbientLight, Box3, Group, DirectionalLight, PerspectiveCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderTarget, NoToneMapping } from 'three';
+import { AmbientLight, Box3, CylinderGeometry, Group, DirectionalLight, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, SphereGeometry, SRGBColorSpace, Vector3, WebGLRenderTarget, NoToneMapping } from 'three';
 import { makeFurniture } from '../home/furniture.js';
-import { treatMesh } from '../home/treats.js';
+import { TREATS, treatMesh } from '../home/treats.js';
 import { trinket } from '../home/trinkets.js';
 
+// 西兰花一朵就够：短梗上挤着一团小球
+function floret() {
+  const g = new Group(), ball = new SphereGeometry(1, 14, 10), leaf = [0x5f8f3e, 0x6b9c47, 0x55833a].map((color) => new MeshStandardMaterial({ color, roughness: 0.95 })), put = (geo, mat, x, y, z, k) => { const m = new Mesh(geo, mat); m.position.set(x, y, z); m.scale.setScalar(k); g.add(m); };
+  put(new CylinderGeometry(0.06, 0.045, 0.2, 14), new MeshStandardMaterial({ color: 0xb5cc83, roughness: 0.8 }), 0, 0.02, 0, 1); put(ball, leaf[0], 0, 0.17, 0, 0.11);
+  for (let i = 0; i < 26; i++) { const h = 1 - (i + 0.5) / 20, a = i * 2.4, r = Math.sqrt(Math.max(0, 1 - h * h)); if (h > -0.35) put(ball, leaf[i % 3], Math.cos(a) * r * 0.13, 0.17 + h * 0.1, Math.sin(a) * r * 0.13, 0.046 + 0.012 * (i % 2)); }
+  return g;
+}
 // 零食是一小撮
 function pile(key) {
+  if (key === 'broccoli' && !TREATS[key]) return floret();
   const g = new Group();
   [[0, 0, 0], [0.15, 0, 0.05], [-0.13, 0, 0.09], [0.02, 0, 0.17], [0.03, 0.1, 0.07]].forEach(([x, y, z], i) => { const m = treatMesh(key); m.position.set(x, y, z); m.rotation.set(i ? 0.3 : 1.2, i * 1.3, 0.5 * i); g.add(m); });
   return g;

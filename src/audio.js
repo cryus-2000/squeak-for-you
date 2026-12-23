@@ -17,10 +17,12 @@ const KINDS = {
   lap: { set: 'lap', vol: 0.24, n: [2, 3], gap: [-0.08, 0.06], max: 2, spread: 0.06 },
   crunch: { set: 'crunch', tiny: 'nibble', vol: 0.26, n: [3, 4], gap: [0.02, 0.18], max: 2, spread: 0.1 },
   paper: { set: 'paper', vol: 0.26, n: [2, 3], gap: [-0.16, 0.06], max: 2, spread: 0.08 },
+  page: { set: 'paper', vol: 0.12, max: 1, spread: 0.06 }, // 翻一页，只要轻轻一声
   place: { set: 'place', vol: 0.3, max: 2, spread: 0.08 },
   coin: { set: 'coin', vol: 0.32, max: 2, spread: 0.08 },
   bell: { set: 'bell', vol: 0.2, n: [1, 2], gap: [-0.2, -0.12], max: 2, spread: 0.04 },
   scale: { set: 'place', only: 1, vol: 0.2, max: 1, rate: 0.82, spread: 0.04 },
+  beam: { set: 'place', only: 1, vol: 0.34, max: 2, rate: 0.62, spread: 0.05 }, // 楼板、屋顶落稳的那一下，沉一点
   pour: { set: 'pour', vol: 0.3, max: 1, spread: 0.06 },
 };
 const WHEEL = 0.085;

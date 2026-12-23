@@ -1,7 +1,7 @@
-// 走路用的地图：家具和围栏的距离场、寻路、拉直、圆角。
+// 走路用的地图：家具和围栏的距离场、寻路、拉直、圆角。at 是这张地图的中心，楼上的楼板不在正中间；进出的坐标都是窝里的坐标
 export class Nav {
-  constructor(size, solids, cell = 0.2) {
-    this.size = size; this.cell = cell; this.solids = solids;
+  constructor(size, solids, cell = 0.2, at = [0, 0]) {
+    this.size = size; this.at = at; this.cell = cell; this.solids = solids;
     this.nx = Math.floor(size[0] / cell) + 1; this.nz = Math.floor(size[1] / cell) + 1;
     this.d = new Float32Array(this.nx * this.nz);
     for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) this.d[j * this.nx + i] = this.clearance(this.X(i), this.Z(j));
@@ -12,10 +12,10 @@ export class Nav {
     for (let j = 0; j < n.nz; j++) for (let i = 0; i < n.nx; i++) for (const s of solids) { const k = j * n.nx + i, q = rectDistance(s, n.X(i), n.Z(j)); if (q < n.d[k]) n.d[k] = q; }
     return n;
   }
-  X(i) { return -this.size[0] / 2 + i * this.cell; }
-  Z(j) { return -this.size[1] / 2 + j * this.cell; }
+  X(i) { return this.at[0] - this.size[0] / 2 + i * this.cell; }
+  Z(j) { return this.at[1] - this.size[1] / 2 + j * this.cell; }
   clearance(x, z) {
-    let c = Math.min(this.size[0] / 2 - Math.abs(x), this.size[1] / 2 - Math.abs(z));
+    let c = Math.min(this.size[0] / 2 - Math.abs(x - this.at[0]), this.size[1] / 2 - Math.abs(z - this.at[1]));
     for (const s of this.solids) c = Math.min(c, rectDistance(s, x, z));
     return c;
   }
@@ -35,8 +35,8 @@ export class Nav {
       else { ez = Math.sign(lz || 1) * (s.d - Math.abs(lz) + r); ex = 0; }
       ox += ex * c + ez * n; oz += -ex * n + ez * c;
     }
-    const hx = this.size[0] / 2 - r, hz = this.size[1] / 2 - r;
-    ox += Math.max(-hx, Math.min(hx, x + ox)) - x - ox; oz += Math.max(-hz, Math.min(hz, z + oz)) - z - oz;
+    const hx = this.size[0] / 2 - r, hz = this.size[1] / 2 - r, [ax, az] = this.at;
+    ox += Math.max(ax - hx, Math.min(ax + hx, x + ox)) - x - ox; oz += Math.max(az - hz, Math.min(az + hz, z + oz)) - z - oz;
     return [ox, oz];
   }
   nearest(x, z, r, others = []) {

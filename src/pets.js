@@ -64,7 +64,7 @@ export const PETS = [
     likes: { explore: 1, wheel: 1.8, nest: 1.2, dig: 1.3, hoard: 1.8, bath: 0.8 },
   },
   {
-    name: '汤圆', type: '银狐', coat: '#f8f3e8', ear: '#b9aaa1', cue: '点点头顶', hint: '用一根手指点点头顶', call: '叽',
+    name: '汤圆', type: '银狐', coat: '#f8f3e8', ear: '#b9aaa1', cue: '摸侧脸', hint: '从旁边伸手，摸摸侧脸', call: '叽',
     hamster: true, size: 0.6, back: [1.04, 1.0, 0.94], tempo: 1.35, ears: [0.59, 1.32, 0.93, 0.6, 0.66, 0.62], eyes: 1.16, sleeve: 0xf7efe2, jaw: 0xf8f0e4,
     home: 'pearl', scale: 0.7, coatId: 'pearl', eyes2: 1.18, trait: '圆得像刚下锅',
     likes: { explore: 1.1, wheel: 2, nest: 1, dig: 1, hoard: 1.2, bath: 1.8 },

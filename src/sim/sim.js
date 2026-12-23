@@ -1,8 +1,10 @@
 // 经营和陪伴这一层：瓜子、照顾、亲密度、日记、小收藏。只有规则和文字，不碰画面，node 里能直接跑。
 import { ALL_PETS, HOMES, PETS } from '../pets.js';
 import { DECOR, DIARY_MAX, GATES, ORDER, START, checkLayout, readSave, trimDiary } from '../store.js';
-import { BEDDING, DEFAULT_KEYS, FURNITURE, GIFTS, GOODS, SNACKS, WEIGHTS, fits } from './goods.js';
-import { AGAIN, ARRIVE, CLOSE, COUNT, HELLO, FINALE, FINALE_DIARY, FOODS, GUIDE, LEVELS, LIKES, LINES, NEXT, NOTES, OWN, PARCEL, PETTING, PLACES, RESTART, SCALE, TASKS, TITLES, UNKNOWN, VISIT, WISH } from './copy.js';
+import { KITS, openFloors } from '../home/levels.js';
+import { BEDDING, DEFAULT_KEYS, FURNITURE, GIFTS, GOODS, GREENS, GROUND, SNACKS, SWEET, WEIGHTS, fits, most } from './goods.js';
+import { BOOK, CARE, FACTS, HABITS, SOURCES } from './guide.js';
+import { AGAIN, ARRIVE, CLOSE, COUNT, HELLO, FINALE, FINALE_DIARY, FLOORS, FLOOR_DIARY, FOODS, GUIDE, LEVELS, LIKES, LINES, NEXT, NOTES, OWN, PARCEL, PETTING, PLACES, RESTART, SCALE, TASKS, TITLES, UNKNOWN, VISIT, WISH } from './copy.js';
 
 const { min, max, floor, round, exp, abs } = Math;
 const HOUR = 3600e3, MINUTE = 60e3;
@@ -28,7 +30,7 @@ const curve = (u, cap) => 0.92 * cap * (1 - exp(-u / cap)) + 0.08 * u;
 // 脚印：同一类一天最多算几回，防着连点。摸不设上限
 const PAWS = { food: [2, 3], water: [2, 3], clean: [2, 2], task: [2, 3], act: [2, 3], nest: [1, 5] }, BACK = 10;
 const REWARD = { care: 2, play: 3, watch: 3 };
-const TREAT_OF = { feed: 'seed', apple: 'apple', berry: 'berry', yogurt: 'yogurt', pouch: 'seed' };
+const TREAT_OF = { feed: 'seed', apple: 'apple', berry: 'berry', yogurt: 'yogurt', pouch: 'seed', pea: 'pea', broccoli: 'broccoli' };
 const FAVOURITE = ['berry', 'yogurt', 'yogurt', 'seed', 'berry', 'yogurt', 'corn', 'berry', 'corn', 'seed', 'seed', 'seed'];
 
 // 今天的小事。at: rats 只在大鼠家 / solo 某只仓鼠 / any 随便哪只 / home 某个家；has: 家里要有这件家具；lv: 要熟到几级
@@ -46,9 +48,11 @@ const ON = { treatsolo: 'treat', nestplay: 'nest' };
 
 // 日记：每种事一天最多写几条。吃喝睡天天有，少写；难得的多写
 const PER_KIND = { eat: 1, drink: 1, sleep: 1, wake: 1, greet: 1, chew: 1, tunnel: 1, scale: 1, wave: 1, peek: 1, stand: 1 };
-const WEIGHTY = { eat: 0.3, drink: 0.25, wake: 0.3, greet: 0.35, sleep: 0.4, tunnel: 0.4, chew: 0.5, dig: 0.6, hide: 0.6, petted: 0.7 };
+const WEIGHTY = { eat: 0.3, drink: 0.25, wake: 0.3, greet: 0.35, sleep: 0.4, tunnel: 0.4, chew: 0.5, dig: 0.6, hide: 0.6, cool: 0.6, petted: 0.7 };
+// 小知识翻开了要提一声：手停下来多久以后，离上一回提多久
+const HUSH = 6000, SPACE = 90e3;
 
-export function createSim({ save, now = () => Date.now(), random = Math.random, onChange = () => {}, onNotice = () => {}, onDiary = () => {}, onGift = () => {}, onLevel = () => {}, onParcel = () => {} }) {
+export function createSim({ save, now = () => Date.now(), random = Math.random, onChange = () => {}, onNotice: notify = () => {}, onDiary = () => {}, onGift = () => {}, onLevel = () => {}, onParcel = () => {}, onPage = () => {} }) {
   const s = save, any = (a) => a[floor(random() * a.length)];
   const clock = () => { const t = Number(now()); return Number.isFinite(t) && abs(t) < 8.64e15 ? t : s.seen || 0; };
   const dayOf = (t) => { const d = new Date(t); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
@@ -60,7 +64,8 @@ export function createSim({ save, now = () => Date.now(), random = Math.random, 
   // 刚开张、什么都还没做过。引导可以重看，所以不能只看引导
   const isNew = () => s.guide === 0 && !s.steps && !s.pats && !s.diary.length && arrived().length === START.length;
   let newcomer = isNew(), upgraded = !s.seen && !newcomer;
-  let rubbedAt = -1e15, movedIn = -1e15, away = 0, lastSave = clock(), lastLine = -1e15, said = '';
+  let rubbedAt = -1e15, movedIn = -1e15, away = 0, lastSave = clock(), lastLine = -1e15, said = '', saidAt = -1e15, pageAt = -1e15;
+  const onNotice = (...a) => { saidAt = clock(); notify(...a); };
 
   const change = () => { lastSave = clock(); onChange(s); };
   const earn = (n) => { s.seeds = min(Number.MAX_SAFE_INTEGER, s.seeds + max(0, floor(n))); };
@@ -68,8 +73,68 @@ export function createSim({ save, now = () => Date.now(), random = Math.random, 
   // 一个家的交情：大鼠家看第三熟的那只，免得只摸一只就全开了
   const homeLevel = (key) => { const l = residents(key).map(level).sort((a, b) => b - a); return l[min(2, l.length - 1)]; };
   const topLevel = () => max(...opened().map((h) => homeLevel(h.key)));
-  const keysIn = (key) => s.layouts[key]?.map((p) => p.key) || DEFAULT_KEYS[homeOf(key).solo ? 'hamster' : 'rats'];
+  // —— 楼层 ——  open 按大鼠数量该有几层；built 搭起来给看过的；shown 这会儿搭着的（楼上可以收起来）
+  const open = () => openFloors(residents('rats').length), built = () => min(open(), s.floors.seen), shown = () => min(built(), s.floors.want || KITS.length);
+  const upTo = (key, n) => s.layouts[key]?.filter((p) => (p.lv || 0) < n) ?? null, stowed = () => s.layouts.rats?.filter((p) => (p.lv || 0) >= shown()) || [];
+  // 收在楼上的不算数：舒适度、睡位、小事都只看搭着的几层
+  const keysIn = (key) => (homeOf(key).solo ? s.layouts[key] : upTo(key, shown()))?.map((p) => p.key) || DEFAULT_KEYS[homeOf(key).solo ? 'hamster' : 'rats'];
   const countIn = (key, what) => keysIn(key).filter((k) => k === what).length;
+  // 买的时候连收着的一起数，免得搭回来放不下
+  const countAll = (key, what) => countIn(key, what) + (key === 'rats' ? stowed().filter((p) => p.key === what).length : 0), limit = (g, h) => most(g, h.solo, built());
+  // 新的一层搭好了：每层的东西只送一回，之后都是玩家自己的
+  function raise() {
+    const to = open(), was = s.floors.seen, before = shown(); if (to <= was) return null;
+    const list = (s.layouts.rats || GROUND).map((p) => ({ ...p })), kit = [];
+    for (let lv = was; lv < to; lv++) if (!list.some((p) => p.lv === lv)) for (const p of KITS[lv]) if (list.filter((q) => q.key === p.key).length < most(FURNITURE[p.key], false, to)) { list.push({ ...p }); kit.push({ ...p }); }
+    s.layouts.rats = list; s.floors.seen = to;
+    for (let lv = was; lv < to; lv++) write({ id: `new:floor${lv}`, text: FLOOR_DIARY[lv], pets: [residents('rats')[0]] }, 'must');
+    fillTasks(); change(); const quiet = shown() === before;
+    return { from: was, to, shown: shown(), quiet, kit, text: quiet ? FLOORS.quiet : to - was > 1 ? FLOORS.both : to > 2 ? FLOORS.three : FLOORS.two };
+  }
+  // 想搭几层。收起来的家具原样留着，搭回来还在老地方
+  function fold(n) {
+    if (!Number.isInteger(n) || n < 1 || n > KITS.length) return false;
+    s.floors.want = n >= built() ? 0 : n; fillTasks(); change(); return true;
+  }
+  // 出厂的摆法：一楼那套，加上搭好的几层里白送的和还在手里的。买得着的从柜子里拿，来回重摆也不会多出来
+  function factory() {
+    if (built() < 2) return null;
+    const list = GROUND.map((p) => ({ ...p }));
+    for (let lv = 1; lv < built(); lv++) for (const p of KITS[lv]) if (!FURNITURE[p.key].cost) list.push({ ...p }); else if (s.stock[p.key] > 0) { s.stock[p.key]--; list.push({ ...p }); }
+    return list;
+  }
+
+  // —— 图鉴 ——
+  // 看见了就翻开一页。大鼠和仓鼠各翻各的
+  function flip(way, kind, i) {
+    for (const h of HABITS) if (h.reveal[way]?.includes(kind) && !has(s.book, h.key) && (h.who === 'both' || (h.who === 'hamster') === !!PETS[i].hamster)) s.book[h.key] = { day: s.daily.day, pet: i, at: 0 };
+  }
+  // 摸着的时候不提，刚说过别的话也先不提；攒了几页就一起说。界面正忙就返回 false，过会儿再来
+  function turned() {
+    const t = clock(), list = HABITS.filter((h) => s.book[h.key]?.at === 0);
+    if (!list.length || sitting || s.guide < 2 || abs(t - rubbedAt) < HUSH || abs(t - saidAt) < HUSH || abs(t - movedIn) < 20e3 || abs(t - pageAt) < SPACE) return;
+    const n = list.length, h = list[n - 1];
+    if (onPage({ keys: list.map((q) => q.key), key: h.key, title: h.title, count: n, text: n > 1 ? BOOK.many.replace('{n}', n) : BOOK.one.replace('{t}', h.title), button: BOOK.look }) === false) return;
+    for (const q of list) s.book[q.key].at = 1; pageAt = t; change();
+  }
+  const fill = (t) => t.replace('{males}', () => { const a = [2, 6].filter(come); return `咱家${join(a)}是绝育过的公鼠，其余都是母鼠。`; })
+    .replace('{hams}', () => { const a = arrived().filter((i) => PETS[i].hamster); return a.length > 1 ? `所以${a.map(name).join('、')}各住各的，也不跟大鼠住。` : a.length ? `所以${name(a[0])}自己住一间，也不跟大鼠住。` : '也不能跟大鼠住。'; });
+  function book() {
+    const pages = HABITS.map((h) => {
+      const q = s.book[h.key], base = { key: h.key, who: h.who, open: !!q };
+      return q ? { ...base, title: h.title, text: h.text, when: h.when, day: q.day, pet: q.pet, by: name(q.pet), fresh: q.at < 2, later: false }
+        : { ...base, title: '', text: '', when: h.when, day: '', pet: null, by: '', fresh: false, later: h.who === 'hamster' && !arrived().some((i) => PETS[i].hamster) };
+    });
+    return {
+      words: BOOK, open: pages.filter((h) => h.open).length, total: pages.length, fresh: pages.filter((h) => h.fresh).length,
+      pets: PETS.map((p, i) => {
+        if (!come(i)) return { i, here: false, text: BOOK.gone };
+        const g = s.pets[i].weighed, f = FACTS[i];
+        return { i, here: true, name: p.name, type: p.type, home: p.home, solo: !!p.hamster, trait: p.trait, cue: p.cue, spot: f.spot, facts: f.text.map((t) => (Array.isArray(t) ? t[come(t[0]) ? 1 : 2] : t)), likes: likes(i), bond: bond(i), grams: g, weight: g ? `${g} 克` : BOOK.unweighed };
+      }),
+      habits: pages, care: CARE.map((c) => ({ key: c.key, title: c.title, text: c.text.map(fill), game: c.game || '' })), sources: SOURCES.map(([name, url]) => ({ name, url })),
+    };
+  }
 
   // —— 时间 ——
   function settle() {
@@ -132,7 +197,7 @@ export function createSim({ save, now = () => Date.now(), random = Math.random, 
     const { mute, music, night, auto } = s;
     sitting = null; wants.clear(); for (const k in handed) delete handed[k];
     Object.assign(s, readSave(null), { mute, music, night, auto });
-    newcomer = true; upgraded = false; said = ''; away = 0; lastLine = rubbedAt = movedIn = -1e15;
+    newcomer = true; upgraded = false; said = ''; away = 0; lastLine = rubbedAt = movedIn = saidAt = pageAt = -1e15;
     settle(); fillTasks(); change(); return true;
   }
 
@@ -350,10 +415,11 @@ export function createSim({ save, now = () => Date.now(), random = Math.random, 
         if (b === undefined || PETS[i].hamster) return null;
         for (const j of all) count(j, 'huddle'); progress(kind, { pet: i, home }); jot(kind, i, { all, b }); break;
       case 'lookout': case 'hammock': count(i, 'climb'); // 接着往下
-      case 'eat': case 'drink': case 'wheel': case 'sleep': case 'wake': case 'dig': case 'hoard': case 'nest': case 'peas': case 'bath': case 'hide': case 'tunnel': case 'chew':
+      case 'eat': case 'drink': case 'wheel': case 'sleep': case 'wake': case 'dig': case 'hoard': case 'nest': case 'peas': case 'bath': case 'hide': case 'tunnel': case 'chew': case 'cool':
         count(i, kind); progress(kind, { pet: i, home }); jot(kind, i, { b, where, food }); break;
       default: return null;
     }
+    if (kind !== 'petted' || Number(d.sec) >= 4) flip('home', kind, i);
     change(); return out;
   }
 
@@ -367,6 +433,7 @@ export function createSim({ save, now = () => Date.now(), random = Math.random, 
     else if (kind === 'sleep') { bondUp(i, 'play', 1); jot('hush', i); }
     else if (kind === 'wash') bondUp(i, 'play', 1);
     else if (kind !== 'scale') return; // 称重由 weigh 记
+    if (kind !== 'scale' && !idle) flip('close', kind, i);
     if (kind !== 'scale') paw(`act:${kind}`, 'act');
     if (kind !== 'scale' && warm(i)) onNotice(any(WISH).replace('{a}', name(i)));
     change();
@@ -379,7 +446,7 @@ export function createSim({ save, now = () => Date.now(), random = Math.random, 
     const base = WEIGHTS[i], p = s.pets[i], seed = [...s.daily.day].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, i * 97 + 7) * 7919 % 9973 / 9973;
     const g = round(base * (0.985 + 0.024 * seed + 0.006 * random())), was = p.weighed, d = abs(g - was);
     const line = !was ? any(SCALE.first) : any(d === 0 ? SCALE.same : g > was ? SCALE.up : SCALE.down).replace('{d}', d);
-    p.weighed = g; paw('act:scale', 'act'); progress('weigh', { pet: i, home: PETS[i].home }); jot('scale', i, { g }); change();
+    p.weighed = g; paw('act:scale', 'act'); flip('close', 'scale', i); progress('weigh', { pet: i, home: PETS[i].home }); jot('scale', i, { g }); change();
     return { g, was, text: `${line}${random() < 0.5 || !was ? SCALE.own[i] : ''}` };
   }
 
@@ -404,17 +471,22 @@ export function createSim({ save, now = () => Date.now(), random = Math.random, 
 
   // —— 买东西 ——
   const lockText = (lv, where) => (where === 'rats' ? `等有三只大鼠“${TITLES[lv]}”` : where ? `等${name(homeOf(where).pets[0])}“${TITLES[lv]}”` : `等有一个家“${TITLES[lv]}”`);
+  // 这家住的是不是小仓鼠：甜的不给，另有两样菜
+  const tiny = (h) => !!h?.solo && WEIGHTS[h.pets[0]] < 60;
+  const snacksFor = (home) => { const h = homeOf(home); return tiny(h) ? [...SNACKS.filter((g) => !SWEET.includes(g.key)), ...GREENS] : SNACKS; };
+  const left = (g) => (g.cost ? s.snacks[g.key] : Infinity), snackOf = (key) => [...SNACKS, ...GREENS].find((g) => g.key === key);
   function shop(home) {
     settle();
     const h = openHome(home), list = [];
     for (const g of GOODS) {
       if (h ? !fits(g, h.solo) : !opened().some((q) => fits(g, q.solo))) continue;
-      const stock = s.stock[g.key] || 0, placed = h ? countIn(home, g.key) : opened().reduce((n, q) => n + countIn(q.key, g.key), 0);
-      const lv = h ? homeLevel(home) : max(...opened().filter((q) => fits(g, q.solo)).map((q) => homeLevel(q.key))), full = !!h && placed >= g.max, locked = !stock && lv < g.level;
+      const stock = s.stock[g.key] || 0, placed = h ? countAll(home, g.key) : opened().reduce((n, q) => n + countAll(q.key, g.key), 0);
+      const lv = h ? homeLevel(home) : max(...opened().filter((q) => fits(g, q.solo)).map((q) => homeLevel(q.key))), full = !!h && placed >= limit(g, h), locked = !stock && lv < g.level;
       list.push({ key: g.key, kind: g.kind, name: g.name, cost: g.cost, only: g.only, tags: g.tags, locked, why: full ? '这个家已经放够了' : locked ? lockText(g.level, h && home) : stock ? '柜子里有，直接拿来摆' : '', owned: placed + stock > 0, count: placed, stock, full });
     }
     const top = topLevel();
-    for (const g of SNACKS) { const locked = top < g.level, left = g.cost ? s.snacks[g.key] : Infinity; list.push({ key: g.key, kind: 'treat', name: g.name, cost: g.cost, tags: g.tags, locked, why: locked ? lockText(g.level) : g.cost ? `一包 ${g.pack} 份` : '随便撒', owned: left > 0, count: left, pack: g.pack }); }
+    // unfit：这家吃不了的，货架上别摆出来
+    for (const g of new Set([...snacksFor(home), ...SNACKS])) { const unfit = tiny(h) && SWEET.includes(g.key), locked = unfit || top < g.level, n = left(g); list.push({ key: g.key, kind: 'treat', name: g.name, cost: g.cost, tags: g.tags, locked, unfit, why: unfit ? '太甜了，小仓鼠不能吃' : locked ? lockText(g.level) : g.cost ? `一包 ${g.pack} 份` : '随便撒', owned: n > 0, count: n, pack: g.pack }); }
     for (const g of BEDDING) { const owned = s.bedding.owned[g.key], locked = !owned && top < g.level, use = h ? s.bedding.use[home] === g.key : false; list.push({ key: g.key, kind: 'bedding', name: g.name, cost: g.cost, tags: g.tags, tint: g.tint, locked, why: locked ? lockText(g.level) : use ? '正铺着' : '', owned, count: owned ? 1 : 0, use }); }
     for (const g of DECOR) list.push({ key: g.key, kind: 'decor', name: g.name, cost: g.cost, tags: ['closeup'], locked: false, why: '', owned: s.owned[g.key], count: s.owned[g.key] ? 1 : 0, use: s.equipped[g.key] });
     return list;
@@ -440,13 +512,17 @@ export function createSim({ save, now = () => Date.now(), random = Math.random, 
   }
   function store(key, home) {
     const g = typeof key === 'string' && has(FURNITURE, key) ? FURNITURE[key] : null;
-    if (!g || g.keep || (home !== undefined && !homeOf(home))) return false;
+    // 粮碗水壶得留着；大鼠家挂了两个水壶的，可以收起一个
+    if (!g || (home !== undefined && !homeOf(home)) || (g.keep && !(g.rats > 1 && home === 'rats' && countIn(home, key) > 1))) return false;
     s.stock[key] = min(99, (s.stock[key] || 0) + 1); change(); return true;
   }
   function setLayout(key, arr) {
     if (!openHome(key)) return false;
-    if (arr !== null) { const { layout } = checkLayout(key, arr); if (!layout) return false; s.layouts[key] = layout; }
-    else { for (const p of s.layouts[key] || []) if (FURNITURE[p.key].cost) s.stock[p.key] = min(99, s.stock[p.key] + 1); s.layouts[key] = null; }
+    if (arr !== null) {
+      // 窝里只知道搭着的几层，收起来的照旧
+      const kept = key === 'rats' ? stowed() : [], n = shown(), { layout } = checkLayout(key, Array.isArray(arr) && key === 'rats' ? [...arr.filter((p) => !(p?.lv >= n)), ...kept] : arr);
+      if (!layout) return false; s.layouts[key] = layout;
+    } else { for (const p of s.layouts[key] || []) if (FURNITURE[p.key].cost) s.stock[p.key] = min(99, s.stock[p.key] + 1); s.layouts[key] = key === 'rats' ? factory() : null; }
     fillTasks(); change(); return true;
   }
 
@@ -488,10 +564,13 @@ export function createSim({ save, now = () => Date.now(), random = Math.random, 
   for (const q of s.daily.tasks) if (GONE.includes(q.kind) && q.have >= 1 && !q.taken) earn(REWARD.play);
   settle(); if (fillTasks()) change();
 
+  const bond = (i) => { if (!isPet(i)) return null; const l = level(i), a = STEPS[l], b = STEPS[l + 1]; return { level: l, progress: b ? clamp((s.pets[i].xp - a) / (b - a)) : 1, title: TITLES[l], next: NEXT[l] }; };
+  const likes = (i) => (isPet(i) ? LIKES[i].map((l) => { const ok = isKnown(i, l); return { known: ok, text: ok ? l[2] : UNKNOWN[l[0] === 'fav' || l[0] === 'lv' ? l[0] : has(FOODS, l[0]) ? 'food' : 'habit'] }; }) : []);
+
   return {
     state: s,
     // waiting：还在开始界面，先不提纸箱，进门那句会说
-    tick(dt, waiting) { settle(); if (sitting && abs(clock() - sitting.at) > 8000) rise(); if (!waiting) announce(); if (clock() - lastSave > 20e3 || clock() < lastSave) change(); },
+    tick(dt, waiting) { settle(); if (sitting && abs(clock() - sitting.at) > 8000) rise(); if (!waiting) { announce(); turned(); } if (clock() - lastSave > 20e3 || clock() < lastSave) change(); },
     // 谁到了、谁住哪儿、开了哪几间、下一位
     here: come, arrived, residents, homes: () => opened().map((h) => h.key), next, welcome, unmet, introduced, restart, hello,
     headcount: (key) => (homeOf(key)?.solo ? PETS[homeOf(key).pets[0]].type : `${COUNT[residents('rats').length]}只大鼠`),
@@ -499,25 +578,32 @@ export function createSim({ save, now = () => Date.now(), random = Math.random, 
     restartText: () => ({ ...RESTART, lose: RESTART.lose.replace('{n}', arrived().length).replace('{seeds}', s.seeds) }),
     event, closeAct, weigh, comfort, shop, buy, store, visit,
     care: (key) => cares[key], refill: (key, what) => (what === 'food' || what === 'water') && tend(key, what), clean: (key) => tend(key, 'clean'),
-    layout: (key) => s.layouts[key] ?? null, setLayout,
+    // 只给搭着的几层；一层都没多的时候和从前一样，没动过就是 null
+    layout: (key) => (key === 'rats' && stowed().length ? upTo(key, shown()) : s.layouts[key] ?? null), setLayout,
+    // due：又该加一层了，界面挑个时候放动画、再 raise()；stowed：楼上收着几件
+    floors: () => ({ open: open(), built: built(), shown: shown(), want: s.floors.want, due: open() > s.floors.seen, stowed: stowed().length }), raise, fold,
+    // 图鉴。guide() 是新玩家引导，早就有了，所以这个叫 book()
+    book, readPage(key) { const q = has(s.book, key) && s.book[key]; if (!q || q.at > 1) return false; q.at = 2; change(); return true; },
     bedding: (key) => { const g = BEDDING.find((q) => q.key === s.bedding.use[key]) || BEDDING[0]; return { key: g.key, name: g.name, tint: g.tint }; },
     touch(i) { if (come(i) && !(s.pats & (1 << i))) { met(i); change(); } },
     // 那句话该说了就返回它；说出来以后调 finaleSeen
     finale: () => (s.finale === 1 ? FINALE : ''), finaleSeen() { if (s.finale === 1) { s.finale = 2; write({ id: 'finale', text: FINALE_DIARY, pets: [s.which] }, 'must'); change(); } },
     stroke(i, dt, favourite) { if (!come(i) || !(dt > 0) || !Number.isFinite(dt)) return 0; settle(); const q = sit(i); dt = min(dt, 5); q.sec += dt; if (favourite) q.fav += dt; if (q.sec >= 5) guide('close'); const k = rub(i, dt, !!favourite); if (k) { if (warm(i)) onNotice(any(WISH).replace('{a}', name(i))); change(); } return k; },
     // 特写里磨了一回牙；这一回摸完了（换一只、放回窝里、切走），返回 {i, sec, fav, brux}
-    brux(i) { if (isPet(i) && sitting?.i === i) sitting.brux++; }, rise,
-    bond(i) { if (!isPet(i)) return null; const l = level(i), a = STEPS[l], b = STEPS[l + 1]; return { level: l, progress: b ? clamp((s.pets[i].xp - a) / (b - a)) : 1, title: TITLES[l], next: NEXT[l] }; },
-    likes: (i) => (isPet(i) ? LIKES[i].map((l) => { const ok = isKnown(i, l); return { known: ok, text: ok ? l[2] : UNKNOWN[l[0] === 'fav' || l[0] === 'lv' ? l[0] : has(FOODS, l[0]) ? 'food' : 'habit'] }; }) : []),
+    brux(i) { if (isPet(i) && sitting?.i === i) { sitting.brux++; flip('hook', 'brux', i); } }, rise,
+    bond, likes,
     today() { settle(); if (fillTasks()) change(); return s.daily.tasks.map((q) => { const d = T[q.kind], need = d.need || 1; return { id: d.cat, kind: q.kind, text: say(q), have: min(need, floor(q.have + 1e-6)), need, done: q.have >= need - 1e-6, taken: q.taken, reward: REWARD[d.cat], home: near(q), pet: q.pet }; }); },
     take(id) { settle(); const q = s.daily.tasks.find((t) => T[t.kind].cat === id); if (!q || q.taken || q.have < (T[q.kind].need || 1) - 1e-6) return 0; q.taken = true; const n = REWARD[id]; earn(n); guide('task'); change(); return n; },
     // 今天不想做这件，换一件；做完的不换
     swap(id) { settle(); const k = s.daily.tasks.findIndex((t) => T[t.kind].cat === id), q = s.daily.tasks[k]; if (!q || q.have >= (T[q.kind].need || 1)) return false; s.daily.tasks.splice(k, 1); fillTasks(q.kind); change(); return true; },
     diary: () => s.diary.map(({ day, time, text, pets }) => ({ day, time, text, pets: [...pets] })),
     gifts: () => GIFTS.map((g) => { const m = s.gifts[g.key]; return { key: g.key, name: m ? g.name : '还没见过', text: m ? g.text : '', from: m ? g.from.filter(come).map(name) : [], count: m ? m.n : 0, found: !!m, pet: m ? m.pet : null, day: m ? m.day : '' }; }),
-    snacks: () => SNACKS.map((g) => ({ key: g.key, name: g.name, left: g.cost ? s.snacks[g.key] : Infinity })),
-    useSnack(key) { const g = SNACKS.find((q) => q.key === key); if (!g) return false; if (!g.cost) return true; if (s.snacks[key] < 1) return false; s.snacks[key]--; change(); return true; },
-    returnSnack(key) { if (!SNACKS.some((q) => q.key === key && q.cost)) return false; s.snacks[key] = min(9999, s.snacks[key] + 1); change(); return true; },
+    // 给哪家撒的。不说就是大鼠家那几样
+    snacks: (home) => snacksFor(home).map((g) => ({ key: g.key, name: g.name, cost: g.cost, left: left(g) })),
+    // 特写里这样东西喂不喂得（苹果、蓝莓、酸奶不给小仓鼠）
+    eats: (i, kind) => isPet(i) && !(tiny(homeOf(PETS[i].home)) && SWEET.includes(TREAT_OF[kind])),
+    useSnack(key) { const g = snackOf(key); if (!g) return false; if (!g.cost) return true; if (s.snacks[key] < 1) return false; s.snacks[key]--; change(); return true; },
+    returnSnack(key) { if (!snackOf(key)?.cost) return false; s.snacks[key] = min(9999, s.snacks[key] + 1); change(); return true; },
     giftDue: mayGive, wantsGift: (i) => wants.has(i) && mayGive(i), wanting: () => [...wants].filter(mayGive),
     guide() { const g = GUIDE[s.guide]; return g ? { id: g[0], text: (g[2] && s.homes[s.home].food > 0.5 ? g[2] : g[1]).replace('{a}', name(s.which)) } : null; },
     passGuide() { if (GUIDE[s.guide]) { s.guide++; change(); } }, skipGuide() { s.guide = 99; change(); }, restartGuide() { s.guide = 0; change(); },

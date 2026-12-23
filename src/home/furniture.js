@@ -11,23 +11,24 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import CLOTH from '../../assets/cloth.webp';
 import { TextureLoader, RepeatWrapping, SRGBColorSpace } from 'three';
-import { cork, fleece, gingham, grains, rnd, wood } from './textures.js';
+import { cork, gingham, grains, plush, rnd, tips, wood } from './textures.js';
 
 const PI = Math.PI;
 let M;
-function materials() {
+export function materials() {
   if (M) return M;
   const std = (color, roughness = 0.8, o = {}) => new MeshStandardMaterial({ color, roughness, ...o });
   const cloth = new TextureLoader().load(CLOTH);
   cloth.wrapS = cloth.wrapT = RepeatWrapping; cloth.repeat.set(2, 2); cloth.colorSpace = SRGBColorSpace;
   const pine = wood('#e3bd86', '#9a6231', [1, 1], 1), oak = wood('#b98352', '#6a3d1c'), plank = wood('#dcb27a', '#8c5629', [1, 1], 4);
+  const nap = plush('#efc6b4', [7, 1.6]);
   M = {
     std, cloth,
     pine: std(0xffffff, 0.72, { map: pine }), oak: std(0xffffff, 0.68, { map: oak }), plank: std(0xffffff, 0.72, { map: plank }),
     roof: std(0xffffff, 0.8, { map: wood('#c8745a', '#7f3423', [1, 1], 5) }),
     cork: std(0xffffff, 0.95, { map: cork(), side: DoubleSide }), corkIn: std(0x9b744f, 1, { side: DoubleSide }),
     ceramic: std(0xfaf3e6, 0.25, { side: DoubleSide }), sage: std(0x9db08a, 0.35), sageMatte: std(0x93a97f, 0.6, { side: DoubleSide }), coral: std(0xd98a72, 0.4), metal: std(0xc9cdd0, 0.28, { metalness: 0.85 }),
-    wool: std(0xffffff, 1, { map: fleece('#efc9b8', [9, 2.4]) }), fluff: std(0xffffff, 1, { map: fleece('#fbf0e0', [3, 1.2]) }), sageWool: std(0xb7c49a, 1, { map: cloth, side: DoubleSide }), cream: std(0xfff1dc, 1, { map: cloth }),
+    wool: std(0xffffff, 1, { map: nap, bumpMap: nap, bumpScale: 2.2 }), fluff: std(0xffffff, 1, { map: plush('#fbf0e0', [3, 1.2]) }), sageWool: std(0xb7c49a, 1, { map: cloth, side: DoubleSide }), cream: std(0xfff1dc, 1, { map: cloth }),
     plaid: std(0xffffff, 0.95, { map: gingham('#fff1da', '#cf7f63', [3, 2]), side: DoubleSide }),
     soil: std(0xffffff, 1, { map: grains('#6d4a30', ['#4b301d', '#8d6644', '#a27c55', '#3b2414'], [2, 2]) }),
     sand: std(0xffffff, 1, { map: grains('#ecdcb8', ['#fff4d6', '#d6bd8c', '#c9ae7e'], [2, 2]) }),
@@ -39,13 +40,13 @@ function materials() {
   return M;
 }
 
-const add = (p, g, m, x = 0, y = 0, z = 0, r) => {
+export const add = (p, g, m, x = 0, y = 0, z = 0, r) => {
   const o = new Mesh(g, m);
   o.position.set(x, y, z); if (r) o.rotation.set(...r);
   o.castShadow = !m.transparent; o.receiveShadow = true;
   p.add(o); return o;
 };
-const box = (p, w, h, d, m, x, y, z, r) => {
+export const box = (p, w, h, d, m, x, y, z, r) => {
   const g = new BoxGeometry(w, h, d), uv = g.attributes.uv, n = g.attributes.normal;
   // 木纹沿长边走，按真实尺寸铺
   for (let i = 0; i < uv.count; i++) {
@@ -55,9 +56,9 @@ const box = (p, w, h, d, m, x, y, z, r) => {
   }
   return add(p, g, m, x, y, z, r);
 };
-const cyl = (p, r0, r1, h, m, x, y, z, r, n = 28) => add(p, new CylinderGeometry(r0, r1, h, n), m, x, y, z, r);
+export const cyl = (p, r0, r1, h, m, x, y, z, r, n = 28) => add(p, new CylinderGeometry(r0, r1, h, n), m, x, y, z, r);
 const lathe = (p, pts, m, x = 0, y = 0, z = 0, n = 44) => add(p, new LatheGeometry(pts.map((q) => new Vector2(...q)), n), m, x, y, z);
-const tube = (p, pts, r, m, n = 24) => add(p, new TubeGeometry(new CatmullRomCurve3(pts.map((q) => new Vector3(...q))), n, r, 8), m);
+export const tube = (p, pts, r, m, n = 24) => add(p, new TubeGeometry(new CatmullRomCurve3(pts.map((q) => new Vector3(...q))), n, r, 8), m);
 const wallWithHole = (p, w, h, t, holes, m, x, y, z, ry = 0) => {
   const s = new Shape([new Vector2(-w / 2, 0), new Vector2(w / 2, 0), new Vector2(w / 2, h), new Vector2(-w / 2, h)]);
   for (const [cx, cy, r, flat] of holes) {
@@ -115,7 +116,7 @@ export const CATALOG = {
     },
   },
   bed: {
-    name: '羊毛圆窝', cost: 0, size: [3, 3], solids: [[0, 0, 1.4, 1.4]],
+    name: '绒布圆窝', cost: 0, size: [3, 3], solids: [[0, 0, 1.4, 1.4]],
     floor: (x, z) => { const q = Math.hypot(x, z); return q < 0.88 ? 0.17 : q < 1.42 ? 0.24 + Math.sqrt(Math.max(0, 0.0784 - (q - 1.14) ** 2)) : 0; },
     spots: [{ act: 'sleep', from: [0, 2.0], seats: [[0, 0.17, -0.4, -PI / 2]], ways: [{
       // 圈沿是圆鼓鼓的，要整个肚子都翻得过去
@@ -123,10 +124,14 @@ export const CATALOG = {
       out: [[-0.4, 0.19, 0.25], [-0.36, 0.42, 0.62], [-0.26, 0.64, 0.98], [-0.12, 0.62, 1.34], [-0.03, 0.38, 1.62], [0, 0, 2.02], [0, 0, 2.2]],
     }] }],
     build(g) {
-      const t = add(g, new TorusGeometry(1.14, 0.28, 18, 60), M.wool, 0, 0.24, 0, [PI / 2, 0, 0]);
+      // 一瓣一瓣鼓起来，缝线陷在瓣和瓣中间
+      const t = add(g, new TorusGeometry(1.14, 0.28, 16, 96), M.wool, 0, 0.24, 0, [PI / 2, 0, 0]), q = t.geometry.attributes.position;
+      for (let i = 0; i < q.count; i++) { const x = q.getX(i), y = q.getY(i), z = q.getZ(i), a = Math.atan2(y, x), d = Math.hypot(x, y) || 1, k = 1 - 0.11 * (1 - Math.abs(Math.sin(a * 6))) ** 3; const r = 1.14 + (d - 1.14) * k; q.setXYZ(i, (x / d) * r, (y / d) * r, z * k); }
+      t.geometry.computeVertexNormals();
       lathe(g, [[0, 0.13], [0.7, 0.13], [0.95, 0.2], [1.05, 0.1], [1.05, 0]], M.fluff);
+      add(g, fuzz(t.geometry), M.fuzz ||= M.std(0xffffff, 1, { map: tips(), vertexColors: true, alphaTest: 0.5 }), 0, 0.24, 0, [PI / 2, 0, 0]).castShadow = false;
       // 一圈缝线，把圆边分成一瓣一瓣
-      for (let i = 0; i < 12; i++) { const a = (i / 12) * PI * 2, q = add(g, new TorusGeometry(0.281, 0.007, 6, 40), M.cream, Math.cos(a) * 1.14, 0.24, Math.sin(a) * 1.14, [0, -a, 0]); q.castShadow = false; }
+      for (let i = 0; i < 12; i++) { const a = (i / 12) * PI * 2, q = add(g, new TorusGeometry(0.251, 0.006, 6, 40), M.cream, Math.cos(a) * 1.14, 0.24, Math.sin(a) * 1.14, [0, -a, 0]); q.castShadow = false; }
     },
   },
   bowl: {
@@ -226,7 +231,7 @@ export const CATALOG = {
     },
   },
   shelf: {
-    name: '瞭望台', cost: 10, size: [4.5, 2.5], solids: [[0, 0, 2.15, 1.1]],
+    name: '瞭望台', cost: 10, size: [4.5, 2.5], only: 'rats', solids: [[0, 0, 2.15, 1.1]],
     floor: (x, z) => (Math.abs(z) > 1.04 || x < -2.12 || x > 2.2 ? 0 : x < 0.2 ? 1.25 : Math.abs(z - 0.45) < 0.5 ? 1.29 - 0.58 * (x - 0.17) : 0),
     spots: [{ act: 'lookout', from: [2.85, 0.45], seats: [[-0.68, 1.25, -0.05, 0.25]], ways: [{
       curl: 0, in: [[2.42, 0, 0.45], [2.1, 0.17, 0.45], [0.2, 1.28, 0.45], [-0.5, 1.25, 0.45], [-1.1, 1.25, 0.4], [-1.48, 1.25, 0.1], [-1.4, 1.25, -0.3], [-1.05, 1.25, -0.48], [-0.72, 1.25, -0.3], [-0.6, 1.25, 0.1], [-0.55, 1.25, 0.36]],
@@ -318,6 +323,12 @@ export const CATALOG = {
     },
   },
 };
+// 绒毛：照着底下的形状往外套五层，越往外越稀
+function fuzz(base) {
+  const P = base.attributes.position, N = base.attributes.normal, U = base.attributes.uv, n = P.count, pos = [], nor = [], uv = [], col = [], idx = [];
+  for (let k = 0; k < 5; k++) { const h = 0.007 * (k + 1), a = 1 - 0.105 * k, c = 0.86 + 0.045 * k; for (let i = 0; i < n; i++) { pos.push(P.getX(i) + N.getX(i) * h, P.getY(i) + N.getY(i) * h, P.getZ(i) + N.getZ(i) * h); nor.push(N.getX(i), N.getY(i), N.getZ(i)); uv.push(U.getX(i) * 9 + k * 0.006, U.getY(i) * 2 + k * 0.004); col.push(c, c, c, a); } for (const i of base.index.array) idx.push(i + k * n); }
+  const g = new BufferGeometry(); g.setIndex(idx); g.setAttribute('position', new Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new Float32BufferAttribute(uv, 2)); g.setAttribute('color', new Float32BufferAttribute(col, 4)); return g;
+}
 function tray(g, w, d, h, wall, fill, level) {
   for (const s of [-1, 1]) { box(g, w, h, 0.09, wall, 0, h / 2, s * (d / 2 - 0.045)); box(g, 0.09, h, d - 0.18, wall, s * (w / 2 - 0.045), h / 2, 0); }
   const q = new PlaneGeometry(w - 0.14, d - 0.14, 30, 24); q.rotateX(-PI / 2); const p = q.attributes.position;
@@ -349,6 +360,9 @@ export function makeFurniture(key, unit) {
   g.scale.setScalar(unit);
   return g;
 }
+// 有盖子的在矮屋顶底下最多掀多大：clear 是那儿的净高，盖子前沿离顶留一点空
+const LIDS = { house: [1.66, 3.2], box: [1.35, 2.15] };
+export function lidMax(key, clear = 9) { const [y, l] = LIDS[key] || [0, 0]; return Math.min(1.95, clear >= y + l + 0.12 ? 1.95 : Math.asin(Math.max(0.1, (clear - 0.12 - y) / l))); }
 // 同一个父级下、同一种材质、不会单独动的零件并成一块，少画很多次
 export function fuse(root) {
   const loose = new Set(Object.values(root.userData).flat()), groups = [];
@@ -379,7 +393,7 @@ export function paperStrip(unit = 1) {
   const m = new Mesh(q, paperStrip.mats[Math.floor(rnd() * 3)]); m.scale.setScalar(unit); m.castShadow = m.receiveShadow = true;
   return m;
 }
-paperStrip.mats = [0xfffaf0, 0xfbe3dc, 0xe3ecd9].map((c) => new MeshStandardMaterial({ color: new Color(c), roughness: 0.95, side: DoubleSide }));
+paperStrip.mats = [0xffffff, 0xfbf8f2, 0xf7f3ec].map((c) => new MeshStandardMaterial({ color: new Color(c), roughness: 0.95, side: DoubleSide }));
 
 // 默认布置，坐标是格子中心，r 是 90° 的倍数
 export const DEFAULTS = {

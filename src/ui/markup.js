@@ -2,6 +2,7 @@
 import { ICONS, portrait, shade } from '../icons.js';
 import { PETS, HOMES } from '../pets.js';
 import { DECOR, SHELTERS } from '../store.js';
+import { LV } from '../home/levels.js';
 
 // 亲密度的五格。now：正在涨的那一格
 export const dots = (b) => `<span class="dots" role="img" aria-label="亲密度 ${b.level}，最高 5">${Array.from({ length: 5 }, (_, k) => `<i${k === b.level ? ' class="now"' : ''} style="--v:${k < b.level ? 1 : k === b.level ? b.progress.toFixed(3) : 0}"></i>`).join('')}</span>`;
@@ -23,7 +24,7 @@ export const TOOLS = [
   { key: 'treat', name: '零食', label: '撒零食', icon: 'seed', say: '点一下地面，放一颗。' },
   { key: 'toy', name: '逗逗棒', label: '拿逗逗棒陪它们玩', icon: 'wand', say: '在窝里慢慢拖，它们会追。' },
   { key: 'paper', name: '纸巾', label: '撒点纸巾', icon: 'tissue', say: '点一下地面，撒几条，看谁搬回家。' },
-  { key: 'knock', name: '敲敲', label: '敲敲笼子，叫大家过来', icon: 'knock' },
+  { key: 'call', name: '叫叫', label: '轻轻叫一声，喊大家过来', icon: 'shout' },
 ];
 
 export const markup = () => `
@@ -40,7 +41,7 @@ export const markup = () => `
       <span id="secret" aria-live="polite"></span>
     </div>
     <div class="switches at-home">
-      ${round('today', 'note', '今天的小事', 1)}${round('diary', 'book', '日记', 1)}${round('gifts', 'tin', '小收藏', 1)}${round('settings', 'gear', '设置')}
+      ${round('today', 'note', '今天的小事', 1)}${round('diary', 'book', '日记', 1)}${round('guidebook', 'album', '图鉴', 1)}${round('gifts', 'tin', '小收藏', 1)}${round('settings', 'gear', '设置')}
     </div>
     <div class="switches at-close">
       ${round('lamp', 'light', '切换到夜晚')}${round('music', 'music', '关闭音乐')}${round('mute', 'sound', '关闭音效')}
@@ -55,6 +56,8 @@ export const markup = () => `
   <section id="card" class="paper" aria-label="这只鼠鼠" hidden></section>
   <section id="fresh" class="paper" aria-label="新来的" hidden></section>
 
+  <nav id="floors" aria-label="看哪层" hidden><button data-lv="all"><b>整栋</b></button>${LV.map((l, i) => `<button data-lv="${i}"><b>${l.name}</b><small></small></button>`).reverse().join('')}</nav>
+
   <footer id="homeBar">
     <nav class="homes" aria-label="去谁家看看">${HOMES.map((h) => `
       <button class="pet" data-home="${h.key}" aria-label="${h.name}">${face(h.solo ? h.pets[0] : 5)}<b>${h.solo ? PETS[h.pets[0]].name : h.name}</b></button>`).join('')}${slot}
@@ -63,7 +66,7 @@ export const markup = () => `
       <div id="guide" class="paper" hidden><span></span><button data-g="ok">知道了</button><button data-g="skip" class="quiet">不用教了</button></div>
       <div id="snacks" class="cream" role="group" aria-label="撒哪种" hidden></div>
       <nav class="tools" aria-label="手里拿着">${TOOLS.map((t) => `
-        <button class="pet" data-tool="${t.key}" ${t.key === 'knock' ? '' : 'aria-pressed="false" '}title="${t.label}" aria-label="${t.label}">${ICONS[t.icon]}<b>${t.name}</b></button>`).join('')}
+        <button class="pet" data-tool="${t.key}" ${t.key === 'call' ? '' : 'aria-pressed="false" '}title="${t.label}" aria-label="${t.label}">${ICONS[t.icon]}<b>${t.name}</b></button>`).join('')}
       </nav>
     </div>
     <div class="extras"><button id="arrange" class="cream big" aria-label="布置小窝">${ICONS.nest}<span>布置</span></button><button id="pet" class="big main"></button></div>
@@ -73,7 +76,9 @@ export const markup = () => `
     <div class="line paper"><span id="yardSay" role="status"></span>
       <button id="buy" hidden></button>
       <button id="undo" hidden>${ICONS.reset}挪回去</button>
+      <button id="fold" hidden></button>
       <button id="turn" hidden>${ICONS.turn}转一下</button>
+      <button id="lift" hidden></button><button id="lower" hidden></button>
       <button id="stow" hidden>${ICONS.cupboard}收起来</button>
     </div>
     <div class="shelf paper">
@@ -123,4 +128,10 @@ export const markup = () => `
   <dialog id="todayBox" class="sheet" aria-labelledby="todayBoxTitle">${top('todayBox', '今天的小事', 1)}<div class="body"></div></dialog>
   <dialog id="diaryBox" class="sheet wide" aria-labelledby="diaryBoxTitle">${top('diaryBox', '日记')}<div class="body"></div></dialog>
   <dialog id="giftsBox" class="sheet wide" aria-labelledby="giftsBoxTitle">${top('giftsBox', '小收藏')}<div class="body"></div></dialog>
+  <dialog id="album" aria-label="图鉴">
+    <div class="marks" role="tablist" aria-label="图鉴">${[['pets', '它们'], ['habits', '小知识'], ['care', '怎么养']].map(([k, t]) => `<button role="tab" data-sec="${k}">${t}</button>`).join('')}</div>
+    <button class="shut cream round" aria-label="关闭">${ICONS.close}</button>
+    <div class="spread" tabindex="-1" role="tabpanel" aria-label="图鉴里的一页"><div class="page l"></div><div class="page r"></div></div>
+    <div class="turns"><button class="prev cream" aria-label="上一页">${ICONS.prev}</button><button class="toc cream">目录</button><span class="where" role="status"></span><button class="fwd cream" aria-label="下一页">${ICONS.next}</button></div>
+  </dialog>
   <dialog id="settingsBox" class="sheet" aria-labelledby="settingsBoxTitle">${top('settingsBox', '设置')}<div class="body"></div></dialog>`;

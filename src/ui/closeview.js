@@ -82,7 +82,7 @@ export function createCloseView({ renderer, canvas, lite, sim, sound, ui }) {
     settle(); closeup.setPet(i); clearTimeout(act); clearTimeout(cheerTimer); cheer = false;
     save.which = i;
     all('[data-pet]').forEach((b, k) => b.setAttribute('aria-pressed', k === i));
-    all('[data-action]').forEach((b) => { const o = PLAYS.find((p) => p.key === b.dataset.action).only; b.hidden = !!o && (o === 'hamster') !== !!PETS[i].hamster; });
+    all('[data-action]').forEach((b) => { const o = PLAYS.find((p) => p.key === b.dataset.action).only; b.hidden = (!!o && (o === 'hamster') !== !!PETS[i].hamster) || !sim.eats(i, b.dataset.action); });
     if (live) { title(); tie(); }
     reveal();
   }

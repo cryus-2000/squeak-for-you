@@ -79,4 +79,4 @@ export function overlap(a, b, pa, pb, margin = 0) {
   if (l < 0.35) { x = cx; z = cz; } else { x = x / l + cx * 0.35; z = z / l + cz * 0.35; const n = hypot(x, z) || 1; x /= n; z /= n; }
   return { d, x, z, px, pz };
 }
-export const near = (a, b) => { const r = 1.02 * (a.k + b.k), p = a.joint[2], q = b.joint[2]; return abs(p.x - q.x) < r && abs(p.z - q.z) < r && hypot(p.x - q.x, p.z - q.z) < r; };
+export const near = (a, b) => { const r = 1.02 * (a.k + b.k), p = a.joint[2], q = b.joint[2]; return abs(p.x - q.x) < r && abs(p.z - q.z) < r && abs(p.y - q.y) < 2.6 && hypot(p.x - q.x, p.z - q.z) < r; };

@@ -1,5 +1,7 @@
 import { PETS, HOMES, ALL_PETS } from './pets.js';
-import { BEDDING, FURNITURE, GIFTS, SNACKS, fits } from './sim/goods.js';
+import { BEDDING, FURNITURE, GIFTS, GREENS, SNACKS, fits, most } from './sim/goods.js';
+import { HABITS } from './sim/guide.js';
+import { MOST, allowed, rectOf } from './home/levels.js';
 
 export const DECOR = [
   { key: 'blanket', name: '绿绒毯', original: '白毯子', cost: 3 },
@@ -37,7 +39,8 @@ const day = (v) => (isDay(v) ? v : '');
 const KEYLIKE = /^[a-z0-9:.-]{1,40}$/i;
 export const DIARY_DAYS = 30, DIARY_MAX = 14;
 
-// 布置逐件检查。认不出、摆到围栏外的丢掉；花钱买的收进柜子，不让它白白没了
+// 布置逐件检查。认不出、摆到围栏外的丢掉；花钱买的收进柜子，不让它白白没了。
+// lv 是大鼠家的楼层，一楼不写。数量按三层都开着算，收起楼上不会丢东西
 export function checkLayout(home, value) {
   const h = HOMES.find((x) => x.key === home), saved = [], keep = [];
   if (!h || !Array.isArray(value)) return { layout: null, saved };
@@ -45,11 +48,12 @@ export function checkLayout(home, value) {
   for (const p of value.slice(0, 60)) {
     const o = obj(p), g = typeof o.key === 'string' && own(FURNITURE, o.key);
     if (!g) continue;
-    const ok = Number.isFinite(o.x) && Number.isFinite(o.z) && Math.abs(o.x) <= h.size[0] / 2 && Math.abs(o.z) <= h.size[1] / 2;
-    if (!ok || !fits(g, h.solo) || (count[g.key] || 0) >= g.max) { if (g.cost) saved.push(g.key); continue; }
+    const lv = o.lv === undefined ? 0 : o.lv, a = Number.isInteger(lv) && lv > 0 ? !h.solo && lv < MOST && allowed(g.key, lv) && rectOf(lv) : lv === 0 && [-h.size[0] / 2, h.size[0] / 2, -h.size[1] / 2, h.size[1] / 2];
+    const ok = a && Number.isFinite(o.x) && Number.isFinite(o.z) && o.x >= a[0] && o.x <= a[1] && o.z >= a[2] && o.z <= a[3];
+    if (!ok || !fits(g, h.solo) || (count[g.key] || 0) >= most(g, h.solo, MOST)) { if (g.cost) saved.push(g.key); continue; }
     count[g.key] = (count[g.key] || 0) + 1;
     const nest = int(o.nest, 0, 16, 0);
-    keep.push({ key: g.key, x: o.x, z: o.z, r: Number.isInteger(o.r) ? ((o.r % 4) + 4) % 4 : 0, ...(nest ? { nest } : {}) });
+    keep.push({ key: g.key, x: o.x, z: o.z, r: Number.isInteger(o.r) ? ((o.r % 4) + 4) % 4 : 0, ...(lv ? { lv } : {}), ...(nest ? { nest } : {}) });
   }
   if (count.bowl && count.bottle) return { layout: keep, saved };
   for (const p of keep) if (FURNITURE[p.key].cost) saved.push(p.key);
@@ -61,7 +65,7 @@ export function readSave(raw) {
   const e = obj(raw), fresh = !Object.keys(e).length;
   const t = {
     version: 1,
-    which: Number.isInteger(e.which) && PETS[e.which] ? e.which : 0,
+    which: Number.isInteger(e.which) && PETS[e.which] ? e.which : 5, // 没摸过谁就先是可可
     mute: e.mute === true,
     night: e.night === true,
     music: typeof e.music === 'boolean' ? e.music : e.mute !== true,
@@ -99,21 +103,31 @@ export function readSave(raw) {
   t.since = int(e.since, 0, t.steps, 0); // 上一位来的时候脚印是多少，进度从这儿画起
   t.seenNew = Number.isInteger(e.seenNew) ? e.seenNew & ALL_PETS : 0; // 谁的纸箱已经提过了
   t.intro = Number.isInteger(e.intro) ? e.intro & t.here & ~(t.pats | t.rubbed) : 0; // 到了、可还没来得及介绍的（纸箱开到一半就关了页面），摸过就不用再说
-  if (!come(t.which)) t.which = 0;
+  if (!come(t.which)) t.which = 5;
   if (!HOMES.find((h) => h.key === t.home).pets.some(come)) t.home = 'rats';
   t.homes = {}; t.layouts = {}; t.stock = {}; t.snacks = {}; t.bedding = { owned: {}, use: {} };
   const homes = obj(e.homes), layouts = obj(e.layouts), stock = obj(e.stock), snacks = obj(e.snacks), bed = obj(e.bedding);
-  for (const [key, g] of Object.entries(FURNITURE)) if (!g.keep) t.stock[key] = int(stock[key], 0, 99, 0);
+  for (const [key, g] of Object.entries(FURNITURE)) if (!g.keep || g.rats > 1) t.stock[key] = int(stock[key], 0, 99, 0);
   for (const h of HOMES) {
     const c = h.pets.some(come) ? obj(homes[h.key]) : { food: 1, water: 1, clean: 1 }; // 还没住进来的，粮水都是满的
     t.homes[h.key] = { food: num(c.food, 0, 1, fresh && h.key === 'rats' ? 0.25 : 0.7), water: num(c.water, 0, 1, 0.75), clean: num(c.clean, 0, 1, 0.9) };
     const { layout, saved } = checkLayout(h.key, layouts[h.key]);
     t.layouts[h.key] = layout;
     for (const k of saved) t.stock[k] = Math.min(99, t.stock[k] + 1);
+    // 瞭望台后来只给大鼠（仓鼠眼神差，会摔）。仓鼠家摆过的收进柜子，瓜子也退回去；收走以后布置里就没有了，不会退两回
+    if (h.solo) t.seeds = Math.min(Number.MAX_SAFE_INTEGER, t.seeds + saved.filter((k) => FURNITURE[k].only === 'rats').reduce((n, k) => n + FURNITURE[k].cost, 0));
   }
-  for (const s of SNACKS) if (s.cost) t.snacks[s.key] = int(snacks[s.key], 0, 9999, s.level ? 0 : 5);
+  for (const s of [...SNACKS, ...GREENS]) if (s.cost) t.snacks[s.key] = int(snacks[s.key], 0, 9999, s.level ? 0 : 5);
   for (const b of BEDDING) t.bedding.owned[b.key] = !b.cost || obj(bed.owned)[b.key] === true;
-  for (const h of HOMES) { const k = obj(bed.use)[h.key]; t.bedding.use[h.key] = typeof k === 'string' && own(t.bedding.owned, k) ? k : 'aspen'; }
+  for (const h of HOMES) { const k = obj(bed.use)[h.key]; t.bedding.use[h.key] = typeof k === 'string' && own(t.bedding.owned, k) ? k : 'paper'; }
+
+  // 楼层：want 想搭几层（0 是有几层搭几层），seen 已经搭起来给看过的
+  const fl = obj(e.floors), whole = (v, lo, or) => (Number.isInteger(v) && v >= lo && v <= MOST ? v : or);
+  t.floors = { want: whole(fl.want, 0, 0), seen: whole(fl.seen, 1, 1) };
+  // 小知识翻开了哪几页。at：0 还没提过，1 提过了，2 看过了
+  t.book = {};
+  const book = obj(e.book);
+  for (const { key } of HABITS) { const q = own(book, key); if (q && typeof q === 'object' && !Array.isArray(q)) t.book[key] = { day: day(q.day), pet: Number.isInteger(q.pet) && PETS[q.pet] && come(q.pet) ? q.pet : 0, at: Number.isInteger(q.at) && q.at >= 0 && q.at < 2 ? q.at : 2 }; }
 
   const pets = Array.isArray(e.pets) ? e.pets : null;
   t.pets = PETS.map((_, i) => {

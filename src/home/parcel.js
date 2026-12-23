@@ -1,7 +1,7 @@
 // 新成员上门：一只会动的小纸箱，里头那位探头、走出来、抖抖毛，大家挨个来闻，纸箱收走。
 // arrival 加在小窝上，newcomer 加在鼠身上。
 import { Critter } from './critter.js';
-import { flood, Nav, rectDistance, toWorld } from './nav.js';
+import { flood, rectDistance, toWorld } from './nav.js';
 import { makeFurniture, PARCEL } from './furniture.js';
 import { clamp, ease, range, wrap } from './util.js';
 
@@ -22,12 +22,12 @@ export const arrival = {
       const p = old || new Critter(this, i); if (!old) { this.pets.push(p); this.scene.add(p.rig.group); }
       // 实在没地方放纸箱（或正在布置）：直接抱到空地上
       if (!box) {
-        p.evict(); if (this.editing) p.rig.group.visible = false;
+        p.evict(0); if (this.editing) p.rig.group.visible = false;
         else { const s = this.frontSpot(p) || p.c, e = this.eye(); p.put(s.x, s.z, Math.atan2(e.x - s.x, e.z - s.z)); p.rig.tailReady = false; p.rig.feet.forEach((f) => (f.ready = false)); p.pose(1 / 60); }
         return done(i);
       }
       p.unfond(); p.script.return(); p.queue = null; p.release(); p.busy = false; p.inside = p.shed = p.cup = null; p.tidy(); p.rig.group.visible = false;
-      const c = toWorld(box, this.unit, 0, -0.06); p.put(c.x, c.z, box.a); p.c.y = 0.03 * this.unit + (box.y || 0); p.over = box.out ? box : null;
+      const c = toWorld(box, this.unit, 0, -0.06); p.put(c.x, c.z, box.a, 0); p.c.y = 0.03 * this.unit + (box.y || 0); p.over = box.out ? box : null;
       p.inside = { f: box, s: box.def.spots[0], i: 0 }; p.busy = true;
       this.joining = { p, box, done: () => { if (done) done(i); done = null; }, out: false, seen: [], met: 0, next: 0, end: 0 };
       p.doing = 'arrive'; p.script = p.arrive(this.joining); p.lived = 0; box.stir = 0.9; this.blocking(box).forEach((o) => o.giveWay(box)); this.gather(this.joining);
@@ -36,7 +36,7 @@ export const arrival = {
   },
   // 纸箱一响，附近几只围过来等着：站在它走出来以后的位置四周，不挡箱口
   gather({ p, box }) {
-    const u = this.unit, E = box.land || toWorld(box, u, 0, 1.77 + (p.rump + 0.1) / u), used = [], list = this.pets.filter((o) => o !== p && !o.pet.hamster && !o.busy && !o.queue && !o.fond && o.mode !== 'wheel' && !o.prop && o.doing !== 'stroked');
+    const u = this.unit, E = box.land || toWorld(box, u, 0, 1.77 + (p.rump + 0.1) / u), used = [], list = this.pets.filter((o) => o !== p && !o.lv && !o.pet.hamster && !o.busy && !o.queue && !o.fond && o.mode !== 'wheel' && !o.prop && o.doing !== 'stroked');
     const far = (o) => hypot(o.c.x - E.x, o.c.z - E.z) + (o.asleep ? 9 : 0) + (o.inside || o.slot ? 3 : 0); list.sort((a, b) => far(a) - far(b)); let n = 0;
     for (const o of list) {
       if (n > 2 || (o.asleep && n > 1)) break; const R = o.nose + p.nose + 0.3; let best = null, bd = 1e9;
@@ -53,7 +53,7 @@ export const arrival = {
   blocking(f, tails) {
     if (f.out) return [];
     const s = this.apron(f), y = 0.8 * this.unit;
-    return this.pets.filter((p) => p.rig.group.visible && p.inside?.f !== f && (p.circles().some((c) => rectDistance(s, c.x, c.z) < c.r) || (tails && p.rig.tailPts.some((q) => q.y < y && rectDistance(s, q.x, q.z) < 0.1))));
+    return this.pets.filter((p) => p.rig.group.visible && !p.lv && !p.link && p.inside?.f !== f && (p.circles().some((c) => rectDistance(s, c.x, c.z) < c.r) || (tails && p.rig.tailPts.some((q) => q.y < y && rectDistance(s, q.x, q.z) < 0.1))));
   },
   // 半路被打断（去布置、切走）：直接站好，纸箱拿走
   endJoin() {
@@ -68,8 +68,8 @@ export const arrival = {
     if (this.editing) return null; const f = this.nook(now); if (!f) return null;
     f.group = makeFurniture('parcel', this.unit); f.group.rotation.order = 'YXZ'; f.spots = f.def.spots; f.t = 0; f.stir = 0; f.next = 0.8; f.drop = 1; f.nosy = this.time + range(3, 6);
     this.scene.add(f.group); this.box = f; this.sync(f); this.refresh();
-    for (const p of this.pets) if (!p.inside && !p.busy && p.circles().some((c) => hypot(...this.nav.push(c.x, c.z, c.r * 0.8)) > 0.3)) p.evict();
-    for (const L of [this.treats, this.papers]) for (const t of L) { const n = this.nav.push(t.x, t.z, 0.3); t.mesh.position.x = t.x += n[0]; t.mesh.position.z = t.z += n[1]; }
+    for (const p of this.pets) if (!p.lv && !p.inside && !p.busy && p.circles().some((c) => hypot(...this.nav.push(c.x, c.z, c.r * 0.8)) > 0.3)) p.evict();
+    for (const L of [this.treats, this.papers]) for (const t of L) if (!t.lv) { const n = this.nav.push(t.x, t.z, 0.3); t.mesh.position.x = t.x += n[0]; t.mesh.position.z = t.z += n[1]; }
     return f;
   },
   dropBox() {
@@ -82,7 +82,7 @@ export const arrival = {
   // 窝里实在没空地：纸箱搁在矮围栏外面的桌上，正对着里头一小块落脚的地方，到时候自己蹦进来
   outside() {
     const u = this.unit, [W, D] = this.size, tall = innerWidth / innerHeight < 0.85, r = this.pets.reduce((m, p) => max(m, p.r), 0.3 * u) + 0.1, gap = 0.16 + (PARCEL.size[1] / 2 + 0.12) * u; let best = null, bd = 1e9;
-    for (const side of [0, 1]) {
+    for (const side of this.lvs > 1 ? [0] : [0, 1]) { // 有楼的时候右边是坡道
       const L = (side ? D : W) / 2 - 1.1 * u, H = (side ? W : D) / 2, at = (s, d) => (side ? { x: H + d, z: s } : { x: s, z: H + d }), want = side ? 0.12 * D : -0.12 * W;
       for (let s = -L; s <= L; s += 0.25) for (let d = 1.3 * u; d < 3.4 * u; d += 0.25) {
         const q = 0.35 * abs(s - want) + 1.2 * d + (side === +tall ? 0 : 4); if (q >= bd || ![[0, r], [0.5, r * 0.8], [-0.6, r * 0.8]].every(([o, c]) => { const p = at(s, -d + o * u); return this.nav.clearance(p.x, p.z) >= c; })) continue;
@@ -92,25 +92,26 @@ export const arrival = {
     return best;
   },
   scan(now, loose) {
-    const f = { key: 'parcel', x: 0, z: 0, r: 0, a: 0, def: PARCEL, loose }, u = this.unit, [W, D] = this.size, c = [], rest = new Nav(this.size, this.items.flatMap((o) => this.solidsOf(o)), 0.25);
-    const az = this.view.az + (innerWidth / innerHeight < 0.85 ? 0.95 : 0), sx = sin(az), sz = cos(az), deep = PARCEL.size[1] / 2, lane = loose ? [0.35, 0.9] : [0.35, 0.9, 1.5];
+    const f = { key: 'parcel', x: 0, z: 0, r: 0, a: 0, def: PARCEL, loose }, u = this.unit, [W, D] = this.size, c = [], rest = this.deck(0, this.on(0), 0.25);
+    const az = this.facing(), sx = sin(az), sz = cos(az), deep = PARCEL.size[1] / 2, lane = loose ? [0.35, 0.9] : [0.35, 0.9, 1.5];
     for (let r = 0; r < 4; r++) {
       f.r = r; f.a = (r * PI) / 2; const a = this.footprint(f), face = sin(f.a) * sx + cos(f.a) * sz;
       for (let x = -W / 2 + a.w; x <= W / 2 - a.w + 0.01; x += 0.25) for (let z = -D / 2 + a.d; z <= D / 2 - a.d + 0.01; z += 0.25) {
         f.x = x; f.z = z; if (rest.clearance(x, z) < min(a.w, a.d) * 0.8 || this.overlaps(f)) continue;
         if (!lane.every((d) => { const q = toWorld(f, u, 0, deep + d); return rest.clearance(q.x, q.z) >= 0.52 * u; })) continue;
         const wall = min(W / 2 - a.w - abs(x), D / 2 - a.d - abs(z)), front = max(0, 1.6 * u - (W / 2 - a.w - x)) * max(0, sx) + max(0, 1.6 * u - (D / 2 - a.d - z)) * max(0, sz); // 贴着前面的围栏会被挡住
+        if (this.lvs > 1 && [0, deep + 0.5].some((d) => { const q = toWorld(f, u, 0, d); return this.inKeep(0, q.x, q.z, 0.8 * u); })) continue; // 别堵着楼梯口
         // 它走出来以后，四周有几个能站鼠的位置、门前宽不宽
         const E = toWorld(f, u, 0, deep + 0.9), room = this.data.solo ? 0 : [0, 0.9, -0.9, 1.6, -1.6].filter((d) => rest.clearance(E.x + sin(f.a + d) * 2 * u, E.z + cos(f.a + d) * 2 * u) >= 0.55 * u).length + 2 * min(1.4, rest.clearance(E.x, E.z));
         // 别挨着人家吃饭喝水、进门的位置
-        const busy = this.approaches.filter((q) => hypot(q.x - E.x, q.z - E.z) < 1.7 * u).length;
+        const busy = this.approaches.filter((q) => !q.lv && hypot(q.x - E.x, q.z - E.z) < 1.7 * u).length;
         c.push([0.9 * busy - 0.7 * room - 1.5 * face - 0.1 * (x * sx + z * sz) + 0.3 * wall + 1.5 * front, x, z, r]);
       }
     }
     c.sort((p, q) => p[0] - q[0]); const began = performance.now();
     for (const [, x, z, r] of c) {
       f.x = x; f.z = z; f.r = r; f.a = (r * PI) / 2; const a = this.footprint(f);
-      if (!now && this.pets.some((p) => !p.inside && p.circles().some((q) => abs(q.x - x) < a.w + q.r && abs(q.z - z) < a.d + q.r))) continue;
+      if (!now && this.pets.some((p) => !p.lv && !p.inside && p.circles().some((q) => abs(q.x - x) < a.w + q.r && abs(q.z - z) < a.d + q.r))) continue;
       if (this.fitsBox(f, rest)) return f; if (performance.now() - began > 60) break;
     }
     return null;
@@ -119,18 +120,19 @@ export const arrival = {
   // 放宽的那一次：吃饭喝水的地方至少留一个，有谁在里头的门口不能堵，剩下还能进的门、地上的鼠、箱口前面，互相都要走得通
   spare(f, rest) {
     const u = this.unit, nav = rest.plus(this.solidsOf(f)), r = this.pets.reduce((m, p) => max(m, p.r), 0.3 * u) + 0.06, doors = [toWorld(f, u, 0, PARCEL.size[1] / 2 + 0.9)];
-    for (const o of this.items) {
+    if (this.lvs > 1) doors.push(...this.ends(0));
+    for (const o of this.on(0)) {
       let had = 0, left = 0;
       for (const s of o.spots) for (const q of [s.from, s.to]) if (q) { const w = toWorld(o, u, ...q); if (rest.clearance(w.x, w.z) < r) continue; had++; if (nav.clearance(w.x, w.z) >= r) { left++; doors.push(w); } }
       if (left < had && (!left && ['bowl', 'bottle'].includes(o.key) || this.pets.some((p) => p.slot?.f === o || p.inside?.f === o))) return false;
     }
-    for (const p of this.pets) if (p.onFloor && nav.clearance(p.c.x, p.c.z) >= r) doors.push(p.c);
+    for (const p of this.pets) if (p.stands(0) && !p.link && nav.clearance(p.c.x, p.c.z) >= r) doors.push(p.c);
     const seen = flood(nav, doors[0], r); return doors.every((w) => seen(w.x, w.z));
   },
   // 每一步：纸箱自己动，同伴挨个去闻，最后提走
   tendParcel(dt) {
     const J = this.joining; let f = this.box;
-    if (f?.stale && !J) { f.stale = false; const rest = new Nav(this.size, this.items.flatMap((o) => this.solidsOf(o)), 0.25); if ((!f.out && this.overlaps(f)) || !this.fitsBox(f, rest)) { this.dropBox(); f = null; } }
+    if (f?.stale && !J) { f.stale = false; const rest = this.deck(0, this.on(0), 0.25); if ((!f.out && this.overlaps(f)) || !this.fitsBox(f, rest)) { this.dropBox(); f = null; } }
     if (!f) { if (this.wanted && !J && this.time > (this.retry || 0)) { this.retry = this.time + 3; this.setBox(); } if (J) this.endJoin(); return; }
     const g = f.group, u = g.userData; f.t += dt;
     if (f.drop > 0) f.drop = max(0, f.drop - dt / 0.4);
@@ -139,13 +141,13 @@ export const arrival = {
     g.rotation.z = 0.045 * e * sin(f.t * 34); g.rotation.x = 0.02 * e * sin(f.t * 27); g.position.y = (f.y || 0) + this.unit * (0.05 * e * abs(sin(f.t * 17)) + 1.1 * f.drop * f.drop + 7 * (f.up || 0) ** 2);
     const o = f.open || 0, j = 0.16 * e * abs(sin(f.t * 21)); u.flaps[0].rotation.z = j + 4.5 * o; u.flaps[1].rotation.z = -j * 0.7 - 4.52 * o; u.flaps[2].rotation.x = -0.1 * j - 4.48 * o; u.front.rotation.x = 1.57 * (f.down || 0);
     // 等着没人开的时候，偶尔有一只好奇过去闻闻
-    if (!J) { if (this.time > f.nosy) { f.nosy = this.time + range(14, 26); const q = this.pets.filter((p) => p.free && !p.pet.hamster && p.need.energy > 0.2).sort((a, b) => hypot(a.c.x - f.x, a.c.z - f.z) - hypot(b.c.x - f.x, b.c.z - f.z))[0]; if (q) q.interrupt(q.nosy(f), 'nosy'); } return; }
+    if (!J) { if (this.time > f.nosy) { f.nosy = this.time + range(14, 26); const q = this.pets.filter((p) => p.free && !p.lv && !p.pet.hamster && p.need.energy > 0.2).sort((a, b) => hypot(a.c.x - f.x, a.c.z - f.z) - hypot(b.c.x - f.x, b.c.z - f.z))[0]; if (q) q.interrupt(q.nosy(f), 'nosy'); } return; }
     if (!J.out) return;
     if (!J.end) J.end = this.time + (this.data.solo ? 2.5 : 28);
     // 一只闻完，下一只再来；最多三只
     const p = J.p, q = J.now; if (q && (q.doing !== 'meet' || this.time > J.since + 15)) J.now = null;
     if (!J.now && !this.data.solo && this.time > J.next && J.met < 3 && J.seen.length < 5 && p.ready && !p.held) {
-      const far = (o) => hypot(o.c.x - p.c.x, o.c.z - p.c.z), n = this.pets.filter((o) => o !== p && o.free && !J.seen.includes(o)).sort((a, b) => far(a) - far(b))[0];
+      const far = (o) => hypot(o.c.x - p.c.x, o.c.z - p.c.z), n = this.pets.filter((o) => o !== p && o.lv === p.lv && o.free && !J.seen.includes(o)).sort((a, b) => far(a) - far(b))[0];
       if (n) { J.seen.push(n); J.now = n; J.since = this.time; J.next = this.time + 0.5; n.interrupt(n.meet(p), 'meet'); }
     }
     if (J.met > 1 && !J.now && p.fresh) p.fresh = min(p.fresh, this.time + 3);
@@ -205,7 +207,7 @@ export const newcomer = {
   *aside(f) {
     const home = this.home, s = f.out ? { ...f.land, a: 0, w: 0.3, d: 0.3 } : home.apron(f), k = this.k, was = this.status; let best = null, bd = 1e9;
     for (let i = 0; i < 70; i++) {
-      const a = random() * PI * 2, l = range(0.5, 3.6), x = this.c.x + sin(a) * l, z = this.c.z + cos(a) * l, d = rectDistance(s, x, z); if (d < 0.75 * k || home.nav.clearance(x, z) < this.r + 0.08 || !home.clearOf(this, x, z)) continue;
+      const a = random() * PI * 2, l = range(0.5, 3.6), x = this.c.x + sin(a) * l, z = this.c.z + cos(a) * l, d = rectDistance(s, x, z); if (d < 0.75 * k || this.nav.clearance(x, z) < this.r + 0.08 || !home.clearOf(this, x, z)) continue;
       const q = l + 2.2 * max(0, 2.3 * k - d) + 0.5 * abs(wrap(a - this.h)); if (q < bd) { bd = q; best = { x, z }; } // 走远一点，尾巴也得离开
     }
     this.status = this.fresh ? '往外挪一挪' : '往旁边让让'; if (best) yield* this.goTo(best.x, best.z, { speed: 1.6, tries: 3 }); else yield* this.stroll(1.6);
@@ -227,7 +229,7 @@ export const newcomer = {
     if (f.out) { if (!(yield* this.goTo(f.land.x, f.land.z, { speed: 1.2, tries: 2 })) || f.gone) return; yield* this.faceTo(f); this.status = '扒着围栏看小纸箱'; this.action.sniff = 1; this.lookAt = f; this.rig.setPose('rear', 5); yield* this.wait(range(2, 3)); f.stir = 0.5; yield* this.wait(1); this.rig.setPose('stand', 6); yield* this.wait(0.3); return; }
     const u = this.home.unit, s = random() < 0.5 ? 1 : -1, side = PARCEL.size[0] / 2;
     for (const [x, z, h] of [[0, PARCEL.size[1] / 2, 0], [s * side, 0.3, s], [-s * side, 0.3, -s]]) {
-      const d = this.nose + 0.12, p = h ? toWorld(f, u, x + (h * d) / u, z) : toWorld(f, u, x, z + d / u); if (f.gone || this.home.nav.clearance(p.x, p.z) < this.r) continue;
+      const d = this.nose + 0.12, p = h ? toWorld(f, u, x + (h * d) / u, z) : toWorld(f, u, x, z + d / u); if (f.gone || this.nav.clearance(p.x, p.z) < this.r) continue;
       if (!(yield* this.goTo(p.x, p.z, { speed: 1.2, tries: 2 })) || f.gone) return; const q = toWorld(f, u, h ? x : 0, z); yield* this.faceTo(q); if (f.gone) return;
       this.status = '凑过去闻小纸箱'; this.rig.setPose('sniff', 5); this.action.sniff = 1; this.lookAt = { x: q.x, y: 0.4 * u, z: q.z }; yield* this.wait(range(2, 3.4)); f.stir = 0.5; yield* this.wait(0.25);
       if (random() < 0.5) this.say('squeak', 0.3); yield* this.wait(1); return;

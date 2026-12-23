@@ -12,13 +12,17 @@ export function shapeOf(f) {
     if (o.isMesh && !o.isInstancedMesh && !o.material.transparent) { const p = o.geometry.attributes.position, ix = o.geometry.index; for (let i = 0; i < (ix ? ix.count : p.count); i++) { V.fromBufferAttribute(p, ix ? ix.getX(i) : i).applyMatrix4(m); pos.push(V.x, V.y, V.z); } }
     for (const c of o.children) { c.updateMatrix(); walk(c, new Matrix4().multiplyMatrices(m, c.matrix)); }
   };
-  walk(f.group, up); const T = Float32Array.from(pos), mid = (i, a) => T[i * 9 + a] + T[i * 9 + 3 + a] + T[i * 9 + 6 + a];
+  walk(f.group, up); s = solid(pos); cache.set(f.key, s); return s;
+}
+// 一串三角形（每个 9 个数）→ 盒子树
+export function solid(pos) {
+  const T = Float32Array.from(pos), mid = (i, a) => T[i * 9 + a] + T[i * 9 + 3 + a] + T[i * 9 + 6 + a];
   const make = (id) => {
     const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (const i of id) for (let q = 0; q < 9; q++) { const w = T[i * 9 + q], a = q % 3; if (w < b[a]) b[a] = w; if (w > b[a + 3]) b[a + 3] = w; }
     if (id.length <= 8) return { b, id }; let a = 0; for (let q = 1; q < 3; q++) if (b[q + 3] - b[q] > b[a + 3] - b[a]) a = q;
     id.sort((p, q) => mid(p, a) - mid(q, a)); const h = id.length >> 1; return { b, l: make(id.slice(0, h)), r: make(id.slice(h)) };
   };
-  s = { T, root: T.length ? make(Array.from({ length: T.length / 9 }, (_, i) => i)) : null }; cache.set(f.key, s); return s;
+  return { T, root: T.length ? make(Array.from({ length: T.length / 9 }, (_, i) => i)) : null };
 }
 // 从 o 往 d 走一段（d 的长度就是要走的路），先碰到哪个面；带回走了几成和朝向自己的法线
 const stack = [];

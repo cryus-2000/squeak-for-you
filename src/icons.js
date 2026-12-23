@@ -133,7 +133,6 @@ export const shade = (hamster) => svg(`<g stroke="none" fill="currentColor"><cir
 Object.assign(ICONS, {
   wand: svg('<path d="M4 29 21 7" stroke-width="2.6"/><path d="M21 7q7 1 6 8" stroke-width="1.7"/><path d="M27 15q-5 3-3 9 5-2 3-9Z" fill="#e39a7c"/><path d="M27 15q-1 6 4 8 1-6-4-8Z" fill="#f3cf8f"/><path d="M27 15q-3 5 1 11 3-6-1-11Z" fill="#a5b985"/><circle cx="27" cy="14.5" r="2" fill="#f0bb54" stroke-width="1.5"/>'),
   tissue: svg('<path d="M10 15Q8 6 13 3q3 3 6 0 5 4 3 12Z" fill="#fffaf0"/><path d="M14 13q-1-4 1-6m4 6q1-3 0-6" stroke-width="1.4"/><path d="M3 15h26v12q0 2-2 2H5q-2 0-2-2Z" fill="#e6a28a"/><path d="M8 15h16" stroke="#8f4f3c" stroke-width="3"/><path d="M8 22h4m4 0h4m4 0h1" stroke="#fff0da"/>'),
-  knock: svg('<path d="M4 9v20m6-20v20M16 9v20M2 13h16M2 25h16" stroke-width="2.4"/><path d="M21 14q3 4 0 9m4-12q5 7 0 15" stroke="#c9694a" stroke-width="2.4"/>'),
   note: svg('<path d="M6 4h20v21l-5 4H6Z" fill="#ffe9ad"/><path d="M26 25h-5v4" fill="#f0c978"/><path d="m10 11 2 2 3-4m3 2h4M10 19l2 2 3-4m3 2h4" stroke-width="1.9"/>'),
   book: svg('<path d="M7 3h17q2 0 2 2v22q0 2-2 2H7q-2 0-2-2V5q0-2 2-2Z" fill="#dc8f73"/><path d="M10 3v26" stroke-width="1.7"/><path d="M14 9h8v6h-8Z" fill="#fff3dc" stroke-width="1.6"/><path d="M21 29v-7l-2 1.500-2-1.500v7" fill="#a8b883" stroke-width="1.5"/>'),
   tin: svg('<path d="M4 13h24v13q0 3-3 3H7q-3 0-3-3Z" fill="#a9bd8a"/><path d="M3 9q0-3 3-3h20q3 0 3 3v4H3Z" fill="#c7d3a4"/><path d="M16 26q-7-4-5-8 3-3 5 1 2-4 5-1 2 4-5 8Z" fill="#ee9d86" stroke-width="1.5"/><path d="M8 9.500h6" stroke="#f3f6df"/>'),
@@ -155,4 +154,49 @@ Object.assign(ICONS, {
   scale: svg('<path d="M10 11q0-7 6-7t6 7Z" fill="#e3b083"/><path d="M4 12q12 3 24 0" stroke-width="2.6"/><path d="M16 14v4"/><path d="M8 18h16q4 0 4 4v4q0 3-3 3H7q-3 0-3-3v-4q0-4 4-4Z" fill="#cfe0dc"/><path d="M10 21.500h12v4H10Z" fill="#fff8e6" stroke-width="1.6"/>'),
   pouch: svg('<path d="M4 18Q5 6 16 6t12 12q3 9-6 9-3 2-6 2t-6-2q-9 0-6-9Z" fill="#e8b277"/><path d="M4 19q5-3 9 2-1 6-5 6-5-1-4-8Zm24 0q-5-3-9 2 1 6 5 6 5-1 4-8Z" fill="#fff0d9" stroke-width="1.5"/><circle cx="11.5" cy="14" r="1.6" fill="currentColor" stroke="none"/><circle cx="20.5" cy="14" r="1.6" fill="currentColor" stroke="none"/><path d="M14.500 19h3l-1.500 2Z" fill="#e58a7d" stroke-width="1.3"/>'),
   tickle: svg('<path d="M3 24Q3 13 13 13q8 0 8 11Z" fill="#e3b083"/><path d="M17 15q-1-4 2-4t3 4q6 3 6 7 0 3-6 2h-5" fill="#e3b083"/><path d="M4 24q-4 5 4 5" stroke-width="1.8"/><path d="m22 18 2 1.200" stroke-width="2.2"/><path d="M5 10q1.500-3 3 0t3-1M7 5q1.500-3 3 0t3-1" stroke="#c9694a" stroke-width="2.2"/>'),
+});
+
+// 图鉴小知识的插图，一页一幅。没翻开的那页，同一幅只留铅笔线
+const ART = { r: '#e3b083', b: '#a9a3a8', c: '#fbeed8', d: '#8f7463' };
+// 正脸一只：x y 是脸中间，k 大小，a 歪多少度，eyes 眼睛画成什么样
+const mug = (x, y, k, fill, a = 0, eyes = 'dot') => `<g transform="translate(${x} ${y}) rotate(${a}) scale(${k})"><circle cx="-9" cy="-10" r="6.500" fill="${fill}"/><circle cx="9" cy="-10" r="6.500" fill="${fill}"/><circle cx="-9" cy="-9.500" r="3" fill="#f6b49f" stroke="none"/><circle cx="9" cy="-9.500" r="3" fill="#f6b49f" stroke="none"/><path d="M-12-3Q-9-13 0-13T12-3Q15 9 5 10.500 2 13 0 13t-5-2.500Q-15 9-12-3Z" fill="${fill}"/>${{
+  dot: '<circle class="ink" cx="-5.500" cy="-1" r="1.700"/><circle class="ink" cx="5.500" cy="-1" r="1.700"/>',
+  nap: '<path d="M-8-1q2.500 2.500 5 0m6 0q2.500 2.500 5 0"/>',
+  big: '<circle cx="-6" cy="-1.500" r="4.600" fill="#fff9ed"/><circle cx="6" cy="-1.500" r="4.600" fill="#fff9ed"/><circle class="ink" cx="-6" cy="-1.500" r="2.600"/><circle class="ink" cx="6" cy="-1.500" r="2.600"/>',
+}[eyes]}<path d="M-10 3.500-16 2m6 4-6 1.500M10 3.500 16 2m-6 4 6 1.500" stroke-width="1"/><ellipse cx="0" cy="4" rx="2" ry="1.500" fill="#e6867c" stroke-width="1.200"/><path d="M0 5.500V7m-2.500.500q1.500 1.500 2.500-.500 1 2 2.500.500" stroke-width="1.200"/><g stroke="none" fill="#fd9e87"><ellipse class="blush" cx="-8.500" cy="4" rx="2" ry="1.300"/><ellipse class="blush" cx="8.500" cy="4" rx="2" ry="1.300"/></g></g>`;
+// 侧着身子一只，脸朝右；k 取负就朝左
+const run = (x, y, k, fill, more = '') => `<g transform="translate(${x} ${y}) scale(${k} ${Math.abs(k)})"><path d="M-13 5Q-24 9-27 0"/><path d="M-14 7Q-17-8-2-9q5 0 8 2 8 0 12 7 1 4-5 5l-4 2Z" fill="${fill}"/><circle cx="4.500" cy="-8" r="4.200" fill="${fill}"/><circle class="ink" cx="10.500" cy="-2" r="1.500"/><path d="M-9 7v3m5-3v3M6 7v3m4-4 1 3"/>${more}</g>`;
+const kernel = (x, y, a = 0, k = 1) => `<path transform="translate(${x} ${y}) rotate(${a}) scale(${k})" d="M0-7Q6 0 0 6-6 0 0-7Z" fill="#c88b58"/>`;
+const ground = '<path d="M6 53q26-4 52 0"/>';
+const art = (s) => svg(s, 64);
+export const SKETCH = {
+  brux: art(`${mug(32, 34, 1.5, ART.r, -5, 'nap')}<path d="M28.500 46.500v6h3.500v-6m0 0v6h3.500v-6" fill="#ffd98f" stroke-width="1.700"/><path d="M5 24q3-4 0-8m5 10q4-6 0-12M59 24q-3-4 0-8m-5 10q-4-6 0-12" stroke="#c9694a"/>`),
+  boggle: art(`${mug(32, 36, 1.6, ART.b, 4, 'big')}<path d="M14 25l-6-3m7-3-4-5m39 11 6-3m-7-3 4-5" stroke="#c9694a"/>`),
+  tickle: art(`${run(29, 40, 1.35, ART.r)}${ground}<path d="M18 17q3-6 6 0t6-2m-9-8q3-6 6 0t6-2" stroke="#c9694a"/>`),
+  wash: art(`${mug(32, 31, 1.45, ART.c, -4, 'nap')}<path d="M17 47q-3-9 5-11 5 3 2 10m23 1q3-9-5-11-5 3-2 10" fill="#f6b49f"/><circle cx="53" cy="17" r="4" fill="#c7e6e8"/><circle cx="10" cy="22" r="3" fill="#c7e6e8"/><circle cx="57" cy="27" r="2" fill="#c7e6e8"/>`),
+  groom: art(`${mug(22, 41, 1.12, ART.c, 8, 'nap')}${mug(43, 33, 1.12, ART.b, -20)}<path d="M20 19q-6-4-4-7 3-3 5 1 2-4 5-1 2 4-6 7Z" fill="#ee9d86"/>`),
+  play: art(`${mug(33, 20, 1.05, ART.d, -8)}${mug(31, 45, 1.05, ART.c, 172)}<path d="M9 34q-4-5 0-10m46 22q4-5 0-10" stroke="#c9694a"/>`),
+  chase: art(`${run(46, 28, 0.82, ART.r)}${run(24, 42, 0.95, ART.d)}<path d="M4 30h10M6 24h6m18 30h26" />`),
+  greet: art(`${run(18, 40, 0.98, ART.r)}${run(47, 40, -0.98, ART.b)}<path d="M4 51q28-4 56 0"/><path d="M29 24q-1-4 2-6m4 6q1-4-1-7" stroke="#c9694a"/>`),
+  huddle: art(`${mug(32, 21, 0.92, ART.c, 4, 'nap')}${mug(18, 38, 0.98, ART.b, -12, 'nap')}${mug(45, 39, 0.98, ART.r, 11, 'nap')}<path d="M4 48q28 16 56 0-2 11-28 11T4 48Z" fill="#f6abba"/>`),
+  steal: art(`${mug(17, 38, 1.1, ART.r, -14)}${mug(48, 38, 1.1, ART.d, 14)}${kernel(32, 41, 90, 1.3)}<path d="M26 21l-5-5m17 5 5-5M32 19v-7" stroke="#c9694a"/>`),
+  carry: art(`${run(26, 40, 1.2, ART.d)}${kernel(49, 40, 80, 1.3)}${ground}<path d="M5 26h8m-6-6h5"/>`),
+  peek: art(`<g>${mug(32, 26, 1.35, ART.r)}</g><path d="M8 34h48v21H8Z" fill="#d8ab74"/><path d="M18 34q0 6 4 6t4-6m12 0q0 6 4 6t4-6" fill="#f4b8a4"/>`),
+  learn: art(`<path d="M15 57V38q-8-9-3-14 4-3 6 2-2-13 4-13 5 0 5 11 1-12 7-11 5 1 2 13 5-7 8-3 3 5-6 15v19Z" fill="#f3ac91"/><path d="m43 45 6 6 10-13" stroke="#7d9360" stroke-width="3.500"/>`),
+  stand: art(`<path d="M46 53q12 3 13-9"/><path d="M20 56q-2-26 4-31h15q7 6 6 31Z" fill="${ART.r}"/><path d="M26 54q-2-18 6-21 8 3 6 21Z" fill="${ART.c}" stroke="none"/><path d="M23 34l5 6m14-6-5 6"/>${mug(32, 19, 1.05, ART.r)}${ground}`),
+  whisker: art(`${mug(32, 34, 1.55, ART.b)}<path d="M21 42 3 35m18 10L4 49m18-1L8 58M43 42l18-7m-18 10 17 4m-18-1 14 10" stroke-width="1.500"/>`),
+  dig: art(`${run(33, 34, 1.15, ART.r)}<path d="M4 47q12-9 24 2 14 5 32-1v9H4Z" fill="#a9825c"/><circle cx="11" cy="30" r="2" fill="#a9825c"/><circle cx="6" cy="37" r="1.500" fill="#a9825c"/><circle cx="17" cy="23" r="1.500" fill="#a9825c"/>`),
+  gnaw: art(`<path d="M5 47 48 22q6-2 8 2t-3 7L10 56q-5 1-7-3t2-6Z" fill="#b98352"/><path d="M39 27l-1-14m1 0q-9-1-9-8 9 0 9 8Zm0 0q1-8 9-9 1 8-9 9Z" fill="#a6b783"/><path d="M24 37q4 0 3 5 5-1 5 4" fill="#f3dcb4"/><path d="M12 46l5 3"/>`),
+  nest: art(`<path d="M6 36q26 14 52 0-1 20-26 20T6 36Z" fill="#ecd09a"/><path d="M14 38q-3-16 8-14 3-10 11-3 9-6 11 4 10 0 6 13-18 9-36 0Z" fill="#fffaf0"/><path d="M22 26q1 6 6 7m5-11q0 6-3 9m13-6q-1 6-7 8" stroke-width="1.500"/>`),
+  hide: art(`<path d="M9 28h46v28H9Z" fill="#dcae78"/><path d="M9 28 3 18l22-3 7 13 7-13 22 3-6 10" fill="#edc794"/><path d="M20 56V46q0-10 12-10t12 10v10Z" fill="#6d4a35"/><circle cx="27" cy="46" r="2.600" fill="#fff6e0" stroke="none"/><circle cx="37" cy="46" r="2.600" fill="#fff6e0" stroke="none"/>`),
+  sleep: art(`<path d="M52 46q8-6 6-15"/><path d="M8 50q-3-24 22-25 24 1 23 25Z" fill="${ART.b}"/>${mug(21, 42, 0.98, ART.b, -16, 'nap')}<path d="M4 52h56"/><path d="M34 14h8l-8 8h8m7-17h6l-6 6h6" stroke="#c9694a"/>`),
+  pouch: art(`<circle cx="18" cy="17" r="6" fill="${ART.r}"/><circle cx="46" cy="17" r="6" fill="${ART.r}"/><path d="M14 27Q18 11 32 11t18 16q12 8 9 18-3 12-16 9-5 4-11 4t-11-4Q8 57 5 45 2 35 14 27Z" fill="${ART.r}"/><path d="M6 43q7-9 17-2 1 12-7 13-10-1-10-11Zm52 0q-7-9-17-2-1 12 7 13 10-1 10-11Z" fill="${ART.c}"/><circle class="ink" cx="24" cy="29" r="2.600"/><circle class="ink" cx="40" cy="29" r="2.600"/><ellipse cx="32" cy="37" rx="3" ry="2.200" fill="#e6867c"/><path d="M32 39v3m-4 .500q3 2 4-.500 1 2.500 4 .500"/>`),
+  hoard: art(`<path d="M5 54q7-24 27-26 20 2 27 26Z" fill="#ecd09a"/>${kernel(21, 47, 30, 1.2)}${kernel(33, 49, -20, 1.2)}${kernel(44, 47, 60, 1.2)}${kernel(27, 38, -50, 1.2)}${kernel(38, 37, 25, 1.2)}${kernel(32, 26, 80, 1.2)}<path d="M4 55h56"/>`),
+  bath: art(`<path d="M4 40h56l-5 16H9Z" fill="#cfe0dc"/><path d="M8 41q24-10 48 0Z" fill="#ecdcb8"/>${mug(32, 27, 1.1, ART.c, 168, 'nap')}<path d="M4 40h56"/><circle cx="12" cy="25" r="1.500" fill="#d6bd8c"/><circle cx="17" cy="15" r="1.500" fill="#d6bd8c"/><circle cx="51" cy="19" r="1.500" fill="#d6bd8c"/><circle cx="55" cy="29" r="1.500" fill="#d6bd8c"/>`),
+  wheel: art(`<path d="M32 32 18 59h28Z" fill="#d8ab74"/><circle cx="32" cy="29" r="25" fill="#fffaf0"/><circle cx="32" cy="29" r="20.500" stroke-width="1.500"/>${run(33, 38, 0.95, ART.r)}`),
+};
+Object.assign(ICONS, {
+  prev: svg('<path d="M20 6 10 16l10 10" stroke-width="2.8"/>'), next: svg('<path d="m12 6 10 10-10 10" stroke-width="2.8"/>'),
+  album: svg('<path d="M16 7Q10 3 3 5v21q7-2 13 2 6-4 13-2V5q-7-2-13 2Z" fill="#fff3dc"/><path d="M16 7v21"/><path d="M3 5q7-2 13 2v21q-6-4-13-2Z" fill="#a9bd8a"/><path d="M20.500 17.500q2.500-4 5 0 .600 2.500-2.500 2-3.100.500-2.500-2Z" fill="#dc8f67" stroke-width="1.300"/><g class="ink"><circle cx="20.500" cy="13.500" r="1.200"/><circle cx="23" cy="12" r="1.200"/><circle cx="25.500" cy="13.500" r="1.200"/></g><path d="M6.500 11h6m-6 5h4" stroke="#f6f8e6"/>'),
+  shout: svg('<circle cx="8" cy="10" r="4" fill="#e3b083"/><circle cx="19" cy="10" r="4" fill="#e3b083"/><path d="M5 17Q7 9 13.500 9T22 17q2 8-5 9-3.500 2-7 0-7-1-5-9Z" fill="#e3b083"/><g class="ink"><circle cx="10" cy="17" r="1.200"/><circle cx="17" cy="17" r="1.200"/></g><path d="M12 21h3l-1.500 2Z" fill="#e6867c" stroke-width="1.300"/><path d="M25 8q2-1 3-4m-2 9h5m-5 5q3 0 4 3" stroke="#c9694a" stroke-width="2.200"/>'),
 });

@@ -4,10 +4,11 @@ import { createSound } from '../audio.js';
 import { WHO_KEY, isStale, loadSave, writeSave } from '../store.js';
 import { HOMES, PETS } from '../pets.js';
 import { ICONS } from '../icons.js';
-import { PARCEL } from '../sim/copy.js';
+import { PARCEL, TIN } from '../sim/copy.js';
 import { createThumbs } from './thumbs.js';
 import { createHomeView } from './homeview.js';
 import { createCloseView } from './closeview.js';
+import { createAlbum } from './album.js';
 import { face, markup, nextUp } from './markup.js';
 
 const { max, min, round } = Math;
@@ -25,7 +26,7 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
   const $ = (q) => root.querySelector(q), all = (q) => [...root.querySelectorAll(q)];
   const motion = matchMedia('(prefers-reduced-motion:reduce)');
   const save = loadSave(), known = Object.keys(save.gifts).length;
-  let view = 'home', moving = false, wordTimer, noteTimer, notes = [], noteUntil = 0, warned = false, newGift = false, newDiary = false, ready = false, stale = false, hushed = 0, gated = true, line = '', wipe = 0;
+  let view = 'home', moving = false, wordTimer, noteTimer, notes = [], noteUntil = 0, warned = false, newGift = false, newDiary = false, newPage = false, ready = false, stale = false, hushed = 0, gated = true, line = '', wipe = 0;
 
   const text = (q, t) => { const e = $(q); if (e.textContent !== t) e.textContent = t; };
   function word(t, ms = 1650) { clearTimeout(wordTimer); text('#word', t); $('#word').classList.toggle('shown', !!t); $('#word').classList.toggle('long', t.length > 7); if (t) wordTimer = setTimeout(() => $('#word').classList.remove('shown'), ms); }
@@ -61,7 +62,14 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
     onDiary: () => { if (ready) { newDiary = true; badges(); } },
     onGift: (g) => { newGift ||= g.first; if (ready) { sound.play('bell', null, 0.5); badges(); } },
     onLevel: (i) => { if (ready) close.leveled(i); },
+    onPage: (p) => ready && turned(p),
   });
+  // 图鉴翻开了新的一页：手上空着、窝在眼前的时候才说。说不成就回 false，它过会儿再来
+  function turned(p) {
+    if (view !== 'home' || moving || home.busy || noteUntil > performance.now() || root.querySelector('dialog[open]')) return false;
+    newPage = true; badges(); sound.play('page', null, 0.4); note(p.text, 7000, 0, `<span class="leafed">${ICONS.album}</span>`, () => readUp(p.count > 1 ? undefined : p.key));
+  }
+  const readUp = (key) => { newPage = false; badges(); album.open('habits', key); };
   let queued = false;
   const later = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; ui.refresh(); }); } };
 
@@ -93,6 +101,8 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
   };
   const home = createHomeView({ renderer, canvas, lite, sim, sound, ui });
   const close = createCloseView({ renderer, canvas, lite, sim, sound, ui });
+  const album = createAlbum({ ui, sim, sound }); ui.album = album;
+  $('#guidebook').onclick = () => { const s = newPage ? 'habits' : undefined; newPage = false; badges(); album.open(s); };
 
   // 到了几只、开了几间、下一位是谁
   function who() {
@@ -166,7 +176,7 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
     b.setAttribute('aria-label', `照看${home.home.data.name}：${Object.entries(LEVEL).map(([k, l]) => l[0] + amount(k, c[k])).join('，')}`); b.title = '照看一下';
   }
   function badges() {
-    $('#today .dot').hidden = !sim.today().some((q) => q.done && !q.taken); $('#gifts .dot').hidden = !newGift; $('#diary .dot').hidden = !newDiary;
+    $('#today .dot').hidden = !sim.today().some((q) => q.done && !q.taken); $('#gifts .dot').hidden = !newGift; $('#diary .dot').hidden = !newDiary; $('#guidebook .dot').hidden = !newPage;
   }
   function keepFocus(box, draw) { const a = document.activeElement, k = box.contains(a) ? a.dataset.k : ''; draw(); if (k) box.querySelector(`[data-k="${k}"]:not(:disabled)`)?.focus({ preventScroll: true }) ?? box.closest('dialog').querySelector('.shut').focus({ preventScroll: true }); }
 
@@ -209,7 +219,7 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
     const list = sim.gifts(), found = list.filter((g) => g.found), cur = list.find((g) => g.key === sel) || null, box = $('#giftsBox .body');
     const line = cur ? (cur.found ? `<b>${cur.name}</b>${cur.count > 1 ? `，攒了 ${cur.count} 份` : ''}。${cur.text}<small>头一回是${PETS[cur.pet].name}送的，${dayName(cur.day)}</small>` : '还没见过。跟它们再熟一点，会有谁叼来的。') : found.length ? '点一样看看是谁送的。' : '还是空的。熟了以后，它们会叼东西来给你。';
     keepFocus(box, () => {
-      box.innerHTML = `<p class="told" role="status">${line}</p><div class="tray">${list.map((g) => `<button data-k="${g.key}" aria-pressed="${g.key === sel}" aria-label="${g.name}">${g.found ? ui.thumbs.img('gift', g.key) : '<span class="blank">?</span>'}${g.count > 1 ? `<small>${g.count}</small>` : ''}</button>`).join('')}</div><p class="playHelp">${found.length} / ${list.length}</p>`;
+      box.innerHTML = `<p class="told" role="status">${line}</p><div class="tray">${list.map((g) => `<button data-k="${g.key}" aria-pressed="${g.key === sel}" aria-label="${g.name}">${g.found ? ui.thumbs.img('gift', g.key) : '<span class="blank">?</span>'}${g.count > 1 ? `<small>${g.count}</small>` : ''}</button>`).join('')}</div><p class="playHelp">${found.length} / ${list.length}<br>${TIN}</p>`;
       box.querySelectorAll('.tray button').forEach((b) => (b.onclick = () => drawGifts(b.dataset.k)));
     });
   }
@@ -224,7 +234,7 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
         <div class="row"><b>音效</b><button data-set class="switch" data-k="mute" role="switch" aria-checked="${on}" aria-label="音效"></button></div>
         <details><summary>怎么玩</summary><div class="howto">
           <p><b>摸</b>按住一只来回划。想摸得细，点底下的“摸摸${PETS[save.which].name}”，或者双击任意一只，抱到跟前来。</p><p><b>卡片</b>点一下某一只，看它的脾气、喜好和跟你熟不熟。</p><p><b>看</b>空地上拖着转，两指捏合或滚轮拉近，两指一起拖或右键拖着平移。</p>
-          <p><b>照看</b>点粮碗添粮，点水壶换水。换垫料点左上角那一排小图标。</p><p><b>新来的</b>摸摸、添粮、陪着玩，都会让下一位早点到。门口的小纸箱动了，点一下打开。</p><p><b>键盘</b>方向键转，加减号缩放，0 回正，方括号键换一只，空格摸，回车抱到跟前，Esc 放下手里的东西。</p><button data-k="guide">再看一遍引导</button></div></details>
+          ${sim.floors().built > 1 ? '<p><b>楼层</b>右边的按钮看哪一层，再点一下看回整栋。布置里能把家具拖到楼层按钮上搬上搬下，也能收起一层。</p>' : ''}<p><b>照看</b>点粮碗添粮，点水壶换水。换垫料点左上角那一排小图标。</p><p><b>图鉴</b>右上角那本小册子。看见它们做了什么，对应的一页就会翻开。</p><p><b>新来的</b>摸摸、添粮、陪着玩，都会让下一位早点到。门口的小纸箱动了，点一下打开。</p><p><b>键盘</b>方向键转，加减号缩放，0 回正，方括号键换一只，${sim.floors().built > 1 ? '1、2、3 看哪一层，' : ''}空格摸，回车抱到跟前，Esc 放下手里的东西。</p><button data-k="guide">再看一遍引导</button></div></details>
         <details><summary>声音是哪儿来的</summary><div class="credits"><p>全是真实录音，裁短、调过响度。</p>
           <p>“<a href="https://freesound.org/people/Sabacky/sounds/824747/" target="_blank" rel="noopener">Wood Shavings Crackling and Handling</a>”，Sabacky，<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>：钻垫料、刨垫料、倒粮、扯纸巾。有裁切。</p>
           <p>“<a href="https://freesound.org/people/youandbiscuitme/sounds/258249/" target="_blank" rel="noopener">wooden object set on table 6</a>”，youandbiscuitme，<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>：放家具、小秤、瓜子入账。有裁切和变速。</p>
@@ -306,14 +316,14 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
   function enter() {
     if (!gated || !$('#enter')) return;
     gated = false; ready = true; ui.touchedAt = performance.now(); root.classList.remove('gate'); gate.classList.add('gone'); gate.inert = true; setTimeout(() => gate.remove(), 700);
-    home.say(sim.visit()); home.home.showcase(false); ui.refresh(); early.forEach((t) => note(t));
+    home.say(sim.visit()); home.home.showcase(false); home.entered(); ui.refresh(); early.forEach((t) => note(t));
     if (Object.keys(save.gifts).length > known) { newGift = true; badges(); }
     persist(); canvas.focus({ preventScroll: true }); // 用键盘进来的，方括号、空格马上就能用
   }
   let beat = 0, left = 0, said = 0;
   return Object.assign(ui, {
     begin, opened, enter, home, close,
-    warm: () => close.warm(),
+    warm: () => home.prepare(true) || close.warm() || home.prepare(), // 特写备好了，再备楼上的木料
     frame(now, dt) {
       if (view === 'home') home.frame(dt); else close.frame(now);
       if ((beat += dt) > 2) { beat = 0; sim.tick(2, gated); if (save.auto && isNight() !== lastNight) light(); if (view === 'home') { pill(); ui.guide(); } if (gated && $('#enter') && (said += 2) > 8) { said = 0; tell(sim.hello(home.home.pets).line); } }
