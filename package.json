@@ -1,0 +1,7 @@
+{
+  "name": "squeak-for-you",
+  "private": true,
+  "version": "2.0.0",
+  "scripts": { "build": "node build.cjs", "dev": "node build.cjs --dev", "test": "node test/sim.test.cjs" },
+  "devDependencies": { "esbuild": "^0.25.0", "three": "0.180.0" }
+}

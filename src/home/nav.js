@@ -1,0 +1,105 @@
+// 走路用的地图：家具和围栏的距离场、寻路、拉直、圆角。
+export class Nav {
+  constructor(size, solids, cell = 0.2) {
+    this.size = size; this.cell = cell; this.solids = solids;
+    this.nx = Math.floor(size[0] / cell) + 1; this.nz = Math.floor(size[1] / cell) + 1;
+    this.d = new Float32Array(this.nx * this.nz);
+    for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) this.d[j * this.nx + i] = this.clearance(this.X(i), this.Z(j));
+  }
+  // 再添几件家具：只跟新来的比一遍，不用整张重算
+  plus(solids) {
+    const n = Object.create(Nav.prototype); Object.assign(n, this, { solids: [...this.solids, ...solids], d: Float32Array.from(this.d) });
+    for (let j = 0; j < n.nz; j++) for (let i = 0; i < n.nx; i++) for (const s of solids) { const k = j * n.nx + i, q = rectDistance(s, n.X(i), n.Z(j)); if (q < n.d[k]) n.d[k] = q; }
+    return n;
+  }
+  X(i) { return -this.size[0] / 2 + i * this.cell; }
+  Z(j) { return -this.size[1] / 2 + j * this.cell; }
+  clearance(x, z) {
+    let c = Math.min(this.size[0] / 2 - Math.abs(x), this.size[1] / 2 - Math.abs(z));
+    for (const s of this.solids) c = Math.min(c, rectDistance(s, x, z));
+    return c;
+  }
+  // 把圆推出家具和围栏，返回位移
+  push(x, z, r, skip) {
+    let ox = 0, oz = 0;
+    for (const s of this.solids) {
+      if (skip && s.f === skip) continue;
+      const c = Math.cos(s.a), n = Math.sin(s.a), dx = x + ox - s.x, dz = z + oz - s.z;
+      const lx = dx * c - dz * n, lz = dx * n + dz * c;
+      const qx = Math.max(-s.w, Math.min(s.w, lx)), qz = Math.max(-s.d, Math.min(s.d, lz));
+      let ex = lx - qx, ez = lz - qz, d = Math.hypot(ex, ez), m;
+      if (d >= r) continue;
+      if (d > 1e-5) { m = (r - d) / d; ex *= m; ez *= m; }
+      else if (s.w - Math.abs(lx) < s.d - Math.abs(lz)) { ex = Math.sign(lx || 1) * (s.w - Math.abs(lx) + r); ez = 0; }
+      else { ez = Math.sign(lz || 1) * (s.d - Math.abs(lz) + r); ex = 0; }
+      ox += ex * c + ez * n; oz += -ex * n + ez * c;
+    }
+    const hx = this.size[0] / 2 - r, hz = this.size[1] / 2 - r;
+    ox += Math.max(-hx, Math.min(hx, x + ox)) - x - ox; oz += Math.max(-hz, Math.min(hz, z + oz)) - z - oz;
+    return [ox, oz];
+  }
+  nearest(x, z, r, others = []) {
+    let best = -1, bd = 1e9;
+    for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) {
+      const k = j * this.nx + i; if (this.d[k] < r) continue;
+      const q = (this.X(i) - x) ** 2 + (this.Z(j) - z) ** 2;
+      if (q < bd && !others.some((o) => Math.hypot(o.x - this.X(i), o.z - this.Z(j)) < o.r + r)) { bd = q; best = k; }
+    }
+    return best;
+  }
+  path(from, to, r, others = []) {
+    const { nx, nz } = this, a = this.nearest(from.x, from.z, r), b = this.nearest(to.x, to.z, r);
+    if (a < 0 || b < 0) return null;
+    const free = new Uint8Array(nx * nz);
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const k = j * nx + i; if (this.d[k] < r) continue;
+      const x = this.X(i), z = this.Z(j);
+      free[k] = others.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r) ** 2 && (o.x - from.x) ** 2 + (o.z - from.z) ** 2 > (o.r + r) ** 2 * 0.8) ? 0 : 1;
+    }
+    free[a] = 1; if (!free[b]) return null;
+    const g = new Float32Array(nx * nz).fill(1e9), prev = new Int32Array(nx * nz).fill(-1), heap = [];
+    const h = (k) => Math.hypot((k % nx) - (b % nx), Math.floor(k / nx) - Math.floor(b / nx));
+    const put = (k, f) => { let i = heap.length; heap.push([f, k]); while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= f) break; heap[i] = heap[p]; i = p; heap[i] = [f, k]; } };
+    const pop = () => { const t = heap[0], e = heap.pop(); if (heap.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= e[0]) break; heap[i] = heap[c]; i = c; } heap[i] = e; } return t[1]; };
+    g[a] = 0; put(a, h(a));
+    while (heap.length) {
+      const k = pop(); if (k === b) break;
+      const i = k % nx, j = (k - i) / nx;
+      for (let dj = -1; dj < 2; dj++) for (let di = -1; di < 2; di++) {
+        if (!di && !dj) continue;
+        const x = i + di, z = j + dj; if (x < 0 || z < 0 || x >= nx || z >= nz) continue;
+        const q = z * nx + x; if (!free[q] || (di && dj && (!free[j * nx + x] || !free[z * nx + i]))) continue;
+        const c = g[k] + Math.hypot(di, dj) * (1 + 0.5 * Math.max(0, 1 - (this.d[q] - r) / 0.5));
+        if (c < g[q] - 1e-4) { g[q] = c; prev[q] = k; put(q, c + h(q)); }
+      }
+    }
+    if (prev[b] < 0 && a !== b) return null;
+    const pts = []; for (let k = b; k >= 0; k = prev[k]) pts.push({ x: this.X(k % nx), z: this.Z(Math.floor(k / nx)) });
+    pts.reverse();
+    pts[0] = { x: from.x, z: from.z };
+    if (this.clearance(to.x, to.z) >= r - 0.1) pts.push({ x: to.x, z: to.z });
+    const clear = (p, q) => { const n = Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / 0.1); for (let i = 1; i < n; i++) { const x = p.x + ((q.x - p.x) * i) / n, z = p.z + ((q.z - p.z) * i) / n; if (this.clearance(x, z) < r - 0.02 || others.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r) ** 2 * 0.96)) return false; } return true; };
+    const out = [pts[0]]; let i = 0;
+    while (i < pts.length - 1) { let j = pts.length - 1; while (j > i + 1 && !clear(pts[i], pts[j])) j--; out.push(pts[j]); i = j; }
+    return round(round(out));
+  }
+}
+function round(p) {
+  if (p.length < 3) return p;
+  const out = [p[0]];
+  for (let i = 1; i < p.length - 1; i++) {
+    for (const [o, s] of [[p[i - 1], 1], [p[i + 1], 1]]) {
+      const l = Math.hypot(o.x - p[i].x, o.z - p[i].z), t = Math.min(0.3, 0.45 / (l || 1)) * s;
+      out.push({ x: p[i].x + (o.x - p[i].x) * t, z: p[i].z + (o.z - p[i].z) * t });
+    }
+  }
+  out.push(p[p.length - 1]);
+  return out;
+}
+export function rectDistance(s, x, z) {
+  const c = Math.cos(s.a), n = Math.sin(s.a), dx = x - s.x, dz = z - s.z;
+  const lx = Math.abs(dx * c - dz * n) - s.w, lz = Math.abs(dx * n + dz * c) - s.d;
+  return Math.hypot(Math.max(lx, 0), Math.max(lz, 0)) + Math.min(0, Math.max(lx, lz));
+}
+// 局部 → 世界（绕 y 转 a）
+export const toWorld = (f, u, x, z) => { const c = Math.cos(f.a), s = Math.sin(f.a); return { x: f.x + (x * c + z * s) * u, z: f.z + (-x * s + z * c) * u }; };

@@ -1,0 +1,762 @@
+:root {
+  color-scheme: light;
+  --ink: #513327;
+  --muted: #806250;
+  --accent: #b9563d;
+  --hand: 'STKaiti','Kaiti SC',KaiTi,'Songti SC','Noto Serif SC',serif;
+  --edge: clamp(20px,3.05vw,54px);
+  --top: max(env(safe-area-inset-top), clamp(22px,4vh,44px));
+  --bottom: max(env(safe-area-inset-bottom), clamp(22px,4vh,48px));
+  --left: max(env(safe-area-inset-left), var(--edge));
+  --right: max(env(safe-area-inset-right), var(--edge));
+}
+html, body {
+  margin: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none;
+  background: #f0dcbf; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+}
+#stage {
+  position: fixed; inset: 0; display: block; width: 100%; height: 100%;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+#stage { outline:none; }
+:root[data-keys] #stage:focus { outline: 3px solid #bd6245; outline-offset: -5px; }
+#loft {
+  --milk: #fff8eaf5;
+  --rim: #fff9efde;
+  --shadow: 0 2px 3px #6334081a, 0 7px 20px #5c341622, inset 0 -2px 0 #cfb18540;
+  position: fixed; inset: 0; z-index: 1;
+  pointer-events: none; user-select: none; -webkit-user-select: none;
+  font: 500 15px/1.45 'PingFang SC','Microsoft YaHei',system-ui,sans-serif;
+  color: var(--ink); -webkit-tap-highlight-color: transparent;
+  background: linear-gradient(to top,#401a091f,transparent 18%),
+    radial-gradient(ellipse clamp(390px,41vw,720px) clamp(148px,26vh,300px) at top left,#fff3dbda 8%,#fff2d8a1 45%,transparent 100%);
+}
+#loft.night {
+  --milk: #fae7cded;
+  --rim: #fae6bcbb;
+  --shadow: 0 2px 4px #2814063d, 0 7px 24px #2b100a38, inset 0 -2px 0 #a2643540;
+  background: linear-gradient(to top,#23100929,transparent 18%),
+    radial-gradient(ellipse 450px 180px at top left,#29110b85,transparent);
+}
+#loft *, #loft *::before, #loft *::after { box-sizing: border-box; }
+#loft [hidden] { display: none !important; }
+#loft button, #loft input, #loft label, #loft dialog { pointer-events: auto; }
+#loft button {
+  appearance: none; color: inherit; font: inherit; background: transparent; border: 0;
+  padding: 0; min-height: 44px; min-width: 44px; border-radius: 99px; cursor: pointer;
+  touch-action: manipulation; display: inline-flex; justify-content: center; align-items: center;
+  white-space: nowrap; transition: transform .16s, background .16s, box-shadow .16s;
+}
+#loft button:focus-visible, #loft input:focus-visible { outline: solid 3px #97452d; outline-offset: 3px; }
+#loft button:active:not(:disabled) { transform: scale(.966); }
+#loft svg { width: 24px; height: 24px; flex-shrink: 0; display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+#loft .cream {
+  background: var(--milk);
+  border: 1px solid var(--rim); box-shadow: var(--shadow); border-radius: 99px;
+}
+#loft header, #loft footer { position: absolute; left: var(--left); right: var(--right); }
+#loft header { top: var(--top); display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+#loft .title { text-shadow: 0 0 8px #fff3d8, 0 1px 2px #fff3d8; }
+#loft h1, #loft h2 {
+  font: 700 clamp(36px,3.2vw,51px)/1.28 var(--hand);
+  display: flex; align-items: center; margin: 0; gap: 14px; letter-spacing: .045em;
+}
+#loft h1 svg { width: .92em; height: .92em; transform: rotate(-10deg); stroke-width: 1.7; }
+#loft #secret { display: block; margin: 6px 0 0 2px; font-size: clamp(14px,1.14vw,17px); letter-spacing: .05em; color:inherit; }
+#loft #secret:empty { display: none; }
+#loft.night .title { color: #fff4df; text-shadow: 0 2px 6px #341808; }
+#loft #kind {
+  font: 500 14px/1.3 'PingFang SC','Microsoft YaHei',sans-serif;
+  letter-spacing:.14em; padding-left:12px; margin-top:4px;
+  border-left:1px solid #946d54a6;
+}
+#loft.night #kind { border-color:#ffefd878; }
+#loft #name { position:relative; }
+#loft #name::after {
+  content:""; position:absolute; height:6px; left:-5%; bottom:2px;
+  width:108%; background:#de8852a6; border-radius:87% 34% 71% 50%;
+  transform:rotate(-3deg); z-index:-1;
+}
+#loft .title { isolation:isolate; }
+#loft .switches { display:flex; gap:9px; }
+#loft .round { width:48px; height:48px; background:#fffaedf2; }
+#loft .round svg { width:24px; height:24px; }
+#music[aria-pressed=true] .off,
+#mute[aria-pressed=true] .audible, #mute[aria-pressed=false] .silent,
+#lamp[aria-pressed=false] .dawn, #lamp[aria-pressed=true] .dusk { display: none; }
+#loft #word {
+  position: absolute; left: 50%; top: 15%; max-width: 90%;
+  padding: 7px 17px; white-space: nowrap; border-radius: 25px 25px 25px 6px;
+  font: 700 clamp(17px,1.6vw,23px)/1.4 var(--hand);
+  background: #fff8eafd; box-shadow: var(--shadow); color: #804332; opacity: 0;
+  transform: translate(-50%, -25%); transition: opacity .16s, transform .22s ease-out;
+}
+#loft #word.shown { opacity: 1; transform: translate(-50%, -50%); }
+#loft footer {
+  bottom:var(--bottom); display:grid;
+  grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  align-items:center; gap:16px;
+}
+#loft nav {
+  display:flex; gap:5px;
+  background:var(--milk); box-shadow:var(--shadow);
+  padding:6px 9px; border-radius:29px; border:1px solid var(--rim);
+  pointer-events:auto;
+}
+#loft .pet {
+  position:relative; width:clamp(66px,5.85vw,86px); height:75px;
+  display:flex; flex-direction:column; gap:0; border-radius:21px;
+}
+#loft .portrait svg { width:48px; height:48px; transition:transform .21s; }
+#loft .pet b { font-size:14px; font-weight:550; line-height:1.38; letter-spacing:.08em; }
+#loft .pet[aria-pressed=true] { background:#f8d9be; color:#783c26; }
+#loft .pet[aria-pressed=true] b { font-weight:700; }
+#loft .chosen { display:none; position:absolute; right:2px; top:1px; transform:rotate(10deg); }
+#loft .chosen svg { width:17px; height:17px; }
+#loft .pet[aria-pressed=true] .chosen { display:block; }
+#loft .viewpoint {
+  pointer-events: auto; justify-self: start; display: flex; align-items: center;
+  width: min(100%,222px); height: 54px; padding: 0 4px 0 18px;
+}
+#loft .viewpoint label { margin-right: 12px; flex: none; font-size: 14px; letter-spacing: .05em; }
+#loft #view {
+  height: 44px; flex: 1; width: 0; min-width: 44px; border-radius: 18px;
+  appearance: none; -webkit-appearance: none; cursor: ew-resize; touch-action: none;
+  margin: 0; padding: 0; border: none; background: radial-gradient(circle 4px at 50%,#bb9670 89%,transparent);
+}
+#view::-webkit-slider-runnable-track { height: 5px; border-radius: 4px; background: #bb967080; }
+#view::-webkit-slider-thumb {
+  appearance: none; width: 19px; height: 19px; margin-top: -7px; border-radius: 50%;
+  background: #c36a4c; border: 2px solid #fff3df; box-shadow: 0 1px 4px #82492f66;
+}
+#view::-moz-range-track { height: 5px; border-radius: 4px; background: #bb967080; }
+#view::-moz-range-thumb {
+  width: 15px; height: 15px; border-radius: 50%;
+  background: #c36a4c; border: 2px solid #fff3df; box-shadow: 0 1px 4px #82492f66;
+}
+#loft #resetView { margin-left: 4px; }
+#loft #resetView svg { width: 22px; height: 22px; }
+#loft .big {
+  position: relative; justify-self: end; gap: 8px; padding: 0 18px 0 13px;
+  height: 56px; font-size: 17px; font-weight: 600; letter-spacing: .06em;
+}
+#loft .big svg { width: 33px; height: 33px; }
+#loft .extras { display:flex; gap:10px; justify-self:end; }
+#loft #play { background:#94452f; color:#fff9eb; border:1px solid #863e29; }
+#loft #play svg { color:#663326; }
+#loft .dot { position: absolute; top: 2px; right: 6px; width: 13px; height: 13px; border: 2px solid #fff8e9; background: #d35232; border-radius: 50%; }
+
+#loft .sheet {
+  position: fixed; inset: auto var(--right) var(--bottom) auto; margin: 0;
+  max-width: calc(100% - var(--left) - var(--right)); width: 403px;
+  max-height: calc(100% - var(--top) - var(--bottom)); overflow-y: auto;
+  padding: 12px 18px 15px; border: 1px solid #fff7eb; border-radius: 28px;
+  background: #fff7e9; color: var(--ink); box-shadow: 0 14px 56px #42220c42;
+  font: inherit; overscroll-behavior: contain;
+}
+#loft .sheet::backdrop { background: #3018000c; pointer-events: auto; }
+#loft:has(dialog[open]) :is(footer,.switches,#guide,#card,#back) { visibility: hidden; }
+#loft .shopTop, #loft .balance, #loft .shopBottom { display: flex; align-items: center; }
+#loft h2 { font-size: 24px; }
+#loft .balance { gap: 4px; margin-left: 13px; font-size: 13px; color: #764d30; }
+#loft .balance svg { width: 19px; height: 19px; }
+#loft .balance strong { font-size: 17px; }
+#loft .shut { margin: 0 -8px 0 auto; }
+#loft .goods { display: grid; grid-template-columns: repeat(3,1fr); gap: 9px; margin: 9px 0 12px; }
+#loft .goods button {
+  flex-direction: column; gap: 3px; border-radius: 18px; padding: 8px 0;
+  border: 1px solid #ead7bf; background: #fffdf5;
+}
+#loft .goods svg { width: 46px; height: 46px; }
+#loft .goods b { font-size: 14px; font-weight: 600; }
+#loft .goods small { color: var(--muted); font-size: 13px; }
+#loft .goods [aria-pressed=true] { background: #fff0da; border-color: #b95b40; box-shadow: inset 0 0 0 1px #b95b40; }
+#loft .shopBottom { gap: 6px; color: var(--muted); font-size: 13px; min-height: 44px; }
+#loft .shopHelp { margin-right: auto; }
+#loft #feed { font-size: 14px; color: var(--accent); padding: 0 9px; border: 1px solid #b55b4050; }
+#loft #confirm { padding: 0 17px; color: #fffbf2; background: #af5239; font-size: 15px; }
+#loft #confirm:disabled { background: #efe2cc; color: #705340; cursor: default; }
+#loft .building { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+#loft .building button {
+  gap: 8px; text-align: left; padding: 6px 2px; border-radius: 17px;
+  border: 1px solid #e6c9af; background: #ffe9da;
+}
+#loft .building button+button { background: #ebefce; border-color: #d1d4af; }
+#loft .building button[aria-pressed=true] { border-color: #ad5437; box-shadow: inset 0 0 0 1px #ad5437; }
+#loft .building svg { width: 38px; height: 38px; }
+#loft .building b, #loft .building small { display: block; font-size: 14px; }
+#loft .building small { color: #745341; font-size: 12px; }
+#loft .playHelp { text-align: center; color: var(--muted); font-size: 13px; }
+#loft .games svg { width: 37px; height: 37px; }
+#loft .games button { padding-block: 10px; }
+#loft .sheet { border-radius:26px; padding:14px 20px 17px; }
+#loft .goods button { border-color:#edddc8; border-radius:15px; }
+#loft .games button { gap:6px; }
+#loft .games svg { width:40px; height:40px; }
+#loft h2 { font-size:25px; }
+#loft .playHelp { padding-top:1px; font-size:13px; }
+@media (hover:hover) {
+  #loft button.cream:hover, #loft .goods button:hover { background:#fffdf6; transform:translateY(-2px); }
+  #loft .pet:hover .portrait svg { transform:translateY(-3px) rotate(-5deg); }
+  #loft #play:hover, #loft #confirm:not(:disabled):hover { background:#833821; }
+  #loft #resetView:hover, #loft .shut:hover { background:#ab562414; }
+}
+@media (max-width:1010px), (max-height:670px) {
+  #loft .pet { width:60px; height:62px; border-radius:18px; }
+  #loft nav { padding:5px; gap:3px; border-radius:23px; }
+  #loft .portrait svg { width:40px; height:40px; }
+  #loft .pet b { font-size:13px; }
+  #loft .big { height:48px; font-size:15px; padding-inline:10px 13px; gap:5px; }
+  #loft .big svg { width:26px; height:26px; }
+  #loft .round { width:44px; height:44px; }
+  #loft .viewpoint { height:48px; padding-left:13px; }
+  #loft .viewpoint label { margin-right:7px; font-size:13px; }
+  #loft .extras { gap:7px; }
+}
+@media (max-width:855px) and (min-height:550px), (max-width:469px) {
+  :root {
+    --edge:clamp(12px,4vw,24px);
+    --top:max(calc(env(safe-area-inset-top) + 8px),clamp(16px,3.3vh,30px));
+    --bottom:max(calc(env(safe-area-inset-bottom) + 5px),clamp(12px,2.6vh,26px));
+  }
+  #loft .sheet { left:var(--left); margin-inline:auto; }
+  #loft .switches { gap:6px; }
+  #loft .round svg { width:23px; height:23px; }
+  #loft #word { top:max(17%,calc(var(--top) + 88px)); }
+  #loft footer {
+    width:calc(100% - var(--left) - var(--right)); max-width:428px; margin:auto;
+    grid-template-columns:minmax(0,1fr) auto; gap:clamp(7px,1.45vh,14px) 10px;
+  }
+  #loft nav { grid-area:1/1/2/3; padding:5px 7px; }
+  #loft .pet { width:100%; height:clamp(55px,8.2vh,72px); }
+  #loft .portrait svg { width:clamp(36px,5.45vh,48px); height:auto; }
+  #loft .viewpoint { width:100%; }
+  #loft .chosen { right:1px; top:0; }
+  #loft .chosen svg { width:15px; height:15px; }
+  #loft .building button { gap:4px; }
+  #loft .building svg { width:32px; height:32px; }
+}
+@media (max-width:519px), (max-height:549px) {
+  #loft h1 { font-size:clamp(27px,8.8vw,34px); gap:9px; }
+  #loft #kind { padding-left:9px; font-size:13px; letter-spacing:.06em; }
+  #loft #secret { font-size:13px; letter-spacing:.02em; margin-top:6px; }
+  #loft .viewpoint label { display:none; }
+  #loft .viewpoint { padding-left:12px; padding-right:1px; }
+  #loft .big { font-size:14px; gap:4px; padding-inline:10px 11px; }
+  #loft .sheet { padding:10px 13px 12px; }
+  #loft .shopBottom { font-size:12px; }
+  #loft #confirm { font-size:13px; padding:0 10px; }
+}
+@media (max-width:365px) {
+  #loft .switches { gap:2px; }
+  #loft #kind { font-size:12px; padding-left:6px; }
+  #loft h1 { gap:6px; }
+  #loft .extras { gap:5px; }
+  #loft footer { column-gap:6px; }
+  #loft .big { padding-inline:7px; gap:3px; }
+  #loft .goods { gap:5px; }
+  #loft .goods b { font-size:13px; }
+  #loft .shopBottom:has(#confirm:not([hidden])) .shopHelp { display:none; }
+  #loft .shopBottom #confirm { margin-left:auto; }
+}
+@media (max-height:649px) {
+  :root { --bottom:max(9px,env(safe-area-inset-bottom)); }
+  #loft footer { row-gap:6px; }
+  #loft .big, #loft .viewpoint { height:44px; }
+  #loft .pet { height:51px; }
+  #loft .portrait svg { width:33px; height:33px; }
+  #loft .pet b { font-size:12px; }
+}
+@media (max-height:549px) {
+  :root { --edge:12px; --top:max(9px,env(safe-area-inset-top)); }
+  #loft h1 { font-size:25px; }
+  #loft #secret { margin-top:1px; font-size:12px; }
+  #loft #word { top:clamp(38px,12%,60px); font-size:16px; }
+  #loft .switches { gap:4px; }
+}
+@media (max-height:549px) and (min-width:470px) {
+  #loft footer { column-gap:6px; grid-template-columns:minmax(0,1fr) auto auto; }
+  #loft .viewpoint { width:min(152px,100%); }
+  #loft .pet { width:clamp(44px,7.6vw,58px); height:46px; border-radius:13px; }
+  #loft .portrait svg { width:30px; height:30px; }
+  #loft .chosen svg { width:13px; height:13px; }
+  #loft nav { padding:3px; gap:1px; border-radius:16px; }
+  #loft .big { padding-inline:7px; }
+  #loft .sheet {
+    width:242px; padding:4px 12px; inset-block:var(--top) var(--bottom);
+    border-radius:19px; margin-block:auto;
+  }
+  #loft h2 { font-size:20px; }
+  #loft .balance { margin-left:7px; gap:2px; font-size:12px; }
+  #loft .goods { grid-template-columns:1fr; gap:4px; margin:5px 0; }
+  #loft .goods button { flex-direction:row; padding:0 7px; gap:5px; }
+  #loft .goods small { margin-left:auto; }
+  #loft .goods svg { width:30px; height:30px; }
+  #loft .building { margin-top:0; gap:4px; }
+  #loft .building button { padding:2px; border-radius:13px; }
+  #loft .building svg { display:none; }
+  #loft .building b { font-size:13px; }
+  #loft .building small { font-size:11px; }
+  #loft .games { grid-template-columns:1fr 1fr; }
+  #loft .games button { padding:0; }
+  #loft .playHelp { font-size:12px; padding-bottom:7px; }
+  #loft .shopBottom:has(#confirm:not([hidden])) .shopHelp { display:none; }
+  #loft #confirm { width:100%; }
+}
+@media (max-height:549px) and (max-width:639px) {
+  #loft .big svg { display:none; }
+  #loft #word { top:21%; }
+}
+@media (max-height:549px) and (max-width:469px) {
+  #loft #word { top:24%; }
+  #loft .viewpoint { height:44px; }
+  #loft .pet { height:44px; }
+  #loft .pet b { font-size:11px; }
+  #loft .portrait svg { width:29px; height:29px; }
+  #loft nav { padding:3px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  #loft *,#loft .portrait svg { transition:none!important; }
+}
+
+/* —— 小窝 / 特写 两套栏 —— */
+#loft.home :is(#closeBar,.at-close,#back), #loft.close :is(#homeBar,.at-home,.pills,#card,#guide,#spot,#yard) { display:none; }
+#loft .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+#loft .paper { background:#fff7e9; border:1px solid #fff7eb; box-shadow:0 10px 36px #42220c33; border-radius:24px; pointer-events:auto; }
+#loft.night .paper { background:#fbead2; border-color:#fbeed8; }
+#loft header { align-items:flex-start; }
+#loft .title { flex:1; min-width:0; }
+#loft #kind { white-space:nowrap; }
+#loft #secret { max-width:27em; text-wrap:pretty; }
+#loft.home #secret { width:fit-content; max-width:21em; margin:8px 0 0; padding:4px 13px; border-radius:15px; background:#fff6e4d9; color:var(--ink); text-shadow:none; font-size:14px; line-height:1.5; letter-spacing:.03em; }
+#loft.home.night #secret { background:#f7e2c4d9; color:var(--ink); text-shadow:none; }
+#loft .title h1 { white-space:nowrap; }
+#loft #back { height:48px; padding:0 17px 0 12px; gap:7px; flex:none; margin-right:10px; margin-top:4px; }
+#loft #back b { font-weight:600; font-size:15px; letter-spacing:.05em; }
+#loft .pills { display:flex; gap:8px; margin:8px 0 2px; text-shadow:none; color:var(--ink); }
+#loft #care { gap:13px; padding:0 15px 0 12px; min-height:44px; }
+#loft #care span { display:inline-flex; align-items:center; gap:5px; }
+#loft #care svg { width:21px; height:21px; }
+#loft #care i, #loft .bar { display:block; position:relative; height:6px; border-radius:4px; background:#d9bd9780; overflow:hidden; }
+#loft #care i { width:26px; }
+#loft #care i::after, #loft .bar::after { content:""; position:absolute; inset:0; border-radius:4px; background:#90a872; transform:scaleX(var(--v)); transform-origin:left; transition:transform .5s; }
+#loft #care .low i::after { background:#d98a5c; }
+#loft .purse { display:inline-flex; align-items:center; gap:5px; padding:0 14px 0 10px; min-height:44px; }
+#loft .purse svg { width:21px; height:21px; }
+#loft .purse b { font-size:16px; font-variant-numeric:tabular-nums; }
+#loft .round { position:relative; }
+#loft .round .dot { top:0; right:0; }
+
+#loft #note {
+  position:absolute; left:50%; top:max(var(--top),2.5vh); transform:translate(-50%,-14px); opacity:0; visibility:hidden;
+  width:max-content; max-width:min(430px,calc(100% - 640px)); padding:10px 20px; border-radius:22px; text-align:center; text-wrap:balance;
+  font-size:15px; transition:opacity .2s, transform .24s ease-out, visibility 0s .2s;
+}
+#loft #note.shown { opacity:1; visibility:visible; transform:translate(-50%,0); transition-delay:0s; }
+#loft #tip {
+  position:absolute; left:0; top:0; padding:4px 11px; border-radius:12px 12px 12px 4px; background:#4b2c1de0; color:#fff3df; font-size:13px; white-space:nowrap; opacity:0; transition:opacity .12s;
+}
+#loft #tip.shown { opacity:1; }
+#loft #spot { position:absolute; left:-27px; top:-27px; width:54px; height:54px; }
+#loft #spot::after { content:""; position:absolute; inset:0; border:3px solid #fff6e2; border-radius:50%; box-shadow:0 0 0 2px #a8543c80; animation:spot 1.9s ease-out infinite; }
+@keyframes spot { from { transform:scale(.62); opacity:1; } 70%,to { transform:scale(1.5); opacity:0; } }
+#loft .nudge { box-shadow:0 0 0 3px #d98a5c, var(--shadow); }
+
+/* 小窝底栏 */
+#loft .homes .pet, #loft .tools .pet { width:clamp(58px,4.9vw,72px); }
+#loft .tools .pet > svg { width:38px; height:38px; margin:5px 0 5px; }
+#loft .homes .portrait { display:block; }
+#loft .homes .pet b { white-space:nowrap; letter-spacing:.03em; }
+#loft #homeBar { grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:end; }
+#loft .homes { justify-self:start; }
+#loft .middle { position:relative; display:flex; flex-direction:column; align-items:center; gap:10px; }
+#loft #guide { display:flex; align-items:center; gap:10px; padding:4px 6px 4px 18px; font-size:15px; width:max-content; max-width:min(560px,calc(100vw - 32px)); border-radius:24px; }
+#loft #guide button { font-size:13px; color:var(--accent); padding:0 12px; }
+#loft #snacks { display:flex; gap:4px; padding:5px; border-radius:24px; pointer-events:auto; }
+#loft #snacks button { gap:6px; padding:3px 13px 3px 6px; border-radius:19px; text-align:left; }
+#loft #snacks button[aria-pressed=true] { background:#f8d9be; }
+#loft #snacks [aria-disabled=true] .thumb { opacity:.45; }
+#loft #snacks b, #loft #snacks small { display:block; line-height:1.3; }
+#loft #snacks b { font-size:14px; }
+#loft #snacks small { font-size:12px; color:var(--muted); }
+#loft .thumb { width:44px; height:44px; object-fit:contain; pointer-events:none; }
+
+/* 鼠鼠的小卡片 */
+#loft #card { position:absolute; left:var(--left); bottom:calc(var(--bottom) + 100px); width:310px; padding:13px 16px 15px; }
+#loft #card .who { display:flex; align-items:center; gap:11px; }
+#loft #card .who > div { flex:1; min-width:0; }
+#loft #card .portrait svg { width:60px; height:60px; }
+#loft #card h2 { font-size:25px; gap:9px; line-height:1.25; align-items:baseline; }
+#loft #card h2 small { font:500 13px/1.3 'PingFang SC','Microsoft YaHei',sans-serif; color:var(--muted); letter-spacing:.06em; }
+#loft #card .shut { align-self:flex-start; margin:-6px -8px 0 0; }
+#loft #card p, #loft #card ul { margin:0; }
+#loft #card .now { color:var(--accent); font-size:14px; }
+#loft #card .trait { margin:7px 0 9px; font-size:14px; color:var(--muted); }
+#loft #card .bond { display:flex; align-items:center; justify-content:space-between; font-size:15px; padding-top:9px; border-top:1px dashed #d9bd97; }
+/* 底下的大按钮：摸 */
+#loft #homeBar .extras { align-items:flex-end; }
+#loft #pet { height:66px; padding:0 24px 0 12px; gap:7px; font-size:20px; font-weight:700; border:1px solid #863e29; box-shadow:0 3px 4px #6334082b,0 9px 24px #5c34163d,inset 0 -3px 0 #6e2f1e66; }
+#loft #pet .portrait { display:grid; place-items:center; color:#4b2c1d; }
+#loft #pet .portrait svg { width:46px; height:46px; }
+#loft #arrange { height:48px; font-size:15px; padding:0 14px 0 9px; gap:5px; }
+#loft #arrange svg { width:27px; height:27px; }
+#loft #guide .quiet { color:var(--muted); padding:0 10px 0 4px; }
+#loft #guide [data-g=ok] { margin-right:-8px; }
+
+/* 特写：名字底下的交情和瓜子 */
+#loft .tie { display:flex; gap:8px; margin:9px 0 0; text-shadow:none; color:var(--ink); }
+#loft .tie .cream { min-height:36px; }
+#loft #bond { display:inline-flex; align-items:center; gap:11px; padding:0 15px; font-size:14px; }
+#loft #bond b { font-weight:600; white-space:nowrap; }
+#loft #bond .dots i { width:24px; height:9px; }
+#loft #bond.growing .now { animation:grow 1.5s ease-in-out infinite; }
+@keyframes grow { 50% { box-shadow:0 0 0 3px #e9a07e73; } }
+#loft .hop { animation:hop .5s ease-out; }
+@keyframes hop { 30% { transform:translateY(-5px) scale(1.06); } 62% { transform:translateY(1px); } }
+#loft #note.pictured { display:flex; align-items:center; gap:9px; padding-left:12px; text-align:left; }
+#loft #note .thumb { width:52px; height:52px; flex:none; margin:-5px 0; }
+#loft #tag { position:absolute; left:0; top:0; padding:2px 13px 3px; border-radius:14px 14px 14px 5px; background:#fff8eaf2; box-shadow:var(--shadow); font:700 18px/1.4 var(--hand); color:#804332; white-space:nowrap; }
+#loft .howto button { border:1px solid #dcbd99; padding:0 16px; margin:2px 0 12px; }
+#loft .dots { display:flex; gap:4px; }
+#loft .dots i { width:20px; height:8px; border-radius:5px; background:linear-gradient(90deg,#d9785a calc(var(--v)*100%),#ead5b8 0); }
+#loft .likes { list-style:none; padding:0; font-size:14px; }
+#loft #card .likes { margin:7px 0 12px; }
+#loft .likes li { padding-left:15px; position:relative; }
+#loft .likes li::before { content:""; position:absolute; left:2px; top:.6em; width:6px; height:6px; border-radius:50%; background:#d9785a; }
+#loft .likes .dim { color:var(--muted); }
+#loft .likes .dim::before { background:none; box-shadow:inset 0 0 0 1.5px #c9a783; }
+#loft .acts { display:flex; gap:9px; }
+#loft .acts button { flex:1; border:1px solid #dcbd99; font-weight:600; }
+#loft button.main, #loft .acts .main { background:#94452f; color:#fff9eb; border-color:#863e29; }
+
+/* 布置 */
+#loft.editing :is(#homeBar,.switches,.pills,#secret,#guide) { display:none; }
+#loft #yard { position:absolute; left:var(--left); right:var(--right); bottom:var(--bottom); max-width:920px; margin:auto; display:flex; flex-direction:column; align-items:center; gap:9px; }
+#loft #yard .line { display:flex; align-items:center; gap:6px; padding:3px 5px 3px 18px; min-height:52px; max-width:100%; font-size:15px; }
+#loft #yard .line span { padding:4px 13px 4px 0; }
+#loft #yard .line.bad { color:#8f321c; }
+#loft #yard .line button { gap:5px; padding:0 13px 0 9px; border:1px solid #dcbd99; font-size:14px; }
+#loft #yard .line svg { width:20px; height:20px; }
+#loft #yard #buy { background:#94452f; color:#fff9eb; border-color:#863e29; padding:0 15px; }
+#loft .shelf { width:100%; padding:7px 9px 9px; }
+#loft .shelfTop { display:flex; align-items:center; gap:7px; }
+#loft .tabs { display:flex; gap:2px; }
+#loft .tabs button { padding:0 15px; font-size:15px; }
+#loft .tabs [aria-selected=true] { background:#f8d9be; color:#783c26; font-weight:700; }
+#loft .shelf .balance { margin:0 auto 0 8px; }
+#loft :is(#tidy,#done) { gap:5px; padding:0 15px 0 10px; font-size:15px; font-weight:600; border:1px solid #dcbd99; }
+#loft :is(#tidy,#done) svg { width:22px; height:22px; }
+#loft #tidy:disabled { opacity:.6; }
+#loft #done { background:#94452f; color:#fff9eb; border-color:#863e29; }
+#loft #goods { display:flex; gap:7px; overflow-x:auto; overscroll-behavior:contain; margin-top:7px; padding:2px 2px 4px; scrollbar-width:thin; scrollbar-color:#d3b38d transparent; }
+#loft #goods { --l:0px; --r:0px; -webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--l),#000 calc(100% - var(--r)),transparent); mask-image:linear-gradient(90deg,transparent,#000 var(--l),#000 calc(100% - var(--r)),transparent); }
+#loft #goods.more-left { --l:34px; }
+#loft #goods.more-right { --r:34px; }
+#loft #yard.busy { cursor:progress; }
+#loft #yard.busy :is(.shelf,.line button) { pointer-events:none; opacity:.72; }
+#loft #goods button { flex:0 0 94px; flex-direction:column; border-radius:15px; border:1px solid #edddc8; background:#fffdf5; padding:5px 3px 7px; touch-action:pan-x; }
+#loft #goods .thumb { width:58px; height:58px; }
+#loft #goods b { font-size:13px; font-weight:600; line-height:1.4; }
+#loft #goods small { font-size:12px; color:var(--muted); line-height:1.35; }
+#loft #goods .locked .thumb, #loft #goods .locked .swatch { opacity:.45; }
+#loft #goods [aria-pressed=true] { background:#fff0da; border-color:#b95b40; box-shadow:inset 0 0 0 1px #b95b40; }
+#loft .swatch { width:50px; height:50px; margin:4px; border-radius:50% 46% 52% 48%; background:radial-gradient(circle at 35% 30%,#fff8,transparent 55%),repeating-conic-gradient(from 20deg,#0000 0 11deg,#7a4d1f1c 11deg 14deg),var(--c); box-shadow:inset 0 -3px 5px #8a5a2a33; }
+
+/* 各个面板 */
+#loft .sheet { width:420px; scrollbar-width:thin; scrollbar-color:#d3b38d transparent; }
+#loft .sheet.wide { width:460px; }
+#loft .sheet .shopTop { position:sticky; top:-14px; z-index:2; margin:-14px -20px 0; padding:12px 20px 4px; background:linear-gradient(#fff7e9 86%,#fff7e900); }
+#loft .games { grid-template-columns:repeat(4,1fr); }
+#loft .levels { display:grid; gap:7px; margin-top:6px; }
+#loft .levels > div { display:flex; align-items:center; gap:11px; }
+#loft .levels > div > svg { width:30px; height:30px; }
+#loft .levels span { flex:1; }
+#loft .levels b { margin-right:8px; }
+#loft .levels small { color:var(--muted); font-size:13px; }
+#loft .bar { margin-top:4px; }
+#loft .levels button, #loft .tasks button { border:1px solid #dcbd99; padding:0 14px; font-size:14px; min-width:84px; background:#fffdf5; }
+#loft .score { display:flex; align-items:baseline; justify-content:space-between; margin:14px 0 4px; padding-top:12px; border-top:1px dashed #d9bd97; }
+#loft .score b { font:700 20px/1.4 var(--hand); letter-spacing:.04em; }
+#loft .score small { color:var(--muted); }
+#loft .notes { margin:0; padding-left:19px; font-size:14px; }
+#loft .notes li { margin:3px 0; }
+#loft .notes li::marker { color:#d9785a; }
+#loft .sub { margin:13px 0 5px; font-size:13px; color:var(--muted); }
+#loft .folk { display:flex; flex-wrap:wrap; gap:3px; }
+#loft .folk button { flex-direction:column; border-radius:15px; padding:3px 6px; }
+#loft .folk .portrait svg { width:40px; height:40px; }
+#loft .folk b { font-size:12px; font-weight:500; }
+#loft .tasks { list-style:none; margin:4px 0 9px; padding:0; }
+#loft .tasks li { display:flex; align-items:center; gap:10px; min-height:62px; border-bottom:1px dashed #d9bd97; }
+#loft .tasks li:last-child { border:0; }
+#loft .tasks span { flex:1; }
+#loft .tasks b { font-weight:600; }
+#loft .tasks small { display:block; color:var(--muted); font-size:13px; }
+#loft .tasks .taken b { color:var(--muted); font-weight:500; }
+#loft .tasks em { width:44px; color:#7d9360; }
+#loft .tasks button.main { background:#94452f; }
+#loft .day { margin-bottom:10px; }
+#loft .day h3 { font:700 19px/1.5 var(--hand); margin:6px 0 2px; color:#94452f; }
+#loft .day p { display:grid; grid-template-columns:46px 1fr auto; align-items:center; gap:4px; margin:0; padding:7px 0; border-bottom:1px solid #ecdabf; line-height:1.55; }
+#loft .day time { color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; }
+#loft .day i { display:flex; }
+#loft .day .portrait svg { width:28px; height:28px; stroke-width:1.4; }
+#loft .day .portrait+.portrait { margin-left:-7px; }
+#loft .empty { color:var(--muted); padding:18px 0 22px; text-align:center; }
+#loft .told { min-height:74px; margin:4px 0 9px; line-height:1.6; }
+#loft .told small { display:block; color:var(--muted); font-size:13px; }
+#loft .tray { display:grid; grid-template-columns:repeat(6,1fr); gap:7px; }
+#loft .tray button { position:relative; aspect-ratio:1; min-width:0; border-radius:15px; background:#f3e3c8; box-shadow:inset 0 2px 5px #8a5a2a2e; }
+#loft .tray [aria-pressed=true] { box-shadow:inset 0 0 0 2px #b95b40; background:#ffeed6; }
+#loft .tray .thumb { width:86%; height:86%; }
+#loft .tray small { position:absolute; right:5px; bottom:2px; font-size:11px; color:#764d30; }
+#loft .blank { font:700 22px/1 var(--hand); color:#b99a74; }
+#loft .tray+.playHelp { padding-top:9px; }
+#loft .row { display:flex; align-items:center; justify-content:space-between; min-height:54px; border-bottom:1px dashed #d9bd97; }
+#loft .seg { display:flex; padding:2px; border-radius:99px; background:#efdfc5; }
+#loft .seg button { padding:0 13px; font-size:14px; }
+#loft .seg [aria-pressed=true] { background:#fffdf5; box-shadow:0 1px 3px #6334082e; font-weight:600; color:#783c26; }
+#loft .switch { position:relative; width:64px; }
+#loft .switch::before { content:""; position:absolute; width:52px; height:30px; border-radius:20px; background:#d9c3a3; transition:background .16s; }
+#loft .switch::after { content:""; position:absolute; left:9px; width:24px; height:24px; border-radius:50%; background:#fffdf5; box-shadow:0 1px 3px #63340855; transition:transform .16s; }
+#loft .switch[aria-checked=true]::before { background:#b95b40; }
+#loft .switch[aria-checked=true]::after { transform:translateX(22px); }
+#loft details { border-bottom:1px dashed #d9bd97; font-size:14px; }
+#loft details:last-child { border:0; }
+#loft summary { min-height:50px; display:flex; align-items:center; justify-content:space-between; font-size:15px; font-weight:600; cursor:pointer; list-style:none; border-radius:10px; }
+#loft summary::-webkit-details-marker { display:none; }
+#loft summary::after { content:""; width:9px; height:9px; margin-right:9px; border:solid #a86a4e; border-width:0 2px 2px 0; transform:rotate(45deg); transition:transform .16s; }
+#loft details[open] summary::after { transform:rotate(-135deg); }
+#loft :is(summary,a):focus-visible { outline:solid 3px #97452d; outline-offset:1px; }
+#loft details p { margin:0 0 8px; }
+#loft .howto p { display:grid; grid-template-columns:44px 1fr; }
+#loft details a { color:#94452f; text-underline-offset:3px; }
+#loft .balance { display:flex; align-items:center; }
+
+/* 特写底栏：十二只放不下就左右滑 */
+#loft #closeBar { grid-template-columns:minmax(200px,1fr) minmax(0,auto) minmax(max-content,1fr); }
+#loft .pets { justify-self:center; max-width:min(100%,960px); overflow-x:auto; scrollbar-width:none; overscroll-behavior-x:contain; --l:0px; --r:0px; -webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--l),#000 calc(100% - var(--r)),transparent); mask-image:linear-gradient(90deg,transparent,#000 var(--l),#000 calc(100% - var(--r)),transparent); }
+#loft .pets::-webkit-scrollbar { display:none; }
+#loft .pets.more-left { --l:34px; }
+#loft .pets.more-right { --r:34px; }
+#loft .pets .pet { flex:none; touch-action:pan-x; }
+#loft .pets .apart { margin-left:11px; }
+#loft .pets .apart::before { content:""; position:absolute; left:-9px; top:22%; height:56%; border-left:1px dashed #cda981; }
+
+#loft #veil { position:fixed; inset:0; z-index:9; background:radial-gradient(circle,#fff3df,#f0d6b3); opacity:0; pointer-events:none; transition:opacity .34s; display:grid; place-items:center; }
+#loft.night #veil { background:radial-gradient(circle,#6b4129,#33190e); }
+#loft #veil.on { opacity:1; pointer-events:auto; }
+#loft #veil svg { width:112px; height:112px; color:#603f32; }
+#startup { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); z-index:80; color:#5b3e2d; font:17px/1.7 sans-serif; text-align:center; pointer-events:none; background:#fff9ece8; border-radius:20px; padding:12px 24px; max-width:80%; min-width:11em; box-sizing:border-box; }
+@media (hover:hover) {
+  #loft .tools .pet:hover svg { transform:translateY(-3px) rotate(-4deg); }
+  #loft .tools .pet svg { transition:transform .21s; }
+  #loft :is(#goods button,.tray button,.levels button,.tasks button,.acts button,.folk button,#snacks button):hover { filter:brightness(1.03) saturate(1.1); }
+  #loft .shut:hover { background:#ab562414; }
+  #loft :is(.main,#done,#buy):hover { background:#833821; }
+}
+@media (max-width:1010px), (max-height:670px) {
+  #loft .tools .pet > svg { width:31px; height:31px; margin:4px 0 3px; }
+  #loft .homes .pet, #loft .tools .pet { width:56px; }
+  #loft #back { height:44px; }
+  #loft #card { bottom:calc(var(--bottom) + 84px); }
+  #loft .pets { max-width:100%; }
+}
+@media (max-width:1180px) and (min-width:856px) { #loft #note { top:calc(var(--top) + 62px); max-width:420px; } }
+@media (max-width:855px) and (min-height:550px), (max-width:469px) {
+  #loft header { flex-wrap:wrap; }
+  #loft .title { display:contents; }
+  #loft h1 { isolation:isolate; }
+  #loft h1 { flex:1; min-width:0; order:1; text-shadow:0 0 8px #fff3d8,0 1px 2px #fff3d8; }
+  #loft.night h1, #loft.night #secret { color:#fff4df; text-shadow:0 2px 6px #341808; }
+  #loft #back { order:0; padding:0; width:44px; margin:0; }
+  #loft #back b { display:none; }
+  #loft .switches { order:2; }
+  #loft .pills { order:3; margin:0; }
+  #loft.home #kind { display:none; }
+  #loft.home #secret { order:4; flex:0 1 auto; max-width:100%; margin:0; }
+  #loft.home #secret::after { content:''; }
+  #loft.close #secret { order:4; flex:1 0 100%; margin:0 0 0 2px; max-width:none; text-shadow:0 0 8px #fff3d8,0 1px 2px #fff3d8; }
+  #loft.close.night #secret { color:#fff4df; text-shadow:0 2px 6px #341808; }
+  #loft.home:has(#note.shown) #secret { visibility:hidden; }
+  #loft #note { top:calc(var(--top) + 98px); max-width:calc(100% - 32px); }
+  #loft.close #note { top:calc(var(--top) + 100px); }
+  #loft.close #secret { transition:visibility 0s .22s; }
+  #loft.close:has(#note.shown) #secret { visibility:hidden; transition-delay:0s; }
+  #loft #homeBar { grid-template-columns:minmax(0,1fr) auto; column-gap:6px; }
+  #loft .middle { grid-area:1/1/2/3; align-items:stretch; }
+  #loft .homes { grid-area:2/1; justify-self:stretch; }
+  #loft :is(.homes,.tools) .pet { flex:1; width:auto; min-width:0; }
+  #loft #homeBar nav { padding:4px 6px; }
+  #loft #homeBar .pet { height:58px; }
+  #loft #homeBar .portrait svg { width:34px; }
+  #loft #homeBar .pet b { font-size:12px; letter-spacing:0; }
+  #loft #homeBar .big { height:58px; border-radius:22px; }
+  #loft #homeBar .extras { gap:5px; }
+  #loft #arrange { width:46px; padding:0; }
+  #loft #arrange span { display:none; }
+  #loft #homeBar #pet { padding:0 9px 0 5px; gap:2px; font-size:15px; }
+  #loft #homeBar #pet .portrait svg { width:32px; }
+  #loft #homeBar nav.homes { padding-inline:3px; }
+  #loft #homeBar nav.homes .pet { width:44px; min-width:44px; flex:none; padding-inline:0; }
+  #loft #guide { width:auto; max-width:none; justify-content:space-between; }
+  #loft #snacks { justify-content:space-between; }
+  #loft #snacks button { flex:1 1 0; min-width:0; flex-direction:column; padding:3px 2px 5px; text-align:center; gap:0; }
+  #loft #snacks .thumb { width:34px; height:34px; }
+  #loft #snacks b { font-size:13px; }
+  #loft #snacks small { font-size:12px; }
+  #loft #card { right:var(--right); width:auto; max-width:400px; margin:auto; bottom:calc(var(--bottom) + 142px + clamp(7px,1.45vh,14px)); padding:10px 14px 12px; }
+  #loft #card .portrait svg { width:50px; height:50px; }
+  #loft #card .trait { margin:2px 0 6px; }
+  #loft #card .bond { padding-top:6px; }
+  #loft #card .likes { margin:4px 0 8px; font-size:13px; }
+  #loft #closeBar { grid-template-columns:minmax(0,1fr) auto; }
+  #loft #closeBar .pets { grid-area:1/1/2/3; }
+  #loft .pets .pet { width:62px; }
+  #loft .sheet, #loft .sheet.wide { width:auto; max-width:440px; }
+  #loft #yard { gap:7px; }
+  #loft #yard .line { flex-wrap:wrap; justify-content:center; gap:4px 6px; padding:5px 12px 6px; font-size:14px; border-radius:20px; }
+  #loft #yard .line span { flex:1 0 100%; padding:1px 0; text-align:center; text-wrap:balance; }
+  #loft .shelfTop { gap:4px; }
+  #loft .shelf { padding:6px 7px 7px; }
+  #loft .tabs button { padding:0 9px; font-size:14px; }
+  #loft .shelf .balance { margin-left:3px; }
+  #loft :is(#tidy,#done) { padding:0 10px 0 7px; font-size:14px; gap:3px; }
+  #loft #goods button { flex-basis:84px; }
+  #loft #goods .thumb { width:50px; height:50px; }
+}
+@media (max-width:469px) {
+  #loft .shelfTop { flex-wrap:wrap; justify-content:flex-end; }
+  #loft .shelf .balance { margin-right:auto; }
+  #loft .tabs { flex:none; }
+  #loft :is(#tidy,#done) svg { display:none; }
+  #loft :is(#tidy,#done) { padding:0 7px; }
+  #loft .shelf .balance strong { font-size:14px; }
+  #loft .games { gap:7px; }
+  #loft .tray { gap:6px; }
+}
+@media (max-height:640px) and (max-width:469px) { #loft:has(#card:not([hidden])) :is(.pills,#secret) { visibility:hidden; } }
+@media (max-width:365px) { #loft .shelfTop { gap:2px; flex-wrap:nowrap; } #loft .tabs button { padding:0 4px; } #loft.close #kind { display:none; } #loft .shelf .balance svg { display:none; } #loft .shelf .balance { font-size:13px; margin-left:0; } #loft .shelf .balance strong { font-size:13px; } #loft :is(#tidy,#done) { padding:0 5px; font-size:13px; } #loft .shelfTop { gap:3px; } #loft #care { gap:8px; padding-inline:9px; } #loft #care i { width:20px; } }
+@media (max-height:549px) and (min-width:470px) {
+  #loft h1 { min-height:34px; }
+  #loft .title { flex:1; }
+  #loft.home .title { display:grid; grid-template-columns:auto 1fr; column-gap:12px; align-items:center; }
+  #loft .pills { margin:0; }
+  #loft.home #secret { grid-column:1/3; margin-top:5px; font-size:13px; padding:3px 11px; }
+  #loft #care { gap:8px; padding:0 11px 0 8px; }
+  #loft #care i { width:20px; }
+  #loft.home:has(#card:not([hidden])) .title { visibility:hidden; }
+  #loft #homeBar { grid-template-columns:auto auto auto; justify-content:space-between; }
+  #loft #back { margin-top:0; padding:0 12px 0 9px; }
+  #loft #back b { font-size:13px; }
+  #loft #note { top:calc(var(--top) + 50px); max-width:46%; font-size:14px; padding:7px 15px; }
+  #loft .homes .pet, #loft .tools .pet { width:clamp(44px,6.4vw,56px); }
+  #loft .homes .pet b { font-size:11px; letter-spacing:0; }
+  #loft .tools .pet > svg { width:24px; height:24px; margin:3px 0 1px; }
+  #loft #closeBar { grid-template-columns:auto minmax(0,1fr) auto; }
+  #loft #closeBar .viewpoint { width:134px; }
+  #loft .pets { justify-self:center; }
+  #loft .pets .pet { width:50px; }
+  #loft #card { top:var(--top); bottom:auto; width:264px; max-height:calc(100% - var(--top) - var(--bottom)); overflow:auto; padding:8px 13px 10px; border-radius:19px; z-index:2; }
+  #loft #card .portrait svg { width:44px; height:44px; }
+  #loft #card h2 { font-size:21px; }
+  #loft #card .trait { margin:2px 0 5px; font-size:13px; }
+  #loft #card .bond { padding-top:5px; font-size:14px; }
+  #loft #card .likes { margin:3px 0 7px; font-size:13px; }
+  #loft .sheet, #loft .sheet.wide { width:min(430px,calc(100% - var(--left) - var(--right))); padding:4px 14px 10px; border-radius:19px; margin-block:auto; }
+  #loft .sheet .shopTop { top:-4px; margin:-4px -14px 0; padding:4px 14px 2px; }
+  #loft .sheet .goods { grid-template-columns:repeat(3,1fr); }
+  #loft .sheet .goods.games { grid-template-columns:repeat(4,1fr); }
+  #loft .sheet .goods button { flex-direction:column; padding:5px 0; gap:1px; }
+  #loft .sheet .goods small { margin:0; }
+  #loft .tray { grid-template-columns:repeat(9,1fr); gap:4px; }
+  #loft .told { min-height:52px; }
+  /* 横着拿的手机：货架竖在右边，高度全留给围栏 */
+  #loft #yard { top:var(--top); pointer-events:none; max-width:none; align-items:stretch; }
+  #loft #yard .line { position:absolute; left:0; top:0; max-width:calc(100% - 244px); min-height:46px; font-size:14px; padding-left:14px; }
+  #loft .shelf { position:absolute; right:0; top:0; bottom:0; width:232px; display:flex; flex-direction:column; gap:4px; padding:5px 6px; border-radius:19px; }
+  #loft .shelfTop { display:grid; grid-template-columns:1fr 1fr; flex:none; gap:3px; }
+  #loft .shelfTop .tabs { grid-column:1/3; gap:1px; }
+  #loft .shelfTop .tabs button { flex:1; padding:0 4px; font-size:13px; }
+  #loft .shelf .balance { display:none; }
+  #loft :is(#tidy,#done) { font-size:13px; padding:0 8px; gap:3px; }
+  #loft :is(#tidy,#done) svg { width:17px; height:17px; }
+  #loft.editing .title { display:none; }
+  #loft #goods { margin:0; flex:1; min-height:0; display:grid; grid-template-columns:1fr 1fr; grid-auto-rows:88px; align-content:start; gap:5px; overflow:hidden auto; -webkit-mask-image:none; mask-image:none; }
+  #loft #goods button { padding:2px 2px 4px; touch-action:pan-y; }
+  #loft #goods .thumb { width:42px; height:42px; }
+  #loft .swatch { width:34px; height:34px; }
+  #loft #snacks .thumb { width:30px; height:30px; }
+  #loft #snacks button { padding:0 9px 0 3px; }
+  #loft .tools .pet { flex:none; min-width:44px; }
+  #loft #guide { font-size:14px; padding:0 4px 0 15px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  #loft #spot::after { animation:none; }
+  #loft *::before, #loft *::after { transition:none!important; }
+}
+@media (max-height:549px) and (min-width:470px) and (max-width:639px) { #loft .pills .purse { display:none; } #loft :is(.homes,.tools) .pet { width:44px; } }
+@media (max-height:549px) and (min-width:470px) and (max-width:760px) { #loft #snacks { position:absolute; left:50%; bottom:calc(100% + 6px); transform:translateX(-50%); width:max-content; } #loft #snacks button { flex:none; } }
+@media (max-height:360px) and (min-width:470px) { #loft:has(#card:not([hidden])) :is(.homes,.middle) { visibility:hidden; } }
+@media (max-width:340px) { #loft .tabs { gap:0; } #loft :is(#tidy,#done) { padding:0 2px; min-width:44px; } }
+@media (max-height:549px) { #loft.home:has(#note.shown) #secret { visibility:hidden; } }
+/* 竖屏的特写：名字一行，交情和瓜子一行，摸哪儿跟在后面 */
+@media (max-width:855px) and (min-height:550px), (max-width:469px) {
+  #loft .tie { order:3; margin:0; flex:none; }
+  #loft.close #secret { flex:1 1 90px; align-self:center; margin:0; }
+  #loft .tie .cream { min-height:34px; }
+  #loft #bond { padding:0 11px; gap:8px; font-size:13px; }
+  #loft #bond .dots { gap:3px; }
+  #loft #bond .dots i { width:16px; height:8px; }
+  #loft .tie .purse { padding:0 10px 0 7px; }
+  #loft .tie .purse b { font-size:14px; }
+  #loft #guide { padding-left:14px; font-size:14px; gap:4px; }
+  #loft #guide span { flex:1; }
+}
+/* 矮一点的竖屏手机：高度留给窝 */
+@media (max-width:469px) and (max-height:740px) {
+  #loft #homeBar nav { padding:2px 5px; }
+  #loft #homeBar .pet, #loft #homeBar .big { height:48px; }
+  #loft .tools .pet > svg { width:24px; height:24px; margin:1px 0; }
+  #loft #homeBar .portrait svg { width:27px; height:27px; }
+  #loft #homeBar .pet b { font-size:11px; }
+  #loft.home:has(#guide:not([hidden])) #secret { display:none; }
+  #loft #snacks { padding:2px 4px; }
+  #loft #snacks button { flex-direction:row; gap:2px; padding:0 3px; text-align:left; justify-content:center; }
+  #loft #snacks .thumb { width:26px; height:26px; }
+  #loft #snacks b { font-size:12px; }
+  #loft #snacks button { flex:1 1 auto; }
+  #loft #card { bottom:calc(var(--bottom) + 118px); }
+}
+@media (max-height:549px) and (min-width:470px) {
+  #loft.close .title { display:grid; grid-template-columns:auto auto 1fr; column-gap:10px; align-items:center; }
+  #loft .tie { margin:0; }
+  #loft.close #secret { margin:0; grid-column:1/4; }
+  #loft.close #word { left:64%; top:max(66px,17%); } /* 躲开名字和亲密度那一条 */
+  #loft .tie .cream { min-height:30px; }
+  #loft #bond { font-size:12px; padding:0 10px; gap:7px; }
+  #loft #bond .dots i { width:14px; height:7px; }
+  #loft .tie .purse { padding:0 9px 0 6px; }
+  #loft .tie .purse b { font-size:13px; }
+  #loft .tie .purse svg { width:17px; height:17px; }
+  #loft #homeBar .extras { gap:6px; }
+  #loft #homeBar .big { height:46px; }
+  #loft #homeBar #pet { font-size:15px; padding:0 13px 0 7px; gap:4px; }
+  #loft #homeBar #pet .portrait svg { width:32px; height:32px; }
+  #loft #arrange { width:46px; padding:0; }
+  #loft #arrange span { display:none; }
+  #loft #note .thumb { width:34px; height:34px; }
+}
+@media (max-width:1180px) and (min-width:856px) and (min-height:550px) {
+  #loft #pet { height:56px; font-size:17px; padding:0 17px 0 9px; }
+  #loft #pet .portrait svg { width:38px; height:38px; }
+  #loft #arrange { width:48px; padding:0; }
+  #loft #arrange span { display:none; }
+}
+@media (max-width:379px) { #loft #homeBar #pet { padding:0 12px; } #loft #homeBar #pet .portrait { display:none; } }
+@media (prefers-reduced-motion:reduce) { #loft .hop, #loft #bond.growing .now { animation:none; } }
+#loft.night :is(.pet,#snacks button)[aria-pressed=true] { background:#eeb893; }
+/* 提示盖在上面时，底下那句等它淡干净了再出来 */
+#loft.home #secret { transition:visibility 0s .22s; }
+#loft.home:has(#note.shown) #secret { transition-delay:0s; }

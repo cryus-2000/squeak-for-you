@@ -1,0 +1,473 @@
+// 小窝：场景、家具摆放、住户、手里的东西、镜头
+import {
+  Box3, BoxGeometry, Color, ConeGeometry, CylinderGeometry, Group, InstancedMesh, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PCFSoftShadowMap, PerspectiveCamera, ACESFilmicToneMapping, Plane, PlaneGeometry,
+  PMREMGenerator, Raycaster, RingGeometry, Scene, SphereGeometry, Vector3,
+} from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { HOMES, PETS } from '../pets.js';
+import { CATALOG, DEFAULTS, makeFurniture, paperStrip } from './furniture.js';
+import { Critter, TREATS, treatMesh } from './critter.js';
+import { Nav, rectDistance, toWorld } from './nav.js';
+import { createRoom, floorHeight } from './room.js';
+import { depth, near, overlap, samples } from './body.js';
+import { Hand } from './hand.js';
+import { trinket } from './trinkets.js';
+import { BEDDING, GIFTS } from '../sim/goods.js';
+
+const { hypot, min, max, random, PI, abs, round } = Math;
+const clamp = MathUtils.clamp;
+let env;
+const light = (renderer) => (env = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture);
+export const renewLight = light; // 显卡重置以后，环境光贴图要重画
+
+export class Home {
+  constructor(key, ctx) {
+    Object.assign(this, ctx); // renderer, care(key), layout(key), sound, notify, lite
+    this.key = key; this.data = HOMES.find((h) => h.key === key);
+    this.size = this.data.size; this.unit = this.data.solo ? (PETS[this.data.pets[0]].scale < 0.9 ? 0.74 : 0.9) : 1;
+    this.scene = new Scene(); this.scene.background = new Color('#8a6442');
+    env ||= light(this.renderer); this.scene.environment = env; this.scene.environmentIntensity = 0.32;
+    this.camera = new PerspectiveCamera(27, 1, 0.5, 400);
+    this.room = createRoom(this.scene, this.data, this.lite);
+    this.items = []; this.treats = []; this.papers = []; this.spins = []; this.pets = [];
+    this.view = { az: 0.42, el: 0.72, zoom: 1, x: 0, z: 0, follow: null }; this.cam = null;
+    this.toy = { on: false, x: 0, y: 0.3, z: 0, vx: 0, vz: 0 }; this.makeToy(); this.makeDust(); this.makeMarks();
+    this.hand = new Hand(this); this.later = []; this.shows = []; this.nextNoise = 30 + random() * 40;
+    this.time = 0; this.editing = false; this.selected = null; this.ray = new Raycaster();
+    const fit = this.data.solo ? this.unit / 0.9 : 1;
+    for (const p of this.getLayout(key) || DEFAULTS[this.data.solo ? 'hamster' : 'rats'].map((p) => ({ ...p, x: round(p.x * fit * 4) / 4, z: round(p.z * fit * 4) / 4 }))) this.place(p);
+    this.refresh(); this.fitWheel();
+    for (const i of this.data.pets) this.addPet(i);
+    this.untangle();
+  }
+  get care() { return this.getCare(this.key); }
+  emit(kind, data) { this.event?.(kind, data); }
+
+  // —— 上场 / 下场 ——
+  // 这个画面要阴影和电影色调，特写不要；走的时候把画笔还原
+  start() {
+    if (this.live) return; this.live = true; const r = this.renderer;
+    this.kept = { on: r.shadowMap.enabled, type: r.shadowMap.type, auto: r.shadowMap.autoUpdate, tone: r.toneMapping, expo: r.toneMappingExposure };
+    r.shadowMap.enabled = true; r.shadowMap.type = PCFSoftShadowMap; r.shadowMap.autoUpdate = !this.lite; r.shadowMap.needsUpdate = true; r.toneMapping = ACESFilmicToneMapping; r.toneMappingExposure = 1.12;
+    this.cam = null;
+  }
+  stop() {
+    if (!this.live) return; this.live = false; this.stopSound?.('wheel'); this.offerHand(false); this.moveToy(0, 0, false);
+    const r = this.renderer, k = this.kept; r.shadowMap.enabled = k.on; r.shadowMap.type = k.type; r.shadowMap.autoUpdate = k.auto; r.toneMapping = k.tone; r.toneMappingExposure = k.expo;
+  }
+  relight() { this.scene.environment = env; this.renderer.shadowMap.needsUpdate = true; }
+  dispose() {
+    this.stop(); const seen = new Set();
+    for (const p of this.pets) { p.script.return?.(); p.rig.dispose(); }
+    this.hand.dispose();
+    this.scene.traverse((o) => { if (o.geometry && !o.userData.shared) o.geometry.dispose(); });
+    this.room.group.traverse((o) => { for (const m of [].concat(o.material || [])) if (!seen.has(m)) { seen.add(m); m.map?.dispose(); m.dispose(); } });
+    this.room.sun.dispose(); this.scene.clear(); this.pets = []; this.items = [];
+  }
+
+  // —— 家具 ——
+  place(p) {
+    const f = { ...p, a: (p.r || 0) * PI / 2, group: makeFurniture(p.key, this.unit), def: CATALOG[p.key] };
+    f.spots = f.def.spots.map((s) => ({ ...s, taken: (s.seats || [0]).map(() => null), door: null }));
+    this.scene.add(f.group); this.items.push(f); this.sync(f);
+    if (p.nest) for (let i = 0; i < p.nest; i++) this.addNest(f, true);
+    return f;
+  }
+  sync(f) { f.a = f.r * PI / 2; f.group.position.set(f.x, f.lift || 0, f.z); f.group.rotation.y = f.a; }
+  footprint(f) { const [w, d] = f.def.size, u = this.unit, odd = f.r % 2; return { w: ((odd ? d : w) * u) / 2, d: ((odd ? w : d) * u) / 2 }; }
+  solidsOf(f) { return f.def.solids.map(([x, z, w, d, a = 0]) => ({ ...toWorld(f, this.unit, x, z), a: f.a + a, w: w * this.unit, d: d * this.unit, f })); }
+  refresh() { this.nav = new Nav(this.size, this.items.flatMap((f) => this.solidsOf(f))); this.approaches = this.items.flatMap((f) => f.spots.flatMap((s) => [s.from, ...(s.to ? [s.to] : [])].map((q) => toWorld(f, this.unit, ...q)))); }
+  // 摆得下吗：不出界、不重叠、每个门口都走得到
+  // rest：别的家具都不动时，它们那份地图可以先算好传进来
+  problem(f, rest) {
+    const a = this.footprint(f), e = 0.01;
+    if (abs(f.x) + a.w > this.size[0] / 2 + e || abs(f.z) + a.d > this.size[1] / 2 + e) return '超出围栏了';
+    for (const o of this.items) if (o !== f) { const b = this.footprint(o); if (abs(f.x - o.x) < a.w + b.w - e && abs(f.z - o.z) < a.d + b.d - e) return '和' + o.def.name + '挤在一起了'; }
+    const nav = rest ? rest.plus(this.solidsOf(f)) : new Nav(this.size, this.items.flatMap((o) => this.solidsOf(o)), 0.25), k = max(...this.data.pets.map((i) => PETS[i].scale)), r = PETS[this.data.pets[0]].body.radius * k * 1.06 + 0.06;
+    // 先看门口（便宜），再看路通不通（要把整个地面走一遍）
+    const doors = [];
+    for (const o of this.items) for (const s of o.spots) for (const q of [s.from, s.to]) if (q) {
+      const w = toWorld(o, this.unit, ...q);
+      if (nav.clearance(w.x, w.z) >= r) doors.push([o, w]); else if (o.key !== 'bowl' && o.key !== 'peas' && o.key !== 'chew') return o.def.name + '的门口被挡住了';
+    }
+    for (const key of ['bowl', 'peas', 'chew']) { const o = this.items.find((i) => i.key === key); if (o && !o.spots.some((s) => { const w = toWorld(o, this.unit, ...s.from); return nav.clearance(w.x, w.z) >= r; })) return o.def.name + '四周太挤了'; }
+    if (doors.length) { const seen = flood(nav, doors[0][1], r); for (const [o, w] of doors) if (!seen(w.x, w.z)) return '去' + o.def.name + '的路不通'; }
+    return null;
+  }
+  usable(f, s) { const w = toWorld(f, this.unit, ...s.from); return this.nav.clearance(w.x, w.z) >= 0.3; }
+  // 早先存下的布置里跑轮是侧着放的，占地方向变了：放不下就挪到最近的空处，实在不行再动别的
+  fitWheel() {
+    const f = this.items.find((o) => o.key === 'wheel'); if (!f) return;
+    const [W, D] = this.size, ok = (rest) => { const a = this.footprint(f); return abs(f.x) <= W / 2 - a.w + 0.01 && abs(f.z) <= D / 2 - a.d + 0.01 && !this.overlaps(f) && !this.problem(f, rest); };
+    if (ok()) return; const was = [f.x, f.z, f.r, f.a], rest = new Nav(this.size, this.items.filter((o) => o !== f).flatMap((o) => this.solidsOf(o)), 0.25), c = [];
+    for (let r = 0; r < 4; r++) for (let x = -W / 2; x <= W / 2; x += 0.25) for (let z = -D / 2; z <= D / 2; z += 0.25) c.push([hypot(x - was[0], z - was[1]) + (r === was[2] ? 0 : 0.8), x, z, r]);
+    c.sort((a, b) => a[0] - b[0]); const began = performance.now();
+    for (const [, x, z, r] of c) { f.x = x; f.z = z; f.r = r; f.a = (r * PI) / 2; if (ok(rest)) { this.sync(f); this.refresh(); return; } if (performance.now() - began > 400) break; }
+    [f.x, f.z, f.r, f.a] = was;
+  }
+  // near：离这个点越近越好（从架子上拖下来、松手的地方挤的时候用）
+  autoPlace(key, near = null) {
+    const f = this.place({ key, x: 0, z: 0, r: 0 }), [W, D] = this.size, c = [];
+    for (let r = 0; r < 4; r++) { f.r = r; const a = this.footprint(f); for (let x = -W / 2 + a.w; x <= W / 2 - a.w + 0.01; x += 0.5) for (let z = -D / 2 + a.d; z <= D / 2 - a.d + 0.01; z += 0.5) c.push([r, x, z, near ? Math.hypot(x - near.x, z - near.z) + (r ? 0.6 : 0) : r * 0.6 + Math.hypot(x, z) * 0.15 + (r === 2 ? 2 : 0)]); }
+    c.sort((a, b) => a[3] - b[3]);
+    const rest = new Nav(this.size, this.items.filter((o) => o !== f).flatMap((o) => this.solidsOf(o)), 0.25), began = performance.now(); let n = 0, skip = 0;
+    for (const [r, x, z] of c) {
+      f.r = r; f.x = x; f.z = z; if (this.overlaps(f)) continue; f.a = r * PI / 2;
+      if (++n > 24 && skip++ % 3) continue; // 前面试过一片都不行，后面跳着试
+      if (!this.problem(f, rest)) { this.sync(f); this.refresh(); this.makeRoom(f); return f; }
+      if (performance.now() - began > 350) break;
+    }
+    this.remove(f); return null;
+  }
+  // 新家具落下来的地方有鼠，先把它抱到旁边
+  makeRoom(f) { if (this.editing) return; const a = this.footprint(f); for (const p of this.pets) if (!p.inside && p.circles().some((c) => abs(c.x - f.x) < a.w + c.r && abs(c.z - f.z) < a.d + c.r)) p.evict(); }
+  overlaps(f) { const a = this.footprint(f); return this.items.some((o) => { if (o === f) return false; const b = this.footprint(o); return abs(f.x - o.x) < a.w + b.w - 0.01 && abs(f.z - o.z) < a.d + b.d - 0.01; }); }
+  remove(f) {
+    f.gone = true; const inUse = this.pets.filter((p) => p.slot?.f === f || p.inside?.f === f);
+    this.scene.remove(f.group); f.group.traverse((o) => o.geometry?.dispose()); this.items.splice(this.items.indexOf(f), 1); this.spins = this.spins.filter((s) => s.spin !== f.group.userData.spin); this.refresh(); if (!this.editing) for (const p of inUse) p.evict(); }
+  layout() { return this.items.map(({ key, x, z, r, nest }) => ({ key, x, z, r, ...(nest ? { nest } : {}) })); }
+  addNest(f, quiet) {
+    const u = f.group.userData; if (!u.nest) return;
+    if (!quiet) { f.nest = min(16, (f.nest || 0) + 1); this.save(); }
+    if (u.nest.children.length >= 16) return;
+    const i = u.nest.children.length, a = i * 2.4, r = 0.25 + 0.8 * ((i * 0.37) % 1), s = paperStrip(1);
+    s.position.set(Math.cos(a) * r, 0.01 + i * 0.003, Math.sin(a) * r * 0.8); s.rotation.y = a * 1.7; u.nest.add(s);
+  }
+
+  // —— 住户 ——
+  addPet(i) {
+    const c = new Critter(this, i); this.pets.push(c); this.scene.add(c.rig.group);
+    const p = this.freeSpot(c, 0.75) || this.freeSpot(c, 0.5) || { x: 0, z: 0 }; c.put(p.x, p.z, random() * 6);
+    return c;
+  }
+  freeSpot(who, space) {
+    const [W, D] = this.size, others = this.pets.filter((o) => o !== who && o.onFloor);
+    for (let t = 0; t < 60; t++) {
+      const x = (random() - 0.5) * (W - 1.6 * who.k), z = (random() - 0.5) * (D - 1.6 * who.k), s = space * who.k * (t < 40 ? 1.25 : 1);
+      if (this.nav.clearance(x, z) < s || this.hand.circles().some((c) => hypot(c.x - x, c.z - z) < c.r + 0.6 * who.k)) continue;
+      if (t < 45 && this.approaches.some((a) => hypot(a.x - x, a.z - z) < 1.1 * who.k)) continue;
+      if (others.some((o) => o.circles().some((c) => hypot(c.x - x, c.z - z) < 1.35 * who.k))) continue;
+      return { x, z };
+    }
+    return null;
+  }
+  // 刚放下来：趁没人看见先互相让开
+  untangle() { for (let n = 0; n < 50; n++) { for (const p of this.pets) p.pose(1 / 60); this.resolve(1 / 30); } for (const p of this.pets) { p.first = true; p.rig.tailReady = false; p.rig.feet.forEach((f) => (f.ready = false)); p.pose(1 / 60); } }
+  // 编辑时先把大家抱进外出包，免得家具压到。布置完了：地方没变的原样接着做（睡着的还睡着），被占了的才放到空地上
+  carry(out) {
+    if (out) {
+      const h = this.hand, r = h.rider; h.on = false; h.group.visible = false; h.y = 5; h.rider = null; this.stopSound?.('wheel');
+      this.before = new Map(this.items.map((f) => [f, [f.x, f.z, f.r].join()])); this.moveToy(0, 0, false); if (r) r.evict();
+      for (const p of this.pets) p.rig.group.visible = false; return;
+    }
+    const was = this.before || new Map(), same = (f) => !f.gone && was.get(f) === [f.x, f.z, f.r].join(), changed = was.size !== this.items.length || !this.items.every(same);
+    const lost = this.pets.filter((p) => {
+      if (!changed) return false; const f = p.slot?.f || p.inside?.f || p.shed; if (f && !same(f)) return true; if (p.inside || p.busy) return false;
+      return p.circles().some((c) => { const [x, z] = this.nav.push(c.x, c.z, c.r * 0.85, p.shed || f); return hypot(x, z) > 0.02; });
+    });
+    for (const p of this.pets) if (!lost.includes(p)) p.rig.group.visible = true;
+    for (const p of lost) { p.evict(); p.rig.group.visible = true; }
+    // 路上的家具挪过了，走到一半的重新找路
+    if (changed) for (const p of this.pets) if (!lost.includes(p) && p.mode === 'track' && !p.busy && !p.duet) p.interrupt(p.startled(), 'idle');
+    // 地上的零食和纸巾别压在家具底下
+    for (const L of [this.treats, this.papers]) for (const t of L) { const n = this.nav.push(t.x, t.z, 0.3); t.x += n[0]; t.z += n[1]; t.mesh.position.x = t.x; t.mesh.position.z = t.z; }
+    this.before = null;
+  }
+
+  // —— 手里的东西 ——
+  addTreat(kind, x, z) {
+    if (this.treats.length >= 8) return false;
+    const t = this.lay(kind, x, z, 1.6); x = t.x; z = t.z; this.alert(x, z, 0.5);
+    const near = this.pets.filter((p) => !p.asleep && !p.busy && p.mode !== 'wheel' && !p.prop && !['treat', 'steal', 'hand'].includes(p.doing)).sort((a, b) => hypot(a.c.x - x, a.c.z - z) / (a.pet.likes.eat || 1) - hypot(b.c.x - x, b.c.z - z) / (b.pet.likes.eat || 1))[0];
+    if (near) near.interrupt(near.treat(), 'treat');
+    return true;
+  }
+  lay(kind, x, z, y) { const n = this.nav.push(x, z, 0.3); x += n[0]; z += n[1]; const mesh = treatMesh(kind, 1.15); mesh.position.set(x, max(0.06, y), z); this.scene.add(mesh); const t = { kind, x, z, mesh, vy: 0 }; this.treats.push(t); return t; }
+  takeTreat(t) { const i = this.treats.indexOf(t); if (i < 0) return false; this.treats.splice(i, 1); this.scene.remove(t.mesh); return true; }
+  dropPaper(x, z) {
+    const n = this.nav.push(x, z, 0.4); if (this.papers.length >= 14) this.takePaper(this.papers[0]);
+    const mesh = paperStrip(max(0.75, this.unit)); mesh.position.set(x + n[0], 0.02, z + n[1]); mesh.rotation.y = random() * 6; this.scene.add(mesh);
+    this.papers.push({ x: x + n[0], z: z + n[1], mesh });
+  }
+  takePaper(p) { const i = this.papers.indexOf(p); if (i >= 0) { this.papers.splice(i, 1); this.scene.remove(p.mesh); p.mesh.geometry.dispose(); } }
+  scatterPaper(x, z) {
+    for (let i = 0; i < 4; i++) this.dropPaper(x + (random() - 0.5) * 1.3, z + (random() - 0.5) * 1.3);
+    const who = this.pets.filter((p) => p.onFloor && !p.asleep).sort((a, b) => b.pet.likes.nest * random() - a.pet.likes.nest * random())[0]; if (who) who.interrupt(who.paper(), 'paper'); this.alert(x, z, 0.4);
+  }
+  makeToy() {
+    const g = new Group(), feather = new SphereGeometry(1, 12, 8);
+    for (let i = 0; i < 5; i++) { const f = new Mesh(feather, new MeshStandardMaterial({ color: [0xd98a72, 0xf2cf8c, 0x9db08a, 0xf6ead6, 0xc9786a][i], roughness: 1 })); f.scale.set(0.045, 0.24, 0.02); f.position.y = -0.16; const p = new Group(); p.rotation.set(0.45 * Math.cos(i * 1.26), i, 0.45 * Math.sin(i * 1.26)); p.add(f); f.castShadow = true; g.add(p); }
+    const bell = new Mesh(new SphereGeometry(0.06, 14, 10), new MeshStandardMaterial({ color: 0xe8b74e, metalness: 0.7, roughness: 0.3 })); g.add(bell);
+    const string = new Mesh(new CylinderGeometry(0.008, 0.008, 6, 5), new MeshStandardMaterial({ color: 0xfff3dd })); string.position.y = 3; g.add(string);
+    g.visible = false; this.toyMesh = g; this.scene.add(g);
+  }
+  moveToy(x, z, on = true) {
+    const n = this.nav.push(x, z, 0.35); this.toy.tx = x + n[0]; this.toy.tz = z + n[1];
+    if (on && !this.toy.on) { this.toy.x = this.toy.tx; this.toy.z = this.toy.tz; this.pets.filter((p) => !p.asleep && !p.busy && p.mode !== 'wheel' && p.doing !== 'hand').sort((a, b) => hypot(a.c.x - x, a.c.z - z) - hypot(b.c.x - x, b.c.z - z)).slice(0, 3).forEach((p) => { this.toy.on = true; p.interrupt(p.toyHunt(), 'toy'); }); this.alert(x, z, 0.4); }
+    this.toy.on = on; this.toyMesh.visible = on;
+  }
+  catchToy(p) { this.toy.jerk = 1; if (random() < 0.4) p.say('squeak', 0.4); }
+
+  makeDust() {
+    const n = 90, mesh = new InstancedMesh(new BoxGeometry(0.07, 0.015, 0.03), new MeshStandardMaterial({ roughness: 1 }), n); mesh.frustumCulled = false;
+    this.bits = Array.from({ length: n }, () => ({ life: 0, x: 0, y: -9, z: 0, vx: 0, vy: 0, vz: 0, r: random() * 6 })); this.bitI = 0; this.dustMesh = mesh; mesh.setColorAt(0, new Color()); this.scene.add(mesh); this.tmp = new Object3D(); this.col = new Color();
+  }
+  dust(x, y, z, dx, dz, color, k = 1) {
+    for (let i = 0; i < 2; i++) { const j = this.bitI++ % this.bits.length, b = this.bits[j]; Object.assign(b, { life: 0.9, x, y, z, vx: dx * (0.8 + random()) * k + random() - 0.5, vz: dz * (0.8 + random()) * k + random() - 0.5, vy: 1 + random() * 1.4, k }); this.dustMesh.setColorAt(j, this.col.set(color).multiplyScalar(0.85 + random() * 0.3)); }
+    this.dustMesh.instanceColor.needsUpdate = true;
+  }
+  coast(spin, v = 1.6) { this.spins.push({ spin, v }); }
+  hush(p) { if (!p || p.doing === 'wheel') this.stopSound?.('wheel'); }
+
+  // —— 大家一起的反应 ——
+  // 有动静：醒着的耳朵先转过去，再抬头；闲着的干脆停下来听
+  alert(x, z, strength = 1) {
+    for (const p of this.pets) {
+      if (p.asleep) continue; const d = hypot(p.c.x - x, p.c.z - z), wait = 0.05 + d * 0.03 + random() * 0.25; p.hear(x, z, 0.8, wait, 1 + 0.8 * strength + random() * 0.6);
+      if (strength >= 1 && p.free && !p.guest && ['explore', 'loaf', 'wash', 'idle', 'rear', 'burrow', 'tag', 'greet'].includes(p.doing)) p.interrupt(p.attend({ x, z }, wait), 'attend');
+    }
+  }
+  // 一只醒了，挨着它睡的也跟着伸懒腰
+  woken(p) { for (const o of this.pets) if (o !== p && o.asleep && o.need.energy > 0.45 && (hypot(o.c.x - p.c.x, o.c.z - p.c.z) < 2.6) && random() < 0.6) this.later.push([this.time + 0.8 + random() * 2, () => { o.nudged = true; }]); }
+  // 敲敲笼子。返回有几只会过来；called 里记着各有几只：过来的、接着睡的、走不开只抬了抬头的
+  callAll() {
+    const e = this.eye(); this.alert(e.x, e.z, 0.8); let n = 0; const used = [], c = (this.called = { coming: 0, asleep: 0, busy: 0 });
+    for (const p of this.pets) {
+      if (p.asleep) {
+        const up = !p.fond && random() < 0.25 + 0.12 * p.bond, t = this.time + 0.3 + random() * 0.9; up ? (n++, c.coming++) : c.asleep++;
+        this.later.push([t, () => { if (!p.asleep) return; if (up) { p.nudged = true; p.callAfter = this.time + 10; } else p.stir = true; }]); continue;
+      }
+      const s = p.doing === 'hand' || p.queue || p.fond || p.mode === 'wheel' ? null : this.frontSpot(p, used); if (!s) { c.busy++; continue; } used.push(s); n++; c.coming++;
+      this.later.push([this.time + 0.15 + random() * (1.6 - 0.25 * p.bond), () => { if (!p.asleep && !p.queue) p.interrupt(p.come(s.x, s.z), 'come'); }]);
+    }
+    return n;
+  }
+  callPet(p) { const s = this.frontSpot(p); if (s) { p.nudged = true; p.interrupt(p.come(s.x, s.z), 'come'); } return !!s; }
+  // 靠近镜头那一侧、谁也没占的空地
+  frontSpot(who, used = []) {
+    const az = this.view.az + (innerWidth / innerHeight < 0.85 ? 0.95 : 0), sx = Math.sin(az), sz = Math.cos(az); let best = null, bd = -1e9;
+    const [W, D] = this.size, hidden = (p) => 2.2 * (max(0, 2.8 - W / 2 + p.x) * max(0, sx) + max(0, 2.8 - D / 2 + p.z) * max(0, sz)); // 太贴着前面的围栏，脸会被栏杆挡住
+    for (let i = 0; i < 36; i++) { const p = this.freeSpot(who, 0.8); if (!p || used.some((u) => hypot(u.x - p.x, u.z - p.z) < 1.5 * who.k)) continue; const q = p.x * sx + p.z * sz - 0.18 * hypot(p.x - who.c.x, p.z - who.c.z) - 0.06 * abs(p.x * sz - p.z * sx) - hidden(p); if (q > bd) { bd = q; best = p; } }
+    return best;
+  }
+  // 一下一下地摸：每次手指动都调用。只有在跑轮上、跳起来、钻洞的那一下摸不着
+  stroke(p, side = 0) {
+    p.leanTo = side; if (p.queue) return p.next === 'stroked';
+    if (p.busy || p.mode === 'wheel' || p.perched) return false;
+    p.touched = true; if (p.doing === 'stroked') return true;
+    // 睡着的、在吊床上和手心里的、正吃喝着的：就地摸，不打断
+    if (p.mode === 'still' && (p.fond || p.asleep || p.inside || p.slot || p.prop || p.duet || p.doing === 'hand')) { if (p.asleep) p.need.energy = min(1, p.need.energy + 0.002); p.fondle(); return true; }
+    if (p.inside) return false; p.interrupt(p.stroked(), 'stroked'); return true;
+  }
+  // 在特写里摸过它，抱回窝里：放到最前面，抖抖毛、高兴一会儿，旁边的凑过来闻它。told 在它真的开始抖毛时调用
+  afterPetting(index, seconds = 0, told) {
+    const p = this.pets.find((q) => q.index === index); if (!p || this.editing) return false;
+    p.evict(); p.queue = null; const s = this.frontSpot(p) || p.c, e = this.eye(); p.put(s.x, s.z, Math.atan2(e.x - s.x, e.z - s.z) + 0.35 * (random() - 0.5));
+    p.rig.setPose('crouch', 9); p.rig.tailReady = false; p.rig.feet.forEach((f) => (f.ready = false)); p.pose(1 / 60); p.need.energy = max(0.45, p.need.energy); p.need.fun = 1; p.doing = 'home'; p.status = '刚回到窝里';
+    p.glow = this.time + clamp(25 + seconds * 1.2 + p.bond * 6, 30, 110); p.script = p.homecoming(seconds, told);
+    // 最多两只凑过来；手头没什么要紧事的才来，头一回没叫到就再试两次
+    let n = 0; const idle = (q) => q !== p && q.onFloor && !q.busy && !q.duet && !q.slot && !q.asleep && !q.queue && !q.prop && !q.fond && !q.held && !q.seeking && q.doing !== 'stroked' && q.doing !== 'hand' && q.doing !== 'sniff', far = (q) => hypot(q.c.x - p.c.x, q.c.z - p.c.z);
+    if (seconds > 3 && !this.data.solo) for (const at of [1.9, 2.8, 4.2, 6]) this.later.push([this.time + at, () => {
+      if (n > 1 || p.doing !== 'home') return; const q = this.pets.filter((o) => idle(o) && far(o) < 9).sort((a, b) => far(a) - far(b))[0]; if (q) { n++; q.interrupt(q.sniffOver(p), 'sniff'); }
+    }]);
+    return true;
+  }
+  // 手伸进窝里；px py 是屏幕坐标，手跟着走
+  offerHand(on, px = innerWidth / 2, py = innerHeight * 0.6) {
+    if (!on) { this.hand.offer(false); return; }
+    if (this.editing) return; const g = this.onGround(px, py) || new Vector3(); if (!this.hand.offer(true, g.x, g.z)) return;
+    this.moveToy(0, 0, false); this.alert(this.hand.goal.x, this.hand.goal.z, 0.6);
+    const L = this.pets.filter((p) => !p.asleep && !p.busy && p.mode !== 'wheel' && !p.prop).sort((a, b) => b.bond - a.bond + (b.glow > this.time ? 3 : 0) - (a.glow > this.time ? 3 : 0) + (hypot(a.c.x - g.x, a.c.z - g.z) - hypot(b.c.x - g.x, b.c.z - g.z)) * 0.3);
+    L.slice(0, 5).forEach((p) => p.interrupt(p.meetHand(), 'hand')); this.handNext = 7;
+  }
+  pickGift(i) { const all = GIFTS.filter((g) => g.from.includes(i)); return this.giftFor ? this.giftFor(i) : all.length ? all[Math.floor(random() * all.length)].key : null; }
+  trinket(key) { return trinket(key); }
+  show(mesh, x, z, k) { const s = mesh.scale.x * k; mesh.scale.setScalar(s); mesh.rotation.set(0, random() * 6, 0); mesh.position.set(x, 0.05, z); this.scene.add(mesh); this.shows.push({ mesh, s, t: 0 }); }
+  setBedding(key) { const b = BEDDING.find((q) => q.key === key); if (b) this.room.setBedding(b); }
+
+  // —— 不穿模 ——
+  clearOf(who, x, z, except) { return !this.pets.some((o) => o !== who && o !== except && o.onFloor && o.rig.group.visible && o.circles().some((c) => hypot(c.x - x, c.z - z) < c.r + who.r)); }
+  heft(p) { return !p.onFloor || p.aboard ? 0 : p.asleep ? 0.06 : p.mode === 'track' ? 0.45 : p.slot ? 0.5 : p.duet ? 0.7 : 1; }
+  resolve(dt) {
+    const L = this.pets.filter((p) => p.rig.group.visible); for (const p of L) { p.touching *= 0.8; p.pts = null; }
+    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+      const a = L[i], b = L[j]; if (!near(a.rig, b.rig)) continue;
+      const o = overlap(a.rig, b.rig, (a.pts ||= samples(a.rig)), (b.pts ||= samples(b.rig)), a.duet && a.duet === b.duet ? 0.012 : 0.03); if (!o) continue;
+      a.touching = max(a.touching, o.d); b.touching = max(b.touching, o.d);
+      const ma = this.heft(a), mb = this.heft(b), s = ma + mb; if (!s) continue; const q = min(o.d * 0.75, 3.4 * dt);
+      this.shove(a, o.x * q * ma / s, o.z * q * ma / s, o.px, o.pz); this.shove(b, -o.x * q * mb / s, -o.z * q * mb / s, o.px, o.pz);
+    }
+    const hand = this.hand.circles();
+    for (const p of L) {
+      if (p.inside || p.busy || p.aboard) continue;
+      if (p.shedOf !== p.shed) { p.shedOf = p.shed; p.shedMax = 9; }
+      if (p.shed) { const m = this.clears(p); p.shedMax = max(0, min(p.shedMax, m) - 0.45 * dt); if (!m) p.shed = null; } let px = 0, pz = 0, turn = 0, kx = 0, kz = 0;
+      for (const c of p.circles()) {
+        const own = (p.reachOut || p.backing) && p.slot?.s.reach && c.at > p.J[3] ? p.slot.f : p.shed; // 正在吃喝的，脑袋可以探到碗上面；刚从窝里出来、屁股还没离开的也不硬推
+        let [x, z] = this.nav.push(c.x, c.z, own ? min(c.r, 0.2) : c.r, own);
+        // 刚离开的那件：只许越陷越浅，一点点让出来
+        if (p.shed && own === p.shed) { const [X, Z] = this.nav.push(c.x, c.z, c.r), l = hypot(X - x, Z - z); if (l > p.shedMax) { x += (X - x) * (1 - p.shedMax / l); z += (Z - z) * (1 - p.shedMax / l); } }
+        for (const h of hand) { const dx = c.x - h.x, dz = c.z - h.z, l = hypot(dx, dz) || 0.01, v = h.r + c.r - 0.06 - l; if (v > 0) { x += dx / l * v; z += dz / l * v; } }
+        if (abs(x) > abs(px)) { px = x; kx = c.z - p.c.z; } if (abs(z) > abs(pz)) { pz = z; kz = c.x - p.c.x; }
+      }
+      if (!px && !pz) continue; if (p.reachOut && px * Math.sin(p.h) + pz * Math.cos(p.h) < 0) p.jam = p.slot ? 9 : 0.7;
+      turn = px * kx - pz * kz; const l = hypot(px, pz), old = (p.pushed ||= { x: 0, z: 0, ease: 1 });
+      // 前后都顶着（夹在碗和围栏中间）时会一帧往前一帧往后地推：方向老反过来就越推越轻，停在中间
+      old.ease = px * old.x + pz * old.z < 0 ? old.ease * 0.5 : min(1, old.ease * 1.15 + 0.004); old.x = px; old.z = pz;
+      const q = min(1, (p.mode === 'still' && !p.first ? 2 : 5) * dt / l) * min(1, dt * 30) * (l > 0.12 ? max(0.5, old.ease) : old.ease); p.nudge(px * q, pz * q, clamp(turn * 0.6, -1.6 * dt, 1.6 * dt));
+    }
+  }
+  // 身子还有多少压在刚离开的家具上
+  clears(p) {
+    let m = 0;
+    for (const c of p.circles()) { const [a, b] = this.nav.push(c.x, c.z, c.r, p.shed), [x, z] = this.nav.push(c.x, c.z, c.r), l = hypot(x - a, z - b); if (l > m) m = l; }
+    return m > 0.01 ? m : 0;
+  }
+  shove(p, x, z, px, pz) { if (x || z) p.nudge(x, z, clamp((x * (pz - p.c.z) - z * (px - p.c.x)) * 0.5, -0.02, 0.02)); }
+  local(f, x, z, tilt = 0) { const c = Math.cos(f.a + tilt), s = Math.sin(f.a + tilt), u = this.unit, dx = (x - f.x) / u, dz = (z - f.z) / u; return [dx * c - dz * s, dx * s + dz * c]; }
+  // 尾巴底下是什么：垫料、碗里、台子上、吊床布
+  floorUnder(p, x, z, y) {
+    if (p.aboard) return this.hand.floor(x, z); const f = this.around(p); let h = 0; if (f?.def.floor) { h = f.def.floor(...this.local(f, x, z)) * this.unit; if (y < h - 0.3) h = 0; }
+    return max(h, floorHeight(x, z) - 0.03);
+  }
+  // 尾巴正挨着哪件家具：刚出来还没离干净的那件，要不就是正用着的
+  around(p) { return p.shed && !p.inside && !p.busy && !p.perched ? p.shed : p.slot?.f; }
+  tailPush(p, v, r) {
+    const u = this.unit; let free = true, f = this.around(p); const over = p.inside || p.busy || (p.shed && p.shed === f);
+    // 尾巴还拖在隧道里的，沿着洞壁走，不从墙里穿出来
+    for (const t of this.items) if (t.key === 'tunnel' && hypot(t.x - v.x, t.z - v.z) < 1.9 * u) { const [x, z] = this.local(t, v.x, v.z), [rx] = this.local(t, p.shown[0].x, p.shown[0].z); // 屁股不在洞口这条线上的，尾巴是从外面贴过来的，往外让
+      if (abs(rx) < 0.6 && abs(z) < 1.68 && abs(x) < 0.68 && v.y < 1.1 * u) f = t; else if (f === t) f = null; }
+    const room = f?.def.room; if (f && ((room && (f.key === 'tunnel' || over)) || p.perched)) {
+      let [x, z] = this.local(f, v.x, v.z, f.def.tilt); const x0 = x, z0 = z, q = r / u;
+      if (p.perched) x = clamp(x, -0.55 + q, 0.55 - q);
+      else if (f.key === 'tunnel') { if (abs(z) < 1.68) x = clamp(x, -room[0] + q, room[0] - q); }
+      else if (abs(x) < room[0] + 0.3 && z > -room[1] - 0.3 && z < room[1] + 0.22) { if (z > room[1] - 0.05 - q) { if (p.busy || p.shed === f) x = clamp(x, -room[2] + q, room[2] - q); else z = room[1] - 0.05 - q; } else x = clamp(x, -room[0] + q, room[0] - q); z = max(z, -room[1] + q); }
+      if (x !== x0 || z !== z0) { const w = toWorld(f.def.tilt ? { x: f.x, z: f.z, a: f.a + f.def.tilt } : f, u, x, z); v.x = w.x; v.z = w.z; } free = (p.busy || p.shed === f) && !p.perched && f.key !== 'tunnel' && !(abs(x) < room?.[0] + 0.2 && abs(z) < room?.[1] + 0.3);
+    } else if (f?.def.floor && over) free = v.y < max(0.12, f.def.floor(...this.local(f, v.x, v.z)) * u - 0.29); // 比沿低太多的，从外面绕，不从沿里穿
+    if (free && v.y < 1.4) { const [x, z] = this.nav.push(v.x, v.z, r + 0.02); v.x += x; v.z += z; }
+    for (const o of this.pets) if (o !== p && o.rig.group.visible && hypot(o.shown[2].x - v.x, o.shown[2].z - v.z) < 1.25 * o.k) { const d = depth(o.rig, v.x, v.y, v.z, this.hit ||= {}) + r; if (d > 0) { const n = this.hit; v.x += n.x * d; v.z += n.z * d; if (n.y > 0) v.y += n.y * d; } }
+  }
+  // 吊床布跟着身子往下兜
+  drape(f, dt) {
+    const u = f.group.userData, on = this.pets.filter((p) => (p.slot?.f === f && (p.inside || p.busy)) || p.shed === f); if (!on.length && !(f.sagging > 0)) return; f.sagging = on.length ? 1 : f.sagging - dt;
+    const p = u.cloth.geometry.attributes.position, [nx, nz] = u.grid, U = this.unit, Y = (this.buf ||= new Float32Array(nx * nz)), low = (this.buf2 ||= new Float32Array(nx * nz)), balls = [];
+    for (const o of on) { const S = o.pts || samples(o.rig); for (let i = 0; i < S.length; i += 3) { const [x, z] = this.local(f, S[i], S[i + 2]); balls.push([x, S[i + 1] / U, z]); } }
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); let y = u.rest[i]; for (const b of balls) { const d2 = (b[0] - x) ** 2 + (b[2] - z) ** 2; if (d2 < 0.032) y = min(y, b[1] - 0.035 + d2 * 1.5); } low[i] = Y[i] = y; }
+    for (let n = 0; n < 5; n++) for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i, a = Y[i ? k - 1 : k], b = Y[i < nx - 1 ? k + 1 : k], c = Y[j ? k - nx : k], d = Y[j < nz - 1 ? k + nx : k]; const edge = (i === 0 || i === nx - 1) && (j === 0 || j === nz - 1); if (!edge) Y[k] = min(low[k], Y[k] * 0.4 + (a + b + c + d) * 0.15); }
+    const e = 1 - Math.exp(-dt * 14); for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setY(i, Y[i] < y ? Y[i] : y + (Y[i] - y) * e); } p.needsUpdate = true; if (this.live !== false && !this.quick) u.cloth.geometry.computeVertexNormals();
+  }
+
+  makeMarks() {
+    this.tile = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ color: 0x7fae6a, transparent: true, opacity: 0.45, depthWrite: false })); this.tile.rotation.x = -PI / 2; this.tile.position.y = 0.06; this.tile.visible = false; this.tile.renderOrder = 3; this.scene.add(this.tile);
+    this.ring = new Mesh(new RingGeometry(0.62, 0.68, 48), new MeshBasicMaterial({ color: 0xb8623c, transparent: true, opacity: 0.8, depthWrite: false })); this.ring.rotation.x = -PI / 2; this.ring.visible = false; this.ring.renderOrder = 3; this.scene.add(this.ring);
+    // 选中的那只头顶有个小尖角；它在屋里就浮在屋顶上
+    this.pin = new Group(); this.pin.visible = false; this.scene.add(this.pin);
+    [[0x8a5a3c, 1.3, 9], [0xfff3d6, 1, 10]].forEach(([color, s, order]) => { const m = new Mesh(new ConeGeometry(0.17 * s, 0.26 * s, 4), new MeshBasicMaterial({ color, depthTest: false, transparent: true, toneMapped: false })); m.rotation.x = PI; m.renderOrder = order; this.pin.add(m); });
+  }
+
+  // —— 编辑 ——
+  setEditing(on) { this.editing = on; this.select(null); this.carry(on); this.view.follow = null; if (!on) this.save(); }
+  select(f) { this.selected = f; this.tile.visible = !!f; if (f) this.mark(); }
+  mark() { const f = this.selected; if (!f) return; const a = this.footprint(f); this.tile.scale.set(a.w * 2, a.d * 2, 1); this.tile.position.x = f.x; this.tile.position.z = f.z; this.trouble = this.problem(f); this.tile.material.color.set(this.trouble ? 0xd4573f : 0x7fae6a); }
+  dragTo(f, x, z) {
+    const a = this.footprint(f), g = 0.25, W = this.size[0] / 2, D = this.size[1] / 2;
+    f.x = clamp(round((x - a.w) / g) * g + a.w, -W + a.w, W - a.w); f.z = clamp(round((z - a.d) / g) * g + a.d, -D + a.d, D - a.d); f.a = f.r * PI / 2; this.sync(f); this.mark();
+  }
+  rotate(f) { f.r = (f.r + 1) % 4; f.a = f.r * PI / 2; this.dragTo(f, f.x, f.z); }
+  settle(f, was) { // 放手：摆不下就退回原处
+    f.lift = 0;
+    if (this.trouble) { const why = this.trouble; Object.assign(f, was); this.sync(f); this.mark(); this.refresh(); return why; }
+    this.sync(f); this.refresh(); this.save(); return null;
+  }
+
+  // —— 指向 ——
+  aim(px, py) { this.ray.setFromCamera({ x: (px / innerWidth) * 2 - 1, y: 1 - (py / innerHeight) * 2 }, this.camera); return this.ray; }
+  onGround(px, py, y = 0) { const p = new Vector3(); return this.aim(px, py).ray.intersectPlane(new Plane(new Vector3(0, 1, 0), -y), p); }
+  petAt(px, py, slack = 1.12) { // 用身体的几个球来点，毛茸茸的边缘也算
+    const ray = this.aim(px, py).ray; let best = null, bd = 1e9; const v = new Vector3();
+    for (const p of this.pets) if (p.rig.group.visible) for (const [i, r] of [[0, 0.42], [2, 0.44], [4, 0.36]]) {
+      v.copy(p.rig.joint[i]); if (i === 4) v.addScaledVector(p.rig.fwd[4], 0.2 * p.k);
+      const d = ray.distanceToPoint(v), t = v.distanceTo(ray.origin); if (d < r * p.k * slack && t < bd) { bd = t; best = p; }
+    }
+    return best;
+  }
+  itemAt(px, py) {
+    const hits = this.aim(px, py).intersectObjects(this.items.map((f) => f.group), true);
+    for (const h of hits) { let o = h.object; while (o.parent !== this.scene) o = o.parent; return this.items.find((f) => f.group === o); }
+    const p = this.onGround(px, py), on = p && this.items.find((f) => { const a = this.footprint(f); return abs(p.x - f.x) < a.w && abs(p.z - f.z) < a.d; }); if (on) return on;
+    // 碗、水壶在手机上比指头还小：偏一点也算点中
+    let best, bd = 26; for (const f of this.items) { const a = this.footprint(f), v = new Vector3(f.x, 0.3, f.z), [x, y] = this.screen(v), [x1] = this.screen(v.clone().setX(f.x + a.w)); if (abs(x1 - x) > 24) continue; const d = hypot(px - x, py - y); if (d < bd) { bd = d; best = f; } }
+    return best;
+  }
+  eye() { return this.camera.position; }
+  screen(v) { const p = v.clone().project(this.camera); return [((p.x + 1) * innerWidth) / 2, ((1 - p.y) * innerHeight) / 2]; }
+
+  // —— 镜头 ——
+  frameCamera(dt) {
+    const { view: v, camera: c } = this, aspect = innerWidth / innerHeight, tall = aspect < 0.85;
+    const [W, D] = this.size, az = v.az + (tall ? 0.95 : 0), el = clamp(v.el + (tall ? 0.12 : 0), 0.32, 1.3);
+    if (v.follow) { v.x += (v.follow.shown[2].x - v.x) * min(1, dt * 3); v.z += (v.follow.shown[2].z - v.z) * min(1, dt * 3); }
+    v.x = clamp(v.x, -W / 2, W / 2); v.z = clamp(v.z, -D / 2, D / 2);
+    // 让整个围栏刚好装进画面里没被界面挡住的那一块（pad：上右下左，像素）
+    const w = innerWidth, h = innerHeight, P = this.pad || { t: h * 0.04, r: w * 0.05, b: h * 0.09, l: w * 0.05 }, hx = max(0.2, 1 - (P.l + P.r) / w), hy = max(0.2, 1 - (P.t + P.b) / h);
+    const ty = Math.tan((c.fov * PI) / 360), tx = ty * aspect, H = this.data.solo ? 2.1 : 2.8, sa = Math.sin(az), ca = Math.cos(az), se = Math.sin(el), ce = Math.cos(el);
+    const pts = [[-1, -1, H], [1, -1, H], [-1, 1, H], [1, 1, 1.3], [-1, -1, -0.5], [1, -1, -0.5], [-1, 1, -0.5], [1, 1, -0.5]].map(([i, j, y]) => { const X = i * (W / 2 + 0.2), Z = j * (D / 2 + 0.2), Y = y - 0.5, f = X * sa + Z * ca; return [X * ca - Z * sa, Y * ce - f * se, Y * se + f * ce]; });
+    const box = (d) => { let x0 = 9, x1 = -9, y0 = 9, y1 = -9; for (const [r, u, n] of pts) { const k = 1 / max(0.5, d - n), x = r * k / tx, y = u * k / ty; x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y); } return [(x1 - x0) / 2, (y1 - y0) / 2, (x1 + x0) / 2, (y1 + y0) / 2]; };
+    let lo = 6, hi = 120; for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2, e = box(m); if (e[0] > hx || e[1] > hy) lo = m; else hi = m; }
+    // 凑近看的时候，看着的地方放在空处正中
+    const e0 = box(hi), whole = clamp(2.2 - v.zoom * 1.2, 0, 1), sx = (P.l - P.r) / w - e0[2] * whole, sy = (P.b - P.t) / h - e0[3] * whole;
+    const goal = { az, el, d: hi / v.zoom, x: v.x, z: v.z, y: 0.5, sx, sy };
+    const q = this.cam ||= { ...goal }, e = 1 - Math.exp(-dt * 7);
+    for (const k in goal) q[k] += (goal[k] - q[k]) * e;
+    c.aspect = aspect; c.setViewOffset(w, h, (-q.sx * w) / 2, (q.sy * h) / 2, w, h);
+    c.position.set(q.x + Math.sin(q.az) * Math.cos(q.el) * q.d, q.y + Math.sin(q.el) * q.d, q.z + Math.cos(q.az) * Math.cos(q.el) * q.d); c.lookAt(q.x, q.y, q.z); c.updateProjectionMatrix(); c.updateMatrixWorld();
+  }
+
+  use(what, n) { this.care[what] = max(0, this.care[what] - n); }
+  step(dt) {
+    this.time += dt;
+    if (this.later.length) { const due = this.later.filter((q) => q[0] <= this.time); if (due.length) { this.later = this.later.filter((q) => q[0] > this.time); for (const q of due) q[1](); } }
+    this.hand.update(dt);
+    if (!this.editing) {
+      for (const p of this.pets) p.update(dt);
+      for (let n = 0; n < 3; n++) this.resolve(dt);
+      for (const f of this.items) if (f.group.userData.cloth) this.drape(f, dt);
+      if ((this.nextNoise -= dt) < 0) { this.nextNoise = 50 + random() * 70; const a = random() * 6.28; this.alert(Math.cos(a) * 9, Math.sin(a) * 7, 1); }
+      if (this.hand.on && (this.handNext -= dt) < 0) { this.handNext = 5 + random() * 4; const p = this.pets.filter((q) => q.free && q.doing !== 'hand').sort((a, b) => b.bond * random() - a.bond * random())[0]; if (p) p.interrupt(p.meetHand(), 'hand'); }
+    }
+    for (const s of this.shows) { s.t += dt; s.mesh.scale.setScalar(max(1e-3, s.s * min(1, (24 - s.t) * 2))); if (s.t > 24) { this.scene.remove(s.mesh); s.mesh.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); } } this.shows = this.shows.filter((s) => s.t <= 24);
+    for (const t of this.treats) if (t.mesh.position.y > 0.07) { t.vy -= 14 * dt; t.mesh.position.y = max(0.06, t.mesh.position.y + t.vy * dt); if (t.mesh.position.y === 0.06 && t.vy < -2) { t.vy *= -0.32; t.mesh.position.y = 0.075; } t.mesh.rotation.x += dt * 4; }
+    for (const s of this.spins) { s.spin.rotation.x -= s.v * dt; s.v *= Math.exp(-dt * 1.1); } this.spins = this.spins.filter((s) => s.v > 0.05);
+    const T = this.toy; if (T.on) { T.x += (T.tx - T.x) * min(1, dt * 9); T.z += (T.tz - T.z) * min(1, dt * 9); T.jerk = max(0, (T.jerk || 0) - dt * 3); T.y = 0.42 + 0.12 * Math.sin(this.time * 5) + 0.5 * Math.sin((T.jerk || 0) * PI); this.toyMesh.position.set(T.x, T.y, T.z); this.toyMesh.rotation.set((T.tz - T.z) * 0.4, this.time * 1.5, -(T.tx - T.x) * 0.4); }
+  }
+  frame(dt) {
+    this.step(dt); if (this.lite && this.live) this.renderer.shadowMap.needsUpdate = (this.tick = (this.tick || 0) + 1) % 2 === 0;
+    const dim = this.room.update(this.time, dt, this.night, clamp(1 - this.care.clean, 0, 1));
+    this.scene.environmentIntensity = 0.32 - 0.2 * dim;
+    this.scene.background.setRGB(0.29 - 0.22 * dim, 0.15 - 0.11 * dim, 0.07 - 0.04 * dim);
+    this.bits.forEach((b, i) => { if (b.life > 0) { b.life -= dt; b.vy -= 9 * dt; b.x += b.vx * dt; b.y = max(0.01, b.y + b.vy * dt); b.z += b.vz * dt; if (b.y <= 0.011) b.vx = b.vz = 0; } const s = b.life > 0 ? min(1, b.life * 4) * (b.k || 1) : 0; this.tmp.position.set(b.x, b.y, b.z); this.tmp.rotation.set(b.r + b.y * 6, b.r * 2, b.y * 4); this.tmp.scale.setScalar(max(1e-4, s)); this.tmp.updateMatrix(); this.dustMesh.setMatrixAt(i, this.tmp.matrix); }); this.dustMesh.instanceMatrix.needsUpdate = true;
+    for (const f of this.items) {
+      const u = f.group.userData;
+      if (u.lid) { f.open = MathUtils.damp(f.open || 0, f.lidUp || this.editing ? (this.editing ? 0 : 1) : 0, 6, dt); u.lid.rotation.x = -1.95 * f.open; }
+      if (u.grain) u.grain.count = Math.ceil(u.grain.userData.full * this.care.food);
+      if (u.water) { u.water.scale.y = max(0.02, this.care.water); u.water.position.y = -0.5 * (1 - this.care.water); u.water.visible = this.care.water > 0.02; }
+      if (u.lamp) { u.lamp.l.intensity = 7 * dim * this.unit; u.lamp.m.emissiveIntensity = 0.2 + 1.5 * dim; }
+      if (u.peas) u.peas.forEach((p, i) => { p.position.y = 0.245 + 0.012 * Math.sin(this.time * 2 + i); });
+    }
+    const w = this.view.follow; this.ring.visible = !!w && !this.editing && !w.inside; if (w) { this.ring.position.set(w.shown[2].x, max(w.c.y, floorHeight(w.shown[2].x, w.shown[2].z)) + 0.06, w.shown[2].z); this.ring.scale.setScalar(1.5 * w.k); this.ring.material.opacity = 0.62 + 0.18 * Math.sin(this.time * 3); }
+    if ((this.pin.visible = !!w && !this.editing)) {
+      const j = w.rig.joint[4], f = w.inside && w.slot?.f, roof = f?.group.userData.lid && !f.lidUp; if (roof) f.top ??= new Box3().setFromObject(f.group).max.y;
+      this.pin.position.set(roof ? f.x : j.x, (roof ? f.top + 0.35 : j.y + 0.72 * w.k) + 0.06 * Math.sin(this.time * 3), roof ? f.z : j.z); this.pin.rotation.y = this.time * 1.2; this.pin.scale.setScalar(clamp(1.5 / this.view.zoom, 0.6, 1.4));
+    }
+    // 头一帧先小到看不见地画一次，免得第一次选中时现编着色器卡一下
+    if (!this.marked) { this.marked = true; for (const m of [this.ring, this.pin]) { m.visible = true; m.scale.setScalar(1e-4); m.traverse((o) => (o.frustumCulled = false)); } }
+    this.frameCamera(dt);
+  }
+}
+
+function flood(nav, from, r) {
+  const { nx, nz, d, cell, size } = nav, seen = new Uint8Array(nx * nz), st = [nav.nearest(from.x, from.z, r)];
+  if (st[0] < 0) return () => false; seen[st[0]] = 1;
+  while (st.length) { const k = st.pop(), i = k % nx, j = (k - i) / nx; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = i + a, z = j + b, q = z * nx + x; if (x >= 0 && z >= 0 && x < nx && z < nz && !seen[q] && d[q] >= r) { seen[q] = 1; st.push(q); } } }
+  return (x, z) => { const k = nav.nearest(x, z, r); return k >= 0 && !!seen[k]; };
+}

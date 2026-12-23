@@ -1,0 +1,123 @@
+// 页面上所有的壳子。文字和按钮在这里，行为在 ui.js / homeview.js / closeview.js
+import { ICONS, portrait } from '../icons.js';
+import { PETS, HOMES } from '../pets.js';
+import { DECOR, SHELTERS } from '../store.js';
+
+// 亲密度的五格。now：正在涨的那一格
+export const dots = (b) => `<span class="dots" role="img" aria-label="亲密度 ${b.level}，最高 5">${Array.from({ length: 5 }, (_, k) => `<i${k === b.level ? ' class="now"' : ''} style="--v:${k < b.level ? 1 : k === b.level ? b.progress.toFixed(3) : 0}"></i>`).join('')}</span>`;
+export const face = (i) => `<span class="portrait">${portrait(PETS[i], i)}</span>`;
+const round = (id, icon, label, dot) => `<button class="cream round" id="${id}" title="${label}" aria-label="${label}">${ICONS[icon]}${dot ? '<span class="dot" hidden></span>' : ''}</button>`;
+const top = (id, title, balance) => `<div class="shopTop"><h2 id="${id}Title">${title}</h2>${balance ? `<div class="balance">${ICONS.seed}<strong data-seeds></strong> 颗瓜子</div>` : ''}<button class="shut" aria-label="关闭">${ICONS.close}</button></div>`;
+
+// 特写里能一起做的事；only 限定大鼠或仓鼠
+export const PLAYS = [
+  { key: 'feed', name: '嗑瓜子', icon: 'seed' }, { key: 'apple', name: '啃苹果', icon: 'apple' }, { key: 'berry', name: '吃蓝莓', icon: 'berry' },
+  { key: 'yogurt', name: '舔酸奶', icon: 'yogurt' }, { key: 'pouch', name: '塞颊囊', icon: 'pouch', only: 'hamster' }, { key: 'tickle', name: '挠痒痒', icon: 'tickle', only: 'rat' },
+  { key: 'wave', name: '握手', icon: 'paw' }, { key: 'peek', name: '躲猫猫', icon: 'peek' }, { key: 'stand', name: '站起来', icon: 'stand' },
+  { key: 'scale', name: '称体重', icon: 'scale' }, { key: 'wash', name: '洗脸', icon: 'wash' }, { key: 'sleep', name: '哄睡', icon: 'moon' },
+];
+export const TOOLS = [
+  { key: 'hand', name: '手', label: '把手伸进窝里', icon: 'hand', say: '点一下地面，手就放到那儿。熟的会自己过来。' },
+  { key: 'treat', name: '零食', label: '撒零食', icon: 'seed', say: '点一下地面，放一颗。' },
+  { key: 'toy', name: '逗逗棒', label: '拿逗逗棒陪它们玩', icon: 'wand', say: '在窝里慢慢拖，它们会追。' },
+  { key: 'paper', name: '纸巾', label: '撒点纸巾', icon: 'tissue', say: '点一下地面，撒几条，看谁搬回家。' },
+  { key: 'knock', name: '敲敲', label: '敲敲笼子，叫大家过来', icon: 'knock' },
+];
+
+export const markup = () => `
+  <div id="veil" aria-hidden="true"><span></span></div>
+  <header>
+    <button class="cream" id="back" aria-label="放回窝里">${ICONS.home}<b>放回窝里</b></button>
+    <div class="title">
+      <h1><span id="name"></span><span id="kind"></span></h1>
+      <div class="pills">
+        <button id="care" class="cream" aria-haspopup="dialog"></button>
+        <span class="cream purse" title="瓜子">${ICONS.seed}<b data-seeds></b><span class="sr">颗瓜子</span></span>
+      </div>
+      <div class="tie at-close"><span id="bond" class="cream"></span><span class="cream purse" title="瓜子">${ICONS.seed}<b data-seeds></b><span class="sr">颗瓜子</span></span></div>
+      <span id="secret" aria-live="polite"></span>
+    </div>
+    <div class="switches at-home">
+      ${round('today', 'note', '今天的小事', 1)}${round('diary', 'book', '日记', 1)}${round('gifts', 'tin', '小收藏', 1)}${round('settings', 'gear', '设置')}
+    </div>
+    <div class="switches at-close">
+      ${round('lamp', 'light', '切换到夜晚')}${round('music', 'music', '关闭音乐')}${round('mute', 'sound', '关闭音效')}
+    </div>
+  </header>
+  <div id="word" role="status"></div>
+  <div id="note" class="cream" role="status"></div>
+  <div id="tip" aria-hidden="true"></div>
+  <span id="spot" aria-hidden="true" hidden></span>
+  <span id="tag" aria-hidden="true" hidden></span>
+
+  <section id="card" class="paper" aria-label="这只鼠鼠" hidden></section>
+
+  <footer id="homeBar">
+    <nav class="homes" aria-label="去谁家看看">${HOMES.map((h) => `
+      <button class="pet" data-home="${h.key}" aria-label="${h.name}">${face(h.solo ? h.pets[0] : 5)}<b>${h.solo ? PETS[h.pets[0]].name : h.name}</b></button>`).join('')}
+    </nav>
+    <div class="middle">
+      <div id="guide" class="paper" hidden><span></span><button data-g="ok">知道了</button><button data-g="skip" class="quiet">不用教了</button></div>
+      <div id="snacks" class="cream" role="group" aria-label="撒哪种" hidden></div>
+      <nav class="tools" aria-label="手里拿着">${TOOLS.map((t) => `
+        <button class="pet" data-tool="${t.key}" ${t.key === 'knock' ? '' : 'aria-pressed="false" '}title="${t.label}" aria-label="${t.label}">${ICONS[t.icon]}<b>${t.name}</b></button>`).join('')}
+      </nav>
+    </div>
+    <div class="extras"><button id="arrange" class="cream big" aria-label="布置小窝">${ICONS.nest}<span>布置</span></button><button id="pet" class="big main"></button></div>
+  </footer>
+
+  <section id="yard" aria-label="布置小窝" hidden>
+    <div class="line paper"><span id="yardSay" role="status"></span>
+      <button id="buy" hidden></button>
+      <button id="undo" hidden>${ICONS.reset}挪回去</button>
+      <button id="turn" hidden>${ICONS.turn}转一下</button>
+      <button id="stow" hidden>${ICONS.cupboard}收起来</button>
+    </div>
+    <div class="shelf paper">
+      <div class="shelfTop">
+        <div class="tabs" role="tablist" aria-label="货架">
+          <button role="tab" data-shelf="furniture">家具</button><button role="tab" data-shelf="treat">零食</button><button role="tab" data-shelf="bedding">垫料</button>
+        </div>
+        <span class="balance">${ICONS.seed}<strong data-seeds></strong></span>
+        <button id="tidy">${ICONS.tidy}帮我摆</button>
+        <button id="done">${ICONS.check}摆好了</button>
+      </div>
+      <div id="goods" role="tabpanel" aria-label="能摆的东西"></div>
+    </div>
+  </section>
+
+  <footer id="closeBar">
+    <div class="cream viewpoint">
+      <label for="view">转一转</label>
+      <input id="view" type="range" aria-label="视角" min="-125" max="125" step="1" value="0">
+      <button id="resetView" title="视角回正" aria-label="视角回正">${ICONS.reset}</button>
+    </div>
+    <nav class="pets" aria-label="选一只鼠鼠">${PETS.map((p, i) => `
+      <button class="pet${i && p.hamster && !PETS[i - 1].hamster ? ' apart' : ''}" data-pet="${i}" aria-label="${p.name}，${p.type}，喜欢${p.cue}">${face(i)}<b>${p.name}</b><span class="chosen">${ICONS.heart}</span></button>`).join('')}
+    </nav>
+    <div class="extras">
+      <button id="play" class="cream big" aria-haspopup="dialog">${ICONS.paw}陪它玩</button>
+      <button id="nest" class="cream big" aria-haspopup="dialog">${ICONS.nest}布置<span class="dot" hidden></span></button>
+    </div>
+  </footer>
+
+  <dialog id="playBox" class="sheet" aria-labelledby="playBoxTitle">
+    ${top('playBox', '陪它玩')}
+    <div class="goods games">${PLAYS.map((p) => `<button data-action="${p.key}">${ICONS[p.icon]}<b>${p.name}</b></button>`).join('')}</div>
+    <div class="playHelp"></div>
+  </dialog>
+  <dialog id="shop" class="sheet" aria-labelledby="shopTitle">
+    ${top('shop', '布置特写', 1)}
+    <div class="building">${SHELTERS.map(({ key, name }) => `
+      <button data-item="${key}" aria-pressed="false">${key === 'nest' ? ICONS.bed : ICONS.hood}<span><b>${name}</b><small></small></span></button>`).join('')}
+    </div>
+    <div class="goods">${DECOR.map((d) => `
+      <button data-item="${d.key}" aria-pressed="false">${ICONS[d.key]}<b>${d.name}</b><small></small></button>`).join('')}
+    </div>
+    <div class="shopBottom"><div class="shopHelp">每揉 5 秒，攒 1 颗瓜子</div><button id="feed" aria-label="免费喂一粒瓜子">喂瓜子</button><button id="confirm" hidden></button></div>
+  </dialog>
+  <dialog id="careBox" class="sheet" aria-labelledby="careBoxTitle">${top('careBox', '照看一下')}<div class="body"></div></dialog>
+  <dialog id="todayBox" class="sheet" aria-labelledby="todayBoxTitle">${top('todayBox', '今天的小事', 1)}<div class="body"></div></dialog>
+  <dialog id="diaryBox" class="sheet wide" aria-labelledby="diaryBoxTitle">${top('diaryBox', '日记')}<div class="body"></div></dialog>
+  <dialog id="giftsBox" class="sheet wide" aria-labelledby="giftsBoxTitle">${top('giftsBox', '小收藏')}<div class="body"></div></dialog>
+  <dialog id="settingsBox" class="sheet" aria-labelledby="settingsBoxTitle">${top('settingsBox', '设置')}<div class="body"></div></dialog>`;
