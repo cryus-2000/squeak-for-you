@@ -10,23 +10,39 @@ const ORDER = ['house', 'shelf', 'wheel', 'hammock', 'box', 'dig', 'peas', 'sand
 // 默认的镜头从哪边看过来（竖屏时转过去一些）。跑轮的开口要冲着看的人，不然只看得见轮子背面
 const facing = (home) => (home.lvs > 1 ? 0.34 : 0.42 + (innerWidth / innerHeight < 0.85 ? 0.95 : 0));
 
-// （只有一层的时候用，几层的见 decks.js）新买的一件没地方放：先试着只挪一件，不行再整个重摆。成了返回那件家具，不成一切照旧
-export function squeeze(home, key, budget = 900) {
-  const old = home.items.map((f) => [f, f.x, f.z, f.r]), f = home.place({ key, x: 0, z: 0, r: 0 }), began = performance.now();
+// 新买的一件在 lv 层没地方放：挪挪这层别的。成了返回那件家具，不成一切照旧
+export function squeeze(home, key, lv = 0) {
+  const f = home.place({ key, x: 0, z: 0, r: 0, ...(lv ? { lv } : {}) });
+  if (fitIn(home, f, lv)) return f;
+  home.remove(f); return null;
+}
+// 给 f 在 lv 层腾个地方：先试着只挪一件，不行这层整个重摆。成了返回 true，不成一切照旧
+export function fitIn(home, f, lv = 0, budget = 900) {
+  const from = { x: f.x, z: f.z, r: f.r, lv: f.lv }, began = performance.now(); f.lv = lv || undefined; f.top = null;
+  const old = home.on(lv).filter((q) => q !== f).map((q) => [q, q.x, q.z, q.r]), area = (q) => { const a = home.footprint(q); return a.w * a.d; };
   const back = () => { for (const [q, x, z, r] of old) { Object.assign(q, { x, z, r }); home.sync(q); } };
-  const small = [...old].sort((a, b) => { const p = home.footprint(a[0]), q = home.footprint(b[0]); return p.w * p.d - q.w * q.d; });
-  for (const [q] of small) {
+  for (const [q] of [...old].sort((a, b) => area(a[0]) - area(b[0]))) {
     if (performance.now() - began > budget) break;
-    const r = arrange(home, { stay: old.filter((o) => o[0] !== q).map((o) => o[0]), budget: 160, all: true });
-    if (r) return f;
+    if (arrange(home, { lv, stay: old.filter((o) => o[0] !== q).map((o) => o[0]), budget: 160, all: true })) return true;
     back();
   }
-  if (arrange(home, { budget, all: true })) return f;
-  back(); home.remove(f); return null;
+  if (arrange(home, { lv, budget, all: true })) return true;
+  back(); Object.assign(f, from); home.sync(f); home.refresh(); return false;
 }
 
-// stay：这几件不动；all：有一件摆不下就算没成（不往柜子里收）；lv：只摆这一层，别的层不碰
-export function arrange(home, { fresh = true, budget = 650, stay = null, all: every = false, lv = 0 } = {}) {
+// 楼梯口挡着，一层楼整个重摆来腾，一件都不收。成了返回 true，不成一切照旧
+export function clearDoor(home, budget = 900) {
+  const old = home.items.map((f) => [f, f.x, f.z, f.r]), shut = home.shut; home.shut = true;
+  try { if (arrange(home, { all: true, budget })) return true; } finally { home.shut = shut; }
+  for (const [f, x, z, r] of old) { Object.assign(f, { x, z, r }); home.sync(f); } home.refresh(); return false;
+}
+
+// stay：这几件不动；all：有一件摆不下就算没成（不往柜子里收）；lv：只摆这一层，别的层不碰。楼还没搭上、楼梯口挡着的（home.shut），按有楼的规矩摆，楼梯口就空出来了
+export function arrange(home, how = {}) {
+  const was = home.lvs; if (home.shut) home.lvs = max(2, was);
+  try { return lay(home, how); } finally { if (home.lvs !== was) { home.lvs = was; home.refresh(); } }
+}
+function lay(home, { fresh = true, budget = 650, stay = null, all: every = false, lv = 0 }) {
   const all = [...home.on(lv)], others = home.items.filter((f) => !all.includes(f)), was = all.map((f) => [f.x, f.z, f.r]);
   const [x0, x1, z0, z1] = home.rect(lv), W = x1 - x0, D = z1 - z0, mz = (z0 + z1) / 2, began = performance.now();
   const size = (f) => home.footprint(f), az = facing(home);

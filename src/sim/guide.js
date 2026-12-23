@@ -302,5 +302,5 @@ export const SOURCES = [
 // —— 界面上的字 ——
 export const BOOK = {
   title: '图鉴', tabs: ['它们', '小知识', '怎么养'], gone: '还没来', shut: '还没翻开', game: '游戏里省了什么', sources: '资料从哪来', unweighed: '还没称过',
-  one: '小知识翻开一页：{t}。', many: '小知识又翻开了 {n} 页。', look: '看看',
+  one: '小知识翻开一页：{t}。', many: '小知识翻开了 {n} 页。', look: '看看',
 };

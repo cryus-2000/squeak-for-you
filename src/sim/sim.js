@@ -470,7 +470,7 @@ export function createSim({ save, now = () => Date.now(), random = Math.random, 
   }
 
   // —— 买东西 ——
-  const lockText = (lv, where) => (where === 'rats' ? `等有三只大鼠“${TITLES[lv]}”` : where ? `等${name(homeOf(where).pets[0])}“${TITLES[lv]}”` : `等有一个家“${TITLES[lv]}”`);
+  const lockText = (lv, where) => (where === 'rats' ? `等三只大鼠跟你到了“${TITLES[lv]}”` : where ? `等${name(homeOf(where).pets[0])}跟你到了“${TITLES[lv]}”` : `等有一家跟你到了“${TITLES[lv]}”`);
   // 这家住的是不是小仓鼠：甜的不给，另有两样菜
   const tiny = (h) => !!h?.solo && WEIGHTS[h.pets[0]] < 60;
   const snacksFor = (home) => { const h = homeOf(home); return tiny(h) ? [...SNACKS.filter((g) => !SWEET.includes(g.key)), ...GREENS] : SNACKS; };
@@ -556,7 +556,7 @@ export function createSim({ save, now = () => Date.now(), random = Math.random, 
     if (away > 48 * HOUR) return out(HELLO.days.replace('{d}', floor(away / 24 / HOUR)));
     if (c.food < 0.1) return out(HELLO.food); if (c.water < 0.2) return out(HELLO.water);
     const seen = (Array.isArray(doing) ? doing : []).filter((q) => q && come(q.index) && typeof q.status === 'string' && q.status && !/发呆|你|愣/.test(q.status));
-    const q = seen.find((p) => p.index === s.which) || seen.find((p) => p.index === 5) || seen[0]; if (q) return out(HELLO.doing.replace('{a}', name(q.index)).replace('{doing}', q.status));
+    const q = seen.find((p) => p.index === s.which) || seen.find((p) => p.index === 5) || seen[0]; if (q) return out(HELLO.doing.replace('{a}', name(q.index)).replace('{doing}', (q.status.startsWith('去') ? '正要' : '') + q.status));
     const last = s.diary[s.diary.length - 1]; return out(last && last.text.length <= 30 ? last.text : HELLO.plain.replace('{a}', name(s.which)));
   }
 
@@ -605,7 +605,8 @@ export function createSim({ save, now = () => Date.now(), random = Math.random, 
     useSnack(key) { const g = snackOf(key); if (!g) return false; if (!g.cost) return true; if (s.snacks[key] < 1) return false; s.snacks[key]--; change(); return true; },
     returnSnack(key) { if (!snackOf(key)?.cost) return false; s.snacks[key] = min(9999, s.snacks[key] + 1); change(); return true; },
     giftDue: mayGive, wantsGift: (i) => wants.has(i) && mayGive(i), wanting: () => [...wants].filter(mayGive),
-    guide() { const g = GUIDE[s.guide]; return g ? { id: g[0], text: (g[2] && s.homes[s.home].food > 0.5 ? g[2] : g[1]).replace('{a}', name(s.which)) } : null; },
+    // i：底下的大按钮这会儿写的是谁
+    guide(i = s.which) { const g = GUIDE[s.guide]; return g ? { id: g[0], text: (g[2] && s.homes[s.home].food > 0.5 ? g[2] : g[1]).replace('{a}', name(i)) } : null; },
     passGuide() { if (GUIDE[s.guide]) { s.guide++; change(); } }, skipGuide() { s.guide = 99; change(); }, restartGuide() { s.guide = 0; change(); },
   };
 }

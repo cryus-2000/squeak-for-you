@@ -105,6 +105,7 @@ export function readSave(raw) {
   t.intro = Number.isInteger(e.intro) ? e.intro & t.here & ~(t.pats | t.rubbed) : 0; // 到了、可还没来得及介绍的（纸箱开到一半就关了页面），摸过就不用再说
   if (!come(t.which)) t.which = 5;
   if (!HOMES.find((h) => h.key === t.home).pets.some(come)) t.home = 'rats';
+  t.owe = e.owe === true; // 仓鼠家的瞭望台收走了，进窝的时候要说一声
   t.homes = {}; t.layouts = {}; t.stock = {}; t.snacks = {}; t.bedding = { owned: {}, use: {} };
   const homes = obj(e.homes), layouts = obj(e.layouts), stock = obj(e.stock), snacks = obj(e.snacks), bed = obj(e.bedding);
   for (const [key, g] of Object.entries(FURNITURE)) if (!g.keep || g.rats > 1) t.stock[key] = int(stock[key], 0, 99, 0);
@@ -115,7 +116,8 @@ export function readSave(raw) {
     t.layouts[h.key] = layout;
     for (const k of saved) t.stock[k] = Math.min(99, t.stock[k] + 1);
     // 瞭望台后来只给大鼠（仓鼠眼神差，会摔）。仓鼠家摆过的收进柜子，瓜子也退回去；收走以后布置里就没有了，不会退两回
-    if (h.solo) t.seeds = Math.min(Number.MAX_SAFE_INTEGER, t.seeds + saved.filter((k) => FURNITURE[k].only === 'rats').reduce((n, k) => n + FURNITURE[k].cost, 0));
+    const high = h.solo ? saved.filter((k) => FURNITURE[k].only === 'rats') : [];
+    if (high.length) { t.seeds = Math.min(Number.MAX_SAFE_INTEGER, t.seeds + high.reduce((n, k) => n + FURNITURE[k].cost, 0)); t.owe ||= high.includes('shelf'); }
   }
   for (const s of [...SNACKS, ...GREENS]) if (s.cost) t.snacks[s.key] = int(snacks[s.key], 0, 9999, s.level ? 0 : 5);
   for (const b of BEDDING) t.bedding.owned[b.key] = !b.cost || obj(bed.owned)[b.key] === true;

@@ -165,7 +165,7 @@ export function createCloseView({ renderer, canvas, lite, sim, sound, ui }) {
   $('#feed').onclick = () => play('feed');
 
   // —— 空格也能摸 ——
-  // 按住空格，就等于在它头上来回揉，跟拿鼠标划是一回事
+  // 按住空格，就等于在它头上来回揉，跟拿鼠标划是一回事。汤圆怕手从头顶来，揉侧脸
   const PAD = -7; // 空格算哪根手指
   const hand = (t) => { const at = closeup.probe().head, box = canvas.getBoundingClientRect(), R = Math.min(box.width, box.height) * 0.034; return { pointerId: PAD, isPrimary: true, button: 0, pointerType: 'pen', clientX: box.left + at[0] + Math.sin(t * 5.2) * R, clientY: box.top + at[1] + Math.cos(t * 5.2) * R * 0.45 }; };
   // 焦点去了别处，松开空格的那一下照样要收到，不然就一直摸下去了
@@ -176,8 +176,8 @@ export function createCloseView({ renderer, canvas, lite, sim, sound, ui }) {
     if (e.type === 'keyup') return letGo() && e.target === canvas;
     if (e.target !== canvas) return false;
     if (held) return true; if (closeup.probe().active) return true;
-    closeup.pointer.down(hand(0)); held = performance.now();
-    if (!closeup.probe().active) held = closeup.key(e) && 'fixed'; // 转过身去、头看不见的时候
+    if (save.which !== 10) { closeup.pointer.down(hand(0)); held = performance.now(); } // 汤圆怕手从头顶来，直接摸侧脸
+    if (!closeup.probe().active) held = closeup.key(e) && 'fixed'; // 转过身去、头看不见的时候也走这儿
     return !!held;
   }
   function frame(now) {

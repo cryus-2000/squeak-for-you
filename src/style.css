@@ -150,7 +150,7 @@ html, body {
 #loft .sheet {
   position: fixed; inset: auto var(--right) var(--bottom) auto; margin: 0;
   max-width: calc(100% - var(--left) - var(--right)); width: 403px;
-  max-height: calc(100% - var(--top) - var(--bottom)); overflow-y: auto;
+  max-height: calc(100% - var(--top) - var(--bottom)); overflow: hidden auto;
   padding: 12px 18px 15px; border: 1px solid #fff7eb; border-radius: 28px;
   background: #fff7e9; color: var(--ink); box-shadow: 0 14px 56px #42220c42;
   font: inherit; overscroll-behavior: contain;
@@ -401,6 +401,8 @@ html, body {
 #loft #pet .portrait svg { width:46px; height:46px; }
 #loft #arrange { height:48px; font-size:15px; padding:0 14px 0 9px; gap:5px; }
 #loft #arrange svg { width:27px; height:27px; }
+#loft #guide.soon { visibility:hidden; opacity:0; }
+#loft #guide { transition:opacity .3s; }
 #loft #guide .quiet { color:var(--muted); padding:0 10px 0 4px; }
 #loft #guide [data-g=ok] { margin-right:-8px; }
 
@@ -467,6 +469,7 @@ html, body {
 #loft .sheet { width:420px; scrollbar-width:thin; scrollbar-color:#d3b38d transparent; }
 #loft .sheet.wide { width:460px; }
 #loft .sheet .shopTop { position:sticky; top:-14px; z-index:2; margin:-14px -20px 0; padding:12px 20px 4px; background:linear-gradient(#fff7e9 86%,#fff7e900); }
+@media (max-width:519px) { #loft .sheet .shopTop { margin-inline:-13px; padding-inline:13px; } }
 #loft .games { grid-template-columns:repeat(4,1fr); }
 #loft .levels { display:grid; gap:7px; margin-top:6px; }
 #loft .levels > div { display:flex; align-items:center; gap:11px; }
@@ -691,7 +694,7 @@ html, body {
   #loft #snacks .thumb { width:30px; height:30px; }
   #loft #snacks button { padding:0 9px 0 3px; }
   #loft .tools .pet { flex:none; min-width:44px; }
-  #loft #guide { font-size:14px; padding:0 4px 0 15px; }
+  #loft #guide { position:absolute; left:50%; bottom:calc(100% + 8px); transform:translateX(-50%); font-size:14px; padding:0 4px 0 15px; } /* 不占中间那一栏的宽，右边的按钮才不会被挤出去 */
 }
 @media (prefers-reduced-motion:reduce) {
   #loft #spot::after { animation:none; }
@@ -841,6 +844,12 @@ html, body {
   #loft #homeBar .homes .next.wide { min-width:0; flex:1; }
   #loft .homes .wide.ready b { display:none; }
   #loft .homes .wide.ready small { white-space:normal; font-size:13px; font-weight:600; color:#783c26; }
+}
+/* 最窄的手机：气泡放到名字和交情下面，三个家后面的“下一位”也露得全 */
+@media (max-width:379px) and (min-height:550px) {
+  #loft.close #word { top:calc(var(--top) + 140px); }
+  #loft #homeBar nav.homes { gap:1px; padding-inline:2px; }
+  #loft #homeBar .homes .next { width:44px; }
 }
 
 /* —— 图鉴：摊开的一本手工小册子 —— */

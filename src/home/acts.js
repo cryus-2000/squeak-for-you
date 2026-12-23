@@ -36,6 +36,7 @@ export const acts = {
     };
     // 刚从你手里回来：爱在前面待着，老往你这边看
     if (this.glow > home.time) { w.visit += 0.9; w.loaf += 0.9; w.wash += 0.4; w.sleep *= 0.4; w.gift *= 2; }
+    if (this.lv > 1) w.hide *= 2.5; if (this.lv > 1) for (const [k, q] of [['eat', n.food], ['drink', n.water]]) if (q > 0.12) w[k] *= 0.12; // 还不算饿、不算渴，就不为一口粮爬两层楼
     const has = (a) => home.items.some((f) => (home.lvs < 2 || (f.lv || 0) === this.lv || ['eat', 'drink'].includes(a) || (home.time > this.climbAt && home.mayGo(this, f.lv || 0))) && f.spots.some((s) => s.act === a));
     for (const [k, a] of [['wheel', 'wheel'], ['tunnel', 'tunnel'], ['lookout', 'lookout'], ['hide', 'hide'], ['dig', 'dig'], ['bath', 'bath'], ['chew', 'chew'], ['fish', 'fish'], ['nibble', 'nibble'], ['cool', 'cool'], ['hammock', 'hammock'], ['eat', 'eat'], ['drink', 'drink']]) if (!has(a)) w[k] = 0;
     if (this.doing in w && this.doing !== 'explore') w[this.doing] *= 0.12;
@@ -82,6 +83,8 @@ export const acts = {
   *sleep() {
     this.status = '找地方睡觉';
     const pal = !this.pet.hamster && random() < 0.6 && this.sleeper();
+    // 正在阁楼上的，多半就地在格子布上睡，不特意爬下去找窝
+    if (this.lv > 1 && random() < 0.8) { if (pal && pal.lv === this.lv && (yield* this.snuggle(pal))) return; this.tidy(); yield* this.stroll(); return yield* this.nap(range(22, 60)); }
     // 大鼠喜欢挤着睡：优先选已经有同伴的窝
     const slots = this.find('sleep').sort((a, b) => this.cosy(b) - this.cosy(a));
     if (slots.length && random() < (pal ? 0.55 : 0.94) && (yield* this.enter(slots[0]))) { /* 进窝了 */ } else if (pal && (yield* this.snuggle(pal))) return; else { this.release(); this.tidy(); yield* this.stroll(); }

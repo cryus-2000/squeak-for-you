@@ -4,7 +4,7 @@ import { createSound } from '../audio.js';
 import { WHO_KEY, isStale, loadSave, writeSave } from '../store.js';
 import { HOMES, PETS } from '../pets.js';
 import { ICONS } from '../icons.js';
-import { PARCEL, TIN } from '../sim/copy.js';
+import { PARCEL, TALL, TIN } from '../sim/copy.js';
 import { createThumbs } from './thumbs.js';
 import { createHomeView } from './homeview.js';
 import { createCloseView } from './closeview.js';
@@ -24,9 +24,10 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
   root.id = 'loft'; root.className = 'home'; root.innerHTML = markup(); root.append(gate);
   document.body.append(root);
   const $ = (q) => root.querySelector(q), all = (q) => [...root.querySelectorAll(q)];
+  const touchy = matchMedia('(pointer:coarse)').matches; // 没有键盘的，说明里就不提
   const motion = matchMedia('(prefers-reduced-motion:reduce)');
   const save = loadSave(), known = Object.keys(save.gifts).length;
-  let view = 'home', moving = false, wordTimer, noteTimer, notes = [], noteUntil = 0, warned = false, newGift = false, newDiary = false, newPage = false, ready = false, stale = false, hushed = 0, gated = true, line = '', wipe = 0;
+  let view = 'home', moving = false, wordTimer, noteTimer, notes = [], noteUntil = 0, warned = false, newGift = false, newDiary = false, newPage = false, ready = false, stale = false, hushed = 0, gated = true, line = '', wipe = 0, landed = 0;
 
   const text = (q, t) => { const e = $(q); if (e.textContent !== t) e.textContent = t; };
   function word(t, ms = 1650) { clearTimeout(wordTimer); text('#word', t); $('#word').classList.toggle('shown', !!t); $('#word').classList.toggle('long', t.length > 7); if (t) wordTimer = setTimeout(() => $('#word').classList.remove('shown'), ms); }
@@ -81,18 +82,19 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
     onBlocked() { ui.audible = false; switches(); if (view === 'close') word('点一下喇叭试试', 2600); else note('浏览器没让出声，去设置里点一下音效试试。'); }, onChirp() {},
   });
 
+  // 底下的大按钮摸谁：大鼠家是上回摸的那只，仓鼠家就是它自己
+  const mine = () => { const h = home.home?.data; return h?.solo ? h.pets[0] : save.which; };
   const ui = {
     root, $, all, text, word, note, persist, sim, sound, isNight, audible: true, started: false, thumbs: createThumbs(renderer),
     get calm() { return motion.matches; }, get view() { return view; }, get moving() { return moving; }, get gated() { return gated; }, slow: false, touchedAt: 0,
     seeds() { all('[data-seeds]').forEach((e) => { if (e.textContent !== String(save.seeds)) e.textContent = save.seeds; }); },
     guide() {
-      const g = view === 'home' && performance.now() > hushed && !gated && !home.editing && !home.card && !home.fresh && !home.tool && sim.guide(), el = $('#guide');
-      el.hidden = !g; if (g) text('#guide span', g.text);
+      const g = view === 'home' && performance.now() > hushed && !gated && !home.editing && !home.card && !home.fresh && !home.tool && sim.guide(mine()), el = $('#guide');
+      el.hidden = !g; el.classList.toggle('soon', performance.now() < landed); if (g) text('#guide span', g.text);
       all('.nudge').forEach((e) => e.classList.remove('nudge'));
       const at = g && { close: '#pet', treat: '[data-tool="treat"]', task: '#today' }[g.id]; if (at) $(at).classList.add('nudge');
     },
-    // 底下的大按钮：上回摸的是谁就是谁
-    last() { const b = $('#pet'), i = save.which; if (b._i === i) return; b._i = i; b.innerHTML = `${face(i)}<span>摸摸${PETS[i].name}</span>`; b.setAttribute('aria-label', `把${PETS[i].name}抱到跟前摸摸`); },
+    last() { const b = $('#pet'), i = mine(); if (b._i === i) return; b._i = i; b.innerHTML = `${face(i)}<span>摸摸${PETS[i].name}</span>`; b.setAttribute('aria-label', `把${PETS[i].name}抱到跟前摸摸`); },
     refresh() { ui.seeds(); ui.last(); who(); pill(); badges(); ui.guide(); if ($('#careBox').open) drawCare(); if ($('#todayBox').open) drawToday(); },
     show, light, toClose, toHome, meetNext,
     visitHome(key) { if (key === home.home?.key || moving) return; veil(() => home.open(key), face(HOMES.find((h) => h.key === key).pets[0])); },
@@ -233,8 +235,8 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
         <div class="row"><b>钢琴</b><button data-set class="switch" data-k="music" role="switch" aria-checked="${music}" aria-label="钢琴"></button></div>
         <div class="row"><b>音效</b><button data-set class="switch" data-k="mute" role="switch" aria-checked="${on}" aria-label="音效"></button></div>
         <details><summary>怎么玩</summary><div class="howto">
-          <p><b>摸</b>按住一只来回划。想摸得细，点底下的“摸摸${PETS[save.which].name}”，或者双击任意一只，抱到跟前来。</p><p><b>卡片</b>点一下某一只，看它的脾气、喜好和跟你熟不熟。</p><p><b>看</b>空地上拖着转，两指捏合或滚轮拉近，两指一起拖或右键拖着平移。</p>
-          ${sim.floors().built > 1 ? '<p><b>楼层</b>右边的按钮看哪一层，再点一下看回整栋。布置里能把家具拖到楼层按钮上搬上搬下，也能收起一层。</p>' : ''}<p><b>照看</b>点粮碗添粮，点水壶换水。换垫料点左上角那一排小图标。</p><p><b>图鉴</b>右上角那本小册子。看见它们做了什么，对应的一页就会翻开。</p><p><b>新来的</b>摸摸、添粮、陪着玩，都会让下一位早点到。门口的小纸箱动了，点一下打开。</p><p><b>键盘</b>方向键转，加减号缩放，0 回正，方括号键换一只，${sim.floors().built > 1 ? '1、2、3 看哪一层，' : ''}空格摸，回车抱到跟前，Esc 放下手里的东西。</p><button data-k="guide">再看一遍引导</button></div></details>
+          <p><b>摸</b>按住一只来回划。想摸得细，点底下的“摸摸${PETS[mine()].name}”，或者双击任意一只，抱到跟前来。</p><p><b>卡片</b>点一下某一只，看它的脾气、喜好和跟你熟不熟。</p><p><b>看</b>空地上拖着转，两指捏合或滚轮拉近，两指一起拖或右键拖着平移。</p>
+          ${sim.floors().built > 1 ? '<p><b>楼层</b>点楼层按钮看哪一层，再点一下看回整栋。布置里能把家具拖到楼层按钮上搬上搬下，也能收起一层。</p>' : ''}<p><b>照看</b>点粮碗添粮，点水壶换水。换垫料点左上角那一排小图标。</p><p><b>图鉴</b>右上角那本小册子。看见它们做了什么，对应的一页就会翻开。</p><p><b>新来的</b>摸摸、添粮、陪着玩，都会让下一位早点到。门口的小纸箱动了，点一下打开。</p>${touchy ? '' : `<p><b>键盘</b>方向键转，加减号缩放，0 回正，方括号键换一只，${sim.floors().built > 1 ? '1、2、3 看哪一层，' : ''}空格摸，回车抱到跟前，Esc 放下手里的东西。</p>`}<button data-k="guide">再看一遍引导</button></div></details>
         <details><summary>声音是哪儿来的</summary><div class="credits"><p>全是真实录音，裁短、调过响度。</p>
           <p>“<a href="https://freesound.org/people/Sabacky/sounds/824747/" target="_blank" rel="noopener">Wood Shavings Crackling and Handling</a>”，Sabacky，<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>：钻垫料、刨垫料、倒粮、扯纸巾。有裁切。</p>
           <p>“<a href="https://freesound.org/people/youandbiscuitme/sounds/258249/" target="_blank" rel="noopener">wooden object set on table 6</a>”，youandbiscuitme，<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>：放家具、小秤、瓜子入账。有裁切和变速。</p>
@@ -294,7 +296,7 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
     return veil(() => { const r = sim.welcome(); if (view === 'close') backHome(r.home); else home.open(r.home); home.greet(r); light(); canvas.focus({ preventScroll: true }); }, ICONS.parcel);
   }
   $('#back').onclick = toHome;
-  $('#pet').onclick = () => toClose(save.which);
+  $('#pet').onclick = () => toClose(mine());
   // “知道了”只收起这一句，过一会儿再说下一句
   $('[data-g="ok"]').onclick = () => { hushed = performance.now() + 45e3; sim.passGuide(); ui.guide(); };
   $('[data-g="skip"]').onclick = () => { sim.skipGuide(); ui.guide(); };
@@ -317,7 +319,9 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
     if (!gated || !$('#enter')) return;
     gated = false; ready = true; ui.touchedAt = performance.now(); root.classList.remove('gate'); gate.classList.add('gone'); gate.inert = true; setTimeout(() => gate.remove(), 700);
     home.say(sim.visit()); home.home.showcase(false); home.entered(); ui.refresh(); early.forEach((t) => note(t));
+    if (save.owe) { save.owe = false; note(TALL, 6500); }
     if (Object.keys(save.gifts).length > known) { newGift = true; badges(); }
+    landed = performance.now() + 2600; ui.guide(); setTimeout(ui.guide, 2650); // 镜头落稳了再教，不然那一条正好压在碗上
     persist(); canvas.focus({ preventScroll: true }); // 用键盘进来的，方括号、空格马上就能用
   }
   let beat = 0, left = 0, said = 0;

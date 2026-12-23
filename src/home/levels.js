@@ -71,9 +71,9 @@ export function trouble(key, lv, box, floors) {
   return null;
 }
 
-// 新搭的一层里先摆上的，每层只送一回
+// 新搭的一层里先摆上的，每层只送一回。靠两头放，中间空出一大块，再添件大的也摆得下；门口前面都留着一个身长
 export const KITS = [
   [],
-  [{ key: 'hammock', x: 3.5, z: -2.5, r: 0, lv: 1 }, { key: 'bed', x: -3.5, z: -0.75, r: 1, lv: 1 }],
-  [{ key: 'box', x: 5.75, z: -3.5, r: 0, lv: 2 }, { key: 'lantern', x: 3, z: -4, r: 0, lv: 2 }],
+  [{ key: 'hammock', x: 6.25, z: -1.25, r: 3, lv: 1 }, { key: 'bed', x: -6, z: -0.75, r: 1, lv: 1 }],
+  [{ key: 'box', x: 6.25, z: -3.25, r: 3, lv: 2 }, { key: 'lantern', x: 7, z: -1.25, r: 0, lv: 2 }],
 ];

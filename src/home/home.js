@@ -15,11 +15,11 @@ import { trinket } from './trinkets.js';
 import { arrival } from './parcel.js';
 import { decks, makeLinks, shell, underfoot, yOf } from './decks.js';
 import { frameHouse, haze, houseView } from './house.js';
-import { DOOR, LV, allowed, ceiling, keepOf, trouble } from './levels.js';
+import { DOOR, LV, allowed, ceiling, keepOf, solidsOf as posts, trouble } from './levels.js';
 import { BEDDING, GIFTS } from '../sim/goods.js';
 
 const { hypot, min, max, random, PI, abs, round } = Math;
-const clamp = MathUtils.clamp;
+const clamp = MathUtils.clamp, LANE = { hammock: 1.45, stone: 1.5, bed: 1.65, dig: 1.7, house: 1.85, box: 2 }; // 进门前要留多长一段直路，见 lane
 let env;
 const light = (renderer) => (env = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture);
 export const renewLight = light; // 显卡重置以后，环境光贴图要重画
@@ -42,8 +42,8 @@ export class Home {
     const fit = this.data.solo ? this.unit / 0.9 : 1;
     for (const p of this.getLayout(key) || DEFAULTS[this.data.solo ? 'hamster' : 'rats'].map((p) => ({ ...p, x: round(p.x * fit * 4) / 4, z: round(p.z * fit * 4) / 4 }))) if ((p.lv || 0) < this.lvs) this.place(p); else this.shelved.push(p);
     this.refresh(); this.fitWheel();
-    // 楼梯口被老布置挡死了：楼上先不搭，东西替它记着
-    if (this.lvs > 1) { this.refresh(); if (!this.freeDoor(500).ok) { for (const f of this.items.filter((q) => q.lv)) { this.shelved.push(this.note(f)); this.unplace(f); } this.lvs = 1; this.shut = true; this.refresh(); } else { this.room.floors(this.lvs); this.lookAround(); this.level(); } }
+    // 楼梯口被老布置挡着：楼上先不搭，东西替它记着。开场不在这儿找地方，等画面动起来了再慢慢找
+    if (this.lvs > 1) { this.refresh(); if (!this.doorFree()) { for (const f of this.items.filter((q) => q.lv)) { this.shelved.push(this.note(f)); this.unplace(f); } this.lvs = 1; this.shut = true; this.refresh(); } else { this.room.floors(this.lvs); this.lookAround(); this.level(); } }
     for (const i of this.folk()) this.addPet(i);
     this.untangle();
   }
@@ -56,7 +56,7 @@ export class Home {
   // —— 上场 / 下场 ——
   // 这个画面要阴影和电影色调，特写不要；走的时候把画笔还原
   start() {
-    if (this.live) return; const n = !this.shut && this.getFloors?.(); if (n && n !== this.lvs) this.setFloors(n, { now: true }); this.live = true; const r = this.renderer;
+    if (this.live) return; const n = !this.shut && this.getFloors?.(); if (n && n !== this.lvs && this.setFloors(n, { now: true }).shut) this.shutOut(); this.live = true; const r = this.renderer;
     this.kept = { on: r.shadowMap.enabled, type: r.shadowMap.type, auto: r.shadowMap.autoUpdate, tone: r.toneMapping, expo: r.toneMappingExposure };
     r.shadowMap.enabled = true; r.shadowMap.type = PCFSoftShadowMap; r.shadowMap.autoUpdate = !this.lite; r.shadowMap.needsUpdate = true; r.toneMapping = ACESFilmicToneMapping; r.toneMappingExposure = 1.12;
     this.cam = null; if (this.shot && !this.joining) this.shot = this.scenic ? { on: true, w: 1, scenic: true } : null;
@@ -67,9 +67,10 @@ export class Home {
     const r = this.renderer, k = this.kept; r.shadowMap.enabled = k.on; r.shadowMap.type = k.type; r.shadowMap.autoUpdate = k.auto; r.toneMapping = k.tone; r.toneMappingExposure = k.expo;
   }
   // 趁空把楼上的木料画好、着色器编好，加楼层那一下就不卡
+  // 楼梯口要是挡着，这会儿也开始找怎么挪，没找完就一直返回 true。
   // to：要搭到第几层。阁楼带着一盏小夜灯，多一盏灯着色器就得另编一份。返回 true：这回真的备了
   prime(to) {
-    if (this.data.solo || !this.live || to <= max(this.lvs, this.primed || 1)) return false; this.primed = to; this.room.ready();
+    if (this.data.solo || !this.live) return false; if (this.lvs < 2 && to > 1 && !this.seekDoor()) return true; if (to <= max(this.lvs, this.primed || 1)) return false; this.primed = to; this.room.ready();
     const lamp = to > 2 ? new PointLight(0xffb765, 0, 8, 1.6) : null; if (lamp) this.scene.add(lamp);
     this.room.house.prime(() => this.renderer.compile(this.scene, this.camera)); if (lamp) this.scene.remove(lamp); return true;
   }
@@ -110,10 +111,21 @@ export class Home {
       if (nav.clearance(w.x, w.z) >= r) doors.push([o, w]); else if (o.key !== 'bowl' && o.key !== 'peas' && o.key !== 'chew') return o.def.name + '的门口被挡住了';
     }
     for (const key of ['bowl', 'peas', 'chew']) { const o = all.find((i) => i.key === key); if (o && !o.spots.some((s) => { const w = toWorld(o, this.unit, ...s.from); return nav.clearance(w.x, w.z) >= r; })) return o.def.name + '四周太挤了'; }
-    if (doors.length) { const seen = flood(nav, doors[0][1], r); for (const [o, w] of doors) if (!seen(w.x, w.z)) return '去' + o.def.name + '的路不通'; }
-    if (this.lvs > 1 && !this.slack) { const E = this.ends(lv), seen = flood(nav, E[0], r); if ([...E, ...(lv ? [] : [DOOR]), ...doors.slice(0, 1).map((q) => q[1])].some((w) => !seen(w.x, w.z))) return '上下楼的路不通'; }
-    return null;
+    if (lv) for (const o of all) if (o === f ? this.lane(o, all) < 0 : this.lane(o, all) < 0 && this.lane(o, all.filter((q) => q !== f)) >= 0) return o.def.name + '门口太窄，转不开身';
+    const E = this.lvs > 1 ? [...this.ends(lv), ...(lv ? [] : [DOOR])] : [], seen = (doors.length || E.length) && flood(nav, doors[0]?.[1] || E[0], r);
+    for (const [o, w] of doors) if (!seen(w.x, w.z)) return '去' + o.def.name + '的路不通';
+    return E.some((w) => !seen(w.x, w.z)) ? '上下楼的路不通' : null;
   }
+  // 楼上窄：要钻进去的，门口正前方得有差不多一个身长，身子才对得正。返回还富余多少，负的就是进不去
+  lane(f, all) {
+    const [a, b, c, d] = this.span(f.lv), L = [...posts(f.lv || 0, this.lvs), ...all.flatMap((o) => (o === f ? [] : this.solidsOf(o)))]; let left = 9;
+    for (const s of f.spots) for (const w of s.ways || []) {
+      const [p, q] = this.path2(f, w.in), l = hypot(p.x - q.x, p.z - q.z), ux = (p.x - q.x) / l, uz = (p.z - q.z) / l, need = LANE[f.key] ?? 1.8; let t = 0;
+      for (; t < need; t += 0.05) { const x = p.x + ux * t, z = p.z + uz * t; if (min(x - a, b - x, z - c, d - z, ...L.map((o) => rectDistance(o, x, z))) < 0.3) break; } left = min(left, t + 0.3 - need);
+    }
+    return left;
+  }
+  path2(f, way) { return way.slice(0, 2).map(([x, , z]) => toWorld(f, this.unit, x, z)); }
   // 隧道口正对着围栏、又挨得近：钻出来得拧着身子拐弯，会蹭到筒边。自动摆的时候尽量避开，自己拖过去的不管
   tight(f, x, z) { if (f.key !== 'tunnel') return 0; const a = this.footprint(f), [x0, x1, z0, z1] = this.rect(f.lv), gap = f.r % 2 ? (x1 - x0) / 2 - a.w - abs(x - (x0 + x1) / 2) : (z1 - z0) / 2 - a.d - abs(z - (z0 + z1) / 2); return 2 * max(0, 1.7 * this.unit - gap); }
   usable(f, s) { return [s.from, s.to].every((q) => { if (!q) return true; const w = toWorld(f, this.unit, ...q); return this.navs[f.lv || 0].clearance(w.x, w.z) >= 0.3; }); }
@@ -172,6 +184,7 @@ export class Home {
     for (let t = 0; t < 60; t++) {
       const x = (random() - 0.5) * (W - 1.6 * who.k) + mx, z = (random() - 0.5) * (D - 1.6 * who.k) + mz, s = space * who.k * (t < 40 ? 1.25 : 1);
       if (nav.clearance(x, z) < s || this.inKeep(lv, x, z, 0.75 * who.k)) continue;
+      if (this.lvs > 1 && !(nav.main ||= flood(nav, this.ends(lv)[0], this.girth()))(x, z)) continue; // 家具后面围死的角落，进去就出不来了
       if (lv && t < 45 && nav.clearance(x, z) < 0.86 * who.k) continue; // 楼上窄，别往转不开身的缝里去
       if (t < 50 && !lv && this.box && rectDistance(this.apron(this.box), x, z) < 0.9 * who.k) continue; // 纸箱口前面留空
       if (t < 45 && this.approaches.some((a) => a.lv === lv && hypot(a.x - x, a.z - z) < 1.1 * who.k)) continue;
@@ -416,12 +429,18 @@ export class Home {
 
   // —— 编辑 ——
   // lv：先布置哪层，不说就是正在看的那层
-  setEditing(on, lv = this.view.follow?.lv ?? this.view.lv ?? 0) { if (on && this.folding) this.setFloors(this.folding.n, { now: true }); if (on) { this.endJoin(); this.dropBox(); } this.editing = on; this.select(null); this.carry(on); this.view.follow = null; if (this.lvs > 1) { if (on) this.setFloor(lv); else { this.room.house.show(null, this.still); this.lookAround(); } } if (!on) { this.save(); this.markDoor(false); if (this.shut) { this.shut = false; const r = this.setFloors(this.getFloors?.() || 1, { grow: true, land: () => this.sound?.('beam', null, 0.6) }); if (r.shut) this.shut = true; else this.reopened?.(r); } } else this.markDoor(this.shut); }
+  setEditing(on, lv = this.view.follow?.lv ?? this.view.lv ?? 0) { if (on && this.folding) this.setFloors(this.folding.n, { now: true }); if (on) { this.endJoin(); this.dropBox(); } this.editing = on; this.select(null); this.carry(on); this.view.follow = null; if (this.lvs > 1) { if (on) this.setFloor(lv); else { this.room.house.show(null, this.still); this.lookAround(); } } if (!on) { this.save(); this.markDoor(false); if (this.shut && this.doorFree()) { this.shut = false; const r = this.setFloors(this.getFloors?.() || 1, { grow: true, land: () => this.sound?.('beam', null, 0.6) }); if (r.shut) this.shut = true; else this.reopened?.(r); } } else this.markDoor(this.shut); }
   // 楼梯口腾不出来：楼上先不搭，东西替它记着；布置的时候把该空出来的那块标出来
   shutOut() { this.shut = true; this.shelved = (this.getLayout(this.key) || []).filter((p) => p.lv >= this.lvs); this.markDoor(this.editing); }
   markDoor(on) {
     if (on && !this.hatch) { const [a, b, c, d] = keepOf(0, 2)[0].rect; this.hatch = new Mesh(new PlaneGeometry(b - a, d - c), new MeshBasicMaterial({ color: 0xd4573f, transparent: true, opacity: 0.4, depthWrite: false })); this.hatch.rotation.x = -PI / 2; this.hatch.position.set((a + b) / 2, 0.055, (c + d) / 2); this.hatch.renderOrder = 3; this.scene.add(this.hatch); }
     if (this.hatch) this.hatch.visible = !!on;
+  }
+  // 圈不伸到楼板、围栏外面去：出了界的那几个点收回到边上
+  trim(w) {
+    const P = this.ring.geometry.attributes.position, { x, z } = this.ring.position, s = this.ring.scale.x, [a, b, c, d] = this.span(w.lv), was = (this.round ||= Float32Array.from(P.array)); let cut = false;
+    for (let i = 0; i < P.count; i++) { const X = x + was[3 * i] * s, Z = z - was[3 * i + 1] * s, u = clamp(X, a + 0.04, b - 0.04), v = clamp(Z, c + 0.04, d - 0.04); if (u !== X || v !== Z) cut = true; P.setXY(i, (u - x) / s, (z - v) / s); }
+    if (cut || this.cut) P.needsUpdate = true; this.cut = cut;
   }
   select(f) { this.selected = f; this.tile.visible = !!f; if (f) this.mark(); }
   mark() { const f = this.selected; if (!f) return; const a = this.footprint(f); this.tile.scale.set(a.w * 2, a.d * 2, 1); this.tile.position.x = f.x; this.tile.position.z = f.z; this.tile.position.y = 0.06 + yOf(f.lv); this.trouble = this.problem(f); this.tile.material.color.set(this.trouble ? 0xd4573f : 0x7fae6a); }
@@ -532,7 +551,8 @@ export class Home {
     const T = this.toy; if (T.on) { T.x += (T.tx - T.x) * min(1, dt * 9); T.z += (T.tz - T.z) * min(1, dt * 9); T.jerk = max(0, (T.jerk || 0) - dt * 3); T.y = (T.y0 || 0) + 0.42 + 0.12 * Math.sin(this.time * 5) + 0.5 * Math.sin((T.jerk || 0) * PI); this.toyMesh.position.set(T.x, T.y, T.z); this.toyMesh.rotation.set((T.tz - T.z) * 0.4, this.time * 1.5, -(T.tx - T.x) * 0.4); if (this.lvs > 1 || this.lead) this.hangToy(T); }
   }
   frame(dt) {
-    this.step(dt); if (this.lite && this.live) this.renderer.shadowMap.needsUpdate = (this.tick = (this.tick || 0) + 1) % 2 === 0;
+    this.step(dt); if (this.dug && !this.dug.done && !this.editing) for (const began = performance.now(); !this.dug.done && performance.now() - began < 5;) this.dig();
+    if (this.lite && this.live) this.renderer.shadowMap.needsUpdate = (this.tick = (this.tick || 0) + 1) % 2 === 0;
     const dim = this.room.update(this.time, dt, this.night, clamp(1 - this.care.clean, 0, 1));
     this.scene.environmentIntensity = 0.32 - 0.2 * dim;
     this.scene.background.setRGB(0.29 - 0.22 * dim, 0.15 - 0.11 * dim, 0.07 - 0.04 * dim);
@@ -546,7 +566,7 @@ export class Home {
       if (u.lamp) { u.lamp.l.intensity = 7 * dim * this.unit; u.lamp.m.emissiveIntensity = 0.2 + 1.5 * dim; }
       if (u.peas) u.peas.forEach((p, i) => { p.position.y = 0.245 + 0.012 * Math.sin(this.time * 2 + i); });
     }
-    const w = this.view.follow; this.ring.visible = !!w && !this.editing && !w.inside && !w.link; if (w) { this.ring.position.set(w.shown[2].x, max(w.link ? w.shown[2].y : w.c.y, floorHeight(w.shown[2].x, w.shown[2].z)) + 0.06, w.shown[2].z); this.ring.scale.setScalar(1.5 * w.k); this.ring.material.opacity = 0.62 + 0.18 * Math.sin(this.time * 3); }
+    const w = this.view.follow; this.ring.visible = !!w && !this.editing && !w.inside && !w.link; if (w) { this.ring.position.set(w.shown[2].x, max(w.link ? w.shown[2].y : w.c.y, floorHeight(w.shown[2].x, w.shown[2].z)) + 0.06, w.shown[2].z); this.ring.scale.setScalar(1.5 * w.k); this.trim(w); this.ring.material.opacity = 0.62 + 0.18 * Math.sin(this.time * 3); }
     if ((this.pin.visible = !!w && !this.editing)) {
       const j = w.rig.joint[4], f = w.inside && w.slot?.f, roof = f?.group.userData.lid && !f.lidUp; if (roof) f.top ??= new Box3().setFromObject(f.group).max.y;
       this.pin.position.set(roof ? f.x : j.x, (roof ? f.top + 0.35 : j.y + 0.72 * w.k) + 0.06 * Math.sin(this.time * 3), roof ? f.z : j.z); this.pin.rotation.y = this.time * 1.2; this.pin.scale.setScalar(clamp(1.5 / this.view.zoom, 0.6, 1.4));

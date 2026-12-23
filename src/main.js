@@ -11,7 +11,7 @@ renderer.setClearColor(0x8a6442, 1);
 
 let view = 'home', lost = false, last = 0, shown = 0, seen = 0, seenAt = 0, step = 0, settled = 0, slow = 0, quick = 0, best = 0;
 // 跑不动就一档一档降清晰度，再不行影子隔一帧画一次
-let quickTried = -1, chill = performance.now() + 2500; // 开场忙完了，再趁空把特写备好
+let due = 0, quickTried = -1, chill = performance.now() + 2500; // 开场忙完了，再趁空把特写备好
 const idle = (f) => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 1500 }) : setTimeout(f, 50));
 const STEPS = [1, 0.84, 0.7, 0.58];
 
@@ -28,14 +28,15 @@ const ui = createUI({ renderer, canvas, lite, gate, onView(v) { view = v; canvas
 
 // 影子隔一帧画一次。后来才打开的家也要跟着
 function easy(on) { ui.slow = on; ui.home.each((h) => { h.lite = lite || on; if (h.live) { renderer.shadowMap.autoUpdate = !h.lite; renderer.shadowMap.needsUpdate = true; } }); }
-function turn(d) { step += d; slow = quick = 0; easy(step > 1); fit(); }
+// 改画布大小会把画面清空，所以先记着，下一帧动笔之前再改
+function turn() { step += due; due = slow = quick = 0; easy(step > 1); fit(); }
 
 function loop(now) {
   requestAnimationFrame(loop);
   // 切走的那段时间不能算成“跑得慢”
   if (lost || document.hidden || (last && now - last > 1000)) { last = document.hidden || lost ? 0 : now; seen = seenAt = 0; slow = 0; settled = Math.max(settled, now + 1500); if (lost || document.hidden) return; }
   const dt = last ? Math.min(0.05, Math.max(0.001, (now - last) / 1000)) : 1 / 60;
-  last = now;
+  last = now; if (due) turn();
   ui.frame(now, dt);
   shown++;
   if (shown === 4) ui.opened(); // 窝画出来了，开始界面的按钮这时候才亮
@@ -45,8 +46,8 @@ function loop(now) {
   if (now - seenAt < 2500) return;
   const fps = (seen * 1000) / (now - seenAt); seen = 0; seenAt = 0;
   // 连着两回都慢才降；降过以后一直很顺（二十秒），就试着升回来，升上去又慢的那档不再试
-  if (fps < 32) { quick = 0; if (++slow > 1 && step < STEPS.length - 1) { best = Math.max(best, quickTried === step ? step + 1 : 0); turn(1); } }
-  else { slow = 0; if (fps > 54 && step > best && ++quick > 7) { quickTried = step - 1; turn(-1); } }
+  if (fps < 32) { quick = 0; if (++slow > 1 && step < STEPS.length - 1) { best = Math.max(best, quickTried === step ? step + 1 : 0); due = 1; } }
+  else { slow = 0; if (fps > 54 && step > best && ++quick > 7) { quickTried = step - 1; due = -1; } }
 }
 
 const send = (type) => (e) => ui.pointer(type, e);

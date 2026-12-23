@@ -76,7 +76,7 @@ export class Critter {
   update(dt) {
     const n = this.need, rig = this.rig, hard = this.pace > 1.8 * this.k ? 1 : 0;
     n.energy = this.asleep ? min(1, n.energy + dt / 70) : max(0, n.energy - dt * (hard ? 1 / 100 : 1 / 280));
-    n.food = max(0, n.food - dt / 300); n.water = max(0, n.water - dt / 260); n.fun = max(0, n.fun - dt / 150);
+    const far = this.home.lvs > 1 ? 0.6 : 1; n.food = max(0, n.food - (far * dt) / 300); n.water = max(0, n.water - (far * dt) / 260); /* 粮和水都在一楼，楼高了就耐一点，不然老在路上跑 */ n.fun = max(0, n.fun - dt / 150);
     const a = this.action; a.boggle = false; a.lean = a.sink = a.deep = a.paw2 = a.flick = a.shake = a.meek = a.poise = 0; this.dt = dt; this.lived += dt;
     if (this.queue && !this.busy) this.swap(this.queue);
     if (this.script.next(dt).done) { this.halt(); this.tidy(); this.script = this.live(); }

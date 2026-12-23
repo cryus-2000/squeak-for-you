@@ -6,10 +6,10 @@ export class Nav {
     this.d = new Float32Array(this.nx * this.nz);
     for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) this.d[j * this.nx + i] = this.clearance(this.X(i), this.Z(j));
   }
-  // 再添几件家具：只跟新来的比一遍，不用整张重算
+  // 再添几件家具：只跟新来的比一遍，不用整张重算；用到整张图的时候才比
   plus(solids) {
-    const n = Object.create(Nav.prototype); Object.assign(n, this, { solids: [...this.solids, ...solids], d: Float32Array.from(this.d) });
-    for (let j = 0; j < n.nz; j++) for (let i = 0; i < n.nx; i++) for (const s of solids) { const k = j * n.nx + i, q = rectDistance(s, n.X(i), n.Z(j)); if (q < n.d[k]) n.d[k] = q; }
+    const n = Object.create(Nav.prototype), base = this.d; let d = null; Object.assign(n, { ...this, solids: [...this.solids, ...solids] });
+    Object.defineProperty(n, 'd', { get: () => { if (d) return d; d = Float32Array.from(base); for (let j = 0; j < n.nz; j++) for (let i = 0; i < n.nx; i++) for (const s of solids) { const k = j * n.nx + i, q = rectDistance(s, n.X(i), n.Z(j)); if (q < d[k]) d[k] = q; } return d; } });
     return n;
   }
   X(i) { return this.at[0] - this.size[0] / 2 + i * this.cell; }
@@ -40,6 +40,8 @@ export class Nav {
     return [ox, oz];
   }
   nearest(x, z, r, others = []) {
+    // 最近的那一格多半就行，不用整张找
+    const i0 = Math.max(0, Math.min(this.nx - 1, Math.round((x - this.X(0)) / this.cell))), j0 = Math.max(0, Math.min(this.nz - 1, Math.round((z - this.Z(0)) / this.cell))); if (!others.length && this.d[j0 * this.nx + i0] >= r) return j0 * this.nx + i0;
     let best = -1, bd = 1e9;
     for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) {
       const k = j * this.nx + i; if (this.d[k] < r) continue;

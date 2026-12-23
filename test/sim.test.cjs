@@ -325,7 +325,7 @@ const tests = {
     st.steps = 8; assert.equal(s.welcome().i, 9); assert.equal(s.homes().length, 2);
   },
   '只开过网页没进窝的，第二天还算头一回；进过的才有每天那十步'() {
-    const w = make(null); w.sim.hello(); w.sim.tick(2, true); const v = make(JSON.parse(JSON.stringify(w.sim.state)), { at: T0 + DAY }); assert.equal(v.sim.state.steps, 0); assert.equal(v.sim.hello().fresh, true); assert.equal(v.sim.next().ready, false); assert.match(v.sim.visit(), /加粮/);
+    const w = make(null); w.sim.hello(); w.sim.tick(2, true); const v = make(JSON.parse(JSON.stringify(w.sim.state)), { at: T0 + DAY }); assert.equal(v.sim.state.steps, 0); assert.equal(v.sim.hello().fresh, true); assert.equal(v.sim.next().ready, false); assert.match(v.sim.visit(), /添粮/);
     v.sim.refill('rats', 'food'); const a = v.sim.state.steps; assert.equal(make(JSON.parse(JSON.stringify(v.sim.state)), { at: T0 + 2 * DAY }).sim.state.steps, a + 10);
   },
   '还在开始界面时不提纸箱，进门那句会说'() {
@@ -419,7 +419,7 @@ const tests = {
   '图鉴：提一声就好，不在摸的时候，不连着来'() {
     const w = make(FULL), s = w.sim; s.stroke(5, 6, true); s.brux(5); for (let k = 0; k < 40; k++) { w.t += 1000; s.stroke(5, 1, true); s.tick(1); } assert.equal(w.pages.length, 0); s.rise(); w.t += 3000; s.tick(1); assert.equal(w.pages.length, 0);
     w.busy = true; w.t += 9000; s.tick(1); assert.equal(w.pages.length, 0); w.busy = false; s.tick(1); assert.equal(w.pages.length, 1); assert.deepEqual(w.pages[0].keys, ['brux']); assert.equal(w.pages[0].text, '小知识翻开一页：咯咯磨牙。');
-    s.event('play', { pet: 0, with: [1] }); w.t += 30e3; s.tick(1); s.event('greet', { pet: 0, with: [1] }); w.t += 30e3; s.tick(1); assert.equal(w.pages.length, 1); w.t += 40e3; s.tick(1, true); assert.equal(w.pages.length, 1); s.tick(1); assert.equal(w.pages.length, 2); assert.equal(w.pages[1].text, '小知识又翻开了 2 页。'); w.t += 1e6; s.tick(1); assert.equal(w.pages.length, 2);
+    s.event('play', { pet: 0, with: [1] }); w.t += 30e3; s.tick(1); s.event('greet', { pet: 0, with: [1] }); w.t += 30e3; s.tick(1); assert.equal(w.pages.length, 1); w.t += 40e3; s.tick(1, true); assert.equal(w.pages.length, 1); s.tick(1); assert.equal(w.pages.length, 2); assert.equal(w.pages[1].text, '小知识翻开了 2 页。'); w.t += 1e6; s.tick(1); assert.equal(w.pages.length, 2);
     // 乱玩一小时：两回之间至少隔九十秒，每页只提一回
     const v = make(FULL, { seed: 3 }), r = rng(8), kinds = Object.keys(copy.LINES), at = []; for (let k = 0; k < 1800; k++) { v.t += 2000; const pet = Math.floor(r() * 12); if (r() < 0.4) v.sim.event(kinds[Math.floor(r() * kinds.length)], { pet, with: [(pet + 1) % 9], sec: 6, food: 'seed' }); const n = v.pages.length; v.sim.tick(2); if (v.pages.length > n) at.push(v.t); } at.forEach((t, k) => assert(!k || t - at[k - 1] >= 90e3)); const keys = v.pages.flatMap((p) => p.keys); assert.equal(new Set(keys).size, keys.length); assert(keys.length > 15);
     // 新玩家头两步引导没走完先不提；提过的下回开门不再提
@@ -452,7 +452,20 @@ const tests = {
     for (const k of ['LINES', 'PETTING', 'TASKS', 'NOTES', 'GUIDE', 'LEVELS', 'NEXT', 'WISH', 'AGAIN', 'PARCEL', 'HELLO', 'RESTART', 'TICKLE', 'ARRIVE']) for (const t of walk(copy[k])) names.forEach((q) => assert(!t.includes(q), t));
     for (const g of goods.GIFTS) names.forEach((q) => assert(!g.text.includes(q), g.text)); assert.deepEqual(Object.keys(copy.ARRIVE).map(Number).sort((a, b) => a - b), [...ORDER].sort((a, b) => a - b));
   },
+  '仓鼠家的瞭望台收走了，进窝说一声，只说一回'() {
+    const keep = [{ key: 'bowl', x: 1, z: 1, r: 0 }, { key: 'bottle', x: 3, z: 1, r: 0 }], shelf = { key: 'shelf', x: 0, z: -1, r: 0 }, back = (s) => readSave(JSON.parse(JSON.stringify(s)));
+    const s = readSave({ ...FULL, layouts: { pearl: [...keep, shelf] } }); assert.equal(s.owe, true); assert.equal(back(s).owe, true); // 还没说就关了页面，下回接着说
+    s.owe = false; assert.equal(back(s).owe, false);
+    for (const layouts of [{ rats: [...keep, shelf] }, { pearl: keep }, {}]) assert.equal(readSave({ ...FULL, layouts }).owe, false); assert.equal(readSave(null).owe, false); assert.equal(readSave({ ...FULL, owe: 'x' }).owe, false);
+    assert.match(copy.TALL, /瞭望台.*瓜子/);
+  },
+  '还没解锁的说清楚等什么；开始界面那句读得通；引导里叫的是按钮上那只'() {
+    const s = make({ ...FULL, here: ALL, steps: 200 }).sim, why = ['rats', 'pearl'].flatMap((h) => s.shop(h).filter((q) => q.locked).map((q) => q.why)).filter((t) => t && t.includes('“')); assert(why.length); for (const t of why) assert.match(t, /^等.+跟你到了“.+”/);
+    const m = make({ ...FULL, here: ALL, steps: 200, seen: T0 - HOUR }).sim, line = (status) => m.hello([{ index: 5, status }]).line; m.refill('rats', 'food'); m.refill('rats', 'water'); assert.equal(line('去吃东西'), '可可正要去吃东西。'); assert.equal(line('在四处闻闻'), '可可在四处闻闻。');
+    const g = make({}).sim; g.passGuide(); assert.match(g.guide(10).text, /汤圆/); assert(!/汤圆/.test(g.guide().text));
+  },
   ...require('./levels.test.cjs'),
+  ...require('./nest.test.cjs'),
 };
 
 if (!process.argv.includes('--play')) {
