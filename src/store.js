@@ -4,8 +4,11 @@ import { BEDDING, FURNITURE, GIFTS, GREENS, SNACKS, fits, most } from './sim/goo
 import { HABITS } from './sim/guide.js';
 import { checkHoard } from './sim/larder.js';
 import { styleKey } from './sim/styles.js';
-import { readStyles } from './sim/style.js';
+import { readLook, readStyles } from './sim/style.js';
 import { MOST, allowed, rectOf } from './home/levels.js';
+import { depthIn } from './home/plan.js';
+import { readHouses } from './sim/houses.js';
+import { readGoals } from './sim/goals.js';
 
 export const DECOR = [
   { key: 'blanket', name: '绿绒毯', original: '白毯子', cost: 3 },
@@ -15,14 +18,6 @@ export const DECOR = [
 export const SHELTERS = [
   { key: 'nest', name: '桃子窝' },
   { key: 'hood', name: '小帐篷' },
-];
-export const ACTIONS = [
-  ['feed', '嗑葵花籽', 'seed'],
-  ['apple', '啃苹果'],
-  ['berry', '吃蓝莓'],
-  ['wave', '握手', 'paw'],
-  ['wash', '洗脸'],
-  ['sleep', '哄睡', 'moon'],
 ];
 // 亲密度：累计多少算几级
 export const STEPS = [0, 8, 45, 100, 180, 290];
@@ -69,8 +64,8 @@ export function checkLayout(home, value) {
 }
 
 // 地上留着的：瓜子壳、没叼走的纸巾、没吃完的零食
-function readMarks(h, v) {
-  const o = obj(v), W = h.size[0] / 2 + 2, D = h.size[1] / 2 + 1, at = (q) => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1]) && Math.abs(q[0]) <= W && Math.abs(q[1]) <= D ? [q[0], q[1], h.solo ? 0 : int(q[2], 0, MOST - 1, 0)] : null, take = (L, n) => list(L).map(at).filter(Boolean).slice(-n);
+function readMarks(h, v, P) { // P：不是木屋的，问它的平面
+  const o = obj(v), W = h.size[0] / 2 + 2, D = h.size[1] / 2 + 1, onto = ([x, z, l]) => { const lv = int(l, 0, (P?.most || MOST) - 1, 0); return (P ? depthIn(P.floors[lv].area, x, z) >= -1 : Math.abs(x) <= W && Math.abs(z) <= D) && [x, z, h.solo ? 0 : lv]; }, at = (q) => (Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1]) && onto(q)) || null, take = (L, n) => list(L).map(at).filter(Boolean).slice(-n);
   return { husks: take(o.husks, 28), papers: take(o.papers, 14), treats: list(o.treats).map((q) => { const p = Array.isArray(q) && [...SNACKS, ...GREENS].some((g) => g.key === q[0]) && at(q.slice(1)); return p ? [q[0], ...p] : null; }).filter(Boolean).slice(0, 8) };
 }
 
@@ -114,6 +109,10 @@ export function readSave(raw) {
   // mode：完整 / 简短。seen：放过哪几段。从前的存档不补放开场，那句话说过了就算看过
   const film = obj(e.film), shown = obj(film.seen);
   t.film = { mode: film.mode === 'brief' ? 'brief' : 'full', seen: { open: typeof shown.open === 'boolean' ? shown.open : !fresh, finale: shown.finale === true || t.finale === 2 } };
+  // —— 界面上说过的 ——
+  // moved：说过“日记、图鉴都收进回忆了”。dress：装扮来过了。seen：亮过一圈的入口。从前玩过的存档：那句话还没说，装扮一直有
+  const told = obj(e.told), before = own(e, 'told') === undefined && !fresh && (t.guide > 0 || t.pats > 0 || t.rubbed > 0 || t.seeds > 0 || e.steps > 0);
+  t.told = { moved: own(e, 'told') === undefined ? !before : told.moved === true, dress: before || told.dress === true, seen: [...new Set(list(told.seen).filter((k) => typeof k === 'string' && KEYLIKE.test(k)))].slice(0, 40) };
   // —— 谁已经到了 ——
   const count = (v) => Number.isFinite(v) && v >= 0, valid = Number.isInteger(e.here) && e.here > 0 && e.here <= ALL_PETS;
   // 摸过的、熟过的、日记里写到过的，肯定是到了的，标记坏了也不收回
@@ -148,6 +147,7 @@ export function readSave(raw) {
     const high = h.solo ? saved.filter((k) => FURNITURE[k].only === 'rats') : [];
     if (high.length) { t.seeds = Math.min(Number.MAX_SAFE_INTEGER, t.seeds + high.reduce((n, k) => n + FURNITURE[k].cost, 0)); t.owe ||= high.includes('shelf'); }
   }
+  readHouses(t, e, { marks: (v, P) => readMarks(HOMES[0], v, P), look: readLook }); // 住哪种房子、另外几种房子各自的布置，见 sim/houses.js
   for (const s of [...SNACKS, ...GREENS]) if (s.cost) t.snacks[s.key] = int(snacks[s.key], 0, 9999, s.level ? 0 : 5);
   for (const b of BEDDING) t.bedding.owned[b.key] = !b.cost || obj(bed.owned)[b.key] === true;
   for (const h of HOMES) { const k = obj(bed.use)[h.key]; t.bedding.use[h.key] = typeof k === 'string' && own(t.bedding.owned, k) ? k : 'paper'; }
@@ -162,6 +162,7 @@ export function readSave(raw) {
   // 楼层：want 想搭几层（0 是有几层搭几层），seen 已经搭起来给看过的
   const fl = obj(e.floors), whole = (v, lo, or) => (Number.isInteger(v) && v >= lo && v <= MOST ? v : or);
   t.floors = { want: whole(fl.want, 0, 0), seen: whole(fl.seen, 1, 1) };
+  t.goals = readGoals(e, t); // 加盖点过头没有、小事做了几件、小脚印，见 sim/goals.js
   // 小知识翻开了哪几页。at：0 还没提过，1 提过了，2 看过了
   t.book = {};
   const book = obj(e.book);
@@ -213,6 +214,8 @@ export function loadSave() {
   known = who();
   try { raw = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch {}
   try { raw = mend(raw, JSON.parse(localStorage.getItem(OWN_KEY))); } catch {}
+  try { raw = retell(raw, JSON.parse(localStorage.getItem(TOLD_KEY))); } catch {}
+  try { raw = mendHouses(raw, JSON.parse(localStorage.getItem(HOUSE_KEY))); } catch {}
   return readSave(raw);
 }
 // 同时开着两个页面时，旧的那个不能把新的盖掉：谁最后写的记在 WHO_KEY 里。
@@ -220,9 +223,18 @@ export function loadSave() {
 // 旧版页面（浏览器缓存里的）读写一回，会把它不认识的都去掉：自己接的、款式、布置、新家具、存粮。所以另存一份，回到新版时补上。
 // 新版每次都写 own（哪怕是空的），没有这一项就是旧版写的。脚印只涨不减：比备份还少，说明在旧版里从头开始过，不补
 export const OWN_KEY = SAVE_KEY + ':own';
-const LATER = ['tips', 'film', 'marks', 'jar', 'hoard', 'crumbs', 'look', 'scene', 'wear', 'adopt', 'book'];
+const LATER = ['tips', 'film', 'marks', 'jar', 'hoard', 'crumbs', 'look', 'scene', 'wear', 'adopt', 'book', 'goals'];
+// “说过的”自己存一份：线上那版页面也写 own，还会把上面那份备份重写一遍，只有它不认识的键才留得住
+export const TOLD_KEY = SAVE_KEY + ':told';
+// 备份比这份存档旧，才拿来补。脚印、来过的、摸过的只会多不会少：哪样比备份少，就是在旧版里从头开始过，不补（从头玩久了，光看脚印会认错）
+const grown = (e, k) => e.steps >= k.steps && ['here', 'pats'].every((f) => !Number.isInteger(k[f]) || !Number.isInteger(e[f]) || !(k[f] & ALL_PETS & ~e[f]));
+export function retell(raw, b) {
+  const e = obj(raw), k = obj(b); if (own(e, 'told') !== undefined || !k.told || !grown(e, k)) return raw;
+  return { ...e, told: k.told };
+}
+export const retold = (s) => JSON.stringify({ steps: s.steps, here: s.here, pats: s.pats, told: s.told });
 export function mend(raw, b) {
-  const e = obj(raw), k = obj(b); if (own(e, 'own') !== undefined || !Array.isArray(k.own) || !(e.steps >= k.steps)) return raw;
+  const e = obj(raw), k = obj(b); if (own(e, 'own') !== undefined || !Array.isArray(k.own) || !grown(e, k)) return raw;
   const t = { ...e }; for (const f of LATER) if (own(e, f) === undefined && own(k, f) !== undefined) t[f] = k[f];
   if (k.stock) again(t, k);
   if (!k.own.length || e.here !== ALL_PETS) return t;
@@ -242,7 +254,11 @@ function again(t, k) {
   }
   t.stock = next;
 }
-export const backup = (s) => (s.own?.length || s.steps > 0 ? JSON.stringify({ steps: s.steps, own: s.own || [], pets: s.pets.slice(CORE), pats: s.pats, rubbed: s.rubbed, intro: s.intro, kissed: s.kissed, which: s.which, stock: s.stock, layouts: s.layouts, ...Object.fromEntries(LATER.map((f) => [f, s[f]])) }) : null);
+export const backup = (s) => (s.own?.length || s.steps > 0 ? JSON.stringify({ steps: s.steps, here: s.here, own: s.own || [], pets: s.pets.slice(CORE), pats: s.pats, rubbed: s.rubbed, intro: s.intro, kissed: s.kissed, which: s.which, stock: s.stock, layouts: s.layouts, ...Object.fromEntries(LATER.map((f) => [f, s[f]])) }) : null);
+// 房子和盼头也另存一份：上一版页面认得 own、却不认得 houses 和 goals，写一回就把另外几座的布置、做过的小事和小脚印丢了。新版每次都写 houses（哪怕是空的），没有这一项就是旧版写的
+export const HOUSE_KEY = SAVE_KEY + ':houses';
+export function mendHouses(raw, b) { const e = obj(raw), k = obj(b); return own(e, 'houses') !== undefined || !k.houses || !grown(e, k) ? raw : { ...e, house: k.house, houses: k.houses, ...(own(e, 'goals') === undefined && k.goals ? { goals: k.goals } : {}) }; }
+export const houseBackup = (s) => (Object.keys(obj(s.houses)).length || s.steps > 0 ? JSON.stringify({ steps: s.steps, here: s.here, pats: s.pats, house: s.house, houses: s.houses, goals: s.goals }) : null);
 export const WHO_KEY = SAVE_KEY + ':who';
 const me = Math.random().toString(36).slice(2, 10);
 let known = null, wrote = '';
@@ -255,7 +271,7 @@ export function writeSave(state) {
     const text = JSON.stringify(state);
     if (text === wrote && who() === me) return true;
     localStorage.setItem(SAVE_KEY, text); localStorage.setItem(WHO_KEY, me); wrote = text;
-    try { const b = backup(state); if (b) localStorage.setItem(OWN_KEY, b); else localStorage.removeItem(OWN_KEY); } catch {} // 备份存不下，不算没存好
+    for (const [key, f] of [[OWN_KEY, backup], [HOUSE_KEY, houseBackup], [TOLD_KEY, retold]]) try { const b = f(state); if (b) localStorage.setItem(key, b); else localStorage.removeItem(key); } catch {} // 备份存不下，不算没存好；一份存不下，别的照存
     return true;
   } catch { return false; }
 }

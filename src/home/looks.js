@@ -186,7 +186,13 @@ const SET = {
     for (const [x, z, r, c] of [[-1.95, 1.35, 0.5, '#c1713e'], [0.1, 2.15, 2.4, '#d39c48'], [1.9, 1.5, -0.8, '#92914e']]) { b.push(x, 0.035, z, [-PI / 2, 0, r]); THING.oak(b, 0.36, c); b.pop(); } b.push(-1, 0.42, 1.55, [0, 0, -0.08]); THING.shroom(b, 0.4); b.pop();
   },
 };
-// 散在桌布上的：很矮，不挡东西
+// 散在桌布上的：很矮，不挡东西。都在哪儿，桌上摆别的时候也要让开（desk.js）
+export const scatter = (flat, W, D, shift) => (flat ? [[W / 2 + 1.2, D / 2 - 0.4], [W / 2 + 2.1, D / 2 - 1.7], [W / 2 + 1.1, D / 2 - 2.6], [-W / 2 + 1, D / 2 + 1], [0.8, D / 2 + 0.95]] : [[-9.4, 5.1], [-11.6, 4.3], [-5.4, 6.2], [-1.6, 6.35], [1.6, 6.1], [4.6, 6.4], [11.3, 2.2], [10.6, 4.6]].map(shift));
+// 房子占的地方比木屋大多少，桌上的东西跟着往外让
+export function outward(plan) {
+  const [a, b, , d] = plan && plan.type !== 'wood' ? plan.LV[0].rect : [-X, X, 0, 4.75], out0 = min(0, a + X), out1 = max(0, b - X), outZ = max(0, d - 4.75);
+  return { out0, out1, outZ, shift: ([x, z, ...rest]) => [x + (x < 0 ? (abs(x) > X ? out0 : 0) : x > X ? out1 : 0), z + (z > 4.75 ? outZ : 0), ...rest] };
+}
 function litter(b, key, spots) { spots.forEach(([x, z], i) => { const a = i * 2.1 + 0.4; b.push(x, 0, z); if (key === 'snow') { if (i % 3 === 0) { b.push(0, 0, 0, [0, a, 0.5]); THING.cone(b, 0.25); b.pop(); } else if (i % 3 === 1) { b.push(0, 0.05, 0, [-PI / 2, 0, a]); THING.star(b, 0.22, '#e6c471'); b.pop(); } else { b.push(0, 0.05, 0, [-PI / 2, 0, a]); THING.cane(b, 0.46); b.pop(); } } else if (key === 'daisy') { b.push(0, 0.05, 0, [-PI / 2, 0, a]); THING.daisy(b, 0.24, i % 3 ? '#fffbf2' : '#f8e094'); b.pop(); if (i % 2) { b.push(0.26, 0.05, 0.12, [-PI / 2, 0, a]); THING.leaf(b, 0.2); b.pop(); } } else if (key === 'berry') { b.push(0, 0.22, 0, [0.1, a, 1.45]); THING.berry(b, 0.26); b.pop(); } else if (key === 'cloud') { b.push(0, 0.06, 0, [-PI / 2, 0, a]); THING.star(b, 0.2 + 0.05 * (i % 2), ['#f0d28a', '#a9bfd6', '#f7f3e6'][i % 3]); b.pop(); } else if (i % 3 === 1) { b.push(0, 0.12, 0, [0, a, 1.35]); THING.acorn(b, 0.19); b.pop(); } else { b.push(0, 0.03, 0, [-PI / 2, 0, a]); THING.oak(b, 0.34, ['#c1713e', '#d39c48', '#92914e'][i % 3]); b.pop(); } b.pop(); }); }
 const HEM = { snow: ['#f3e8d4', '#b04a43'], daisy: ['#fdf8ea', '#e0b550'], berry: ['#d2686a', '#fbf3e6'], cloud: ['#f1ebdc', '#e2bd62'], acorn: ['#f0dcb0', '#7d4226'] };
 
@@ -194,7 +200,9 @@ const bounce = (t) => 1 + 2.4 * (t - 1) ** 3 + 1.4 * (t - 1) ** 2, soft = (t) =>
 
 // ground(x, z)：垫料多高。clear：刨花让开的地方（毯子底下）
 // host：楼搭起来以后由 house.js 给的一份（mount），只有一层时是空的
-export function createLooks({ scene, room, home, lite, renderer, ground }) {
+export function createLooks({ scene, plan, room, home, lite, renderer, ground }) {
+  const other = !!plan && plan.type !== 'wood'; // 木屋以外的房子：墙、屋顶、地面是它自己的，只换挂旗、灯和桌布
+  const { out0, out1, outZ, shift } = outward(plan);
   const [W, D] = home.size, solo = !!home.solo, H = solo ? 2.1 : 2.8, bag = [], live = {}, root = new Group(); scene.add(root);
   let now = fullLook(), want = now, job = null, host = null, wipe = 1, dusk = 0, rugAt = null, rugR = 1, rects = [], ripple = 1, calm = false; const anims = [], own = [];
   const mat = (m) => { own.push(m); return m; };
@@ -218,12 +226,13 @@ export function createLooks({ scene, room, home, lite, renderer, ground }) {
       }
       const { n, parts, hang } = host;
       for (const [l, x0, x1, y, waves] of hang) { const at = (t) => [x0 + t * (x1 - x0), y - 0.24 * abs(sin(t * waves * PI)), BACK + 0.05]; if (k === 'oak') { const g = flags(new Group(), room.cloth, at, round((x1 - x0) / 0.62)); tube(g, Array.from({ length: 41 }, (_, i) => at(i / 40)), 0.012, host.string, 80).castShadow = false; out.push({ to: parts[l], obj: g, pop: 'drop' }); } else put(parts[l], (b) => string(b, k, (t) => { const p = at(t); p[2] += 0.05; return p; }, x1 - x0)); yield; }
+      if (other) { if (k !== 'oak') for (let l = 1; l < n; l++) for (const { line: q, peer } of plan.floors[l].rails) if (peer && q.length === 2 && q[0][1] === q[1][1] && parts[l]) { const [[a, z], [b]] = q, L = b - a, m = max(1, round(L / 2.3)); put(parts[l], (g) => string(g, k, (t) => [a + t * L, 0.06 - 0.24 * abs(sin(t * m * PI)), z + 0.17], L, 0.74, true)); yield; } return out; } // 直的那几段栏杆，各挂一串
       if (k !== 'oak') for (let l = 1; l < n; l++) { const x0 = l === 2 ? LV[2].rect[0] : -X - 0.1, x1 = l === 1 ? 6.25 : X, L = x1 - x0, m = round(L / 2.3); put(parts[l], (b) => string(b, k, (t) => [x0 + t * L, 0.06 - 0.24 * abs(sin(t * m * PI)), LV[l].front + 0.17], L, 0.74, true)); yield; }
       if (k === 'snow') put(parts[0], (b) => { b.push(-X + 0.06, 2.95, -1.2, [0, PI / 2, 0]); const R = 0.42; pine(b, (t) => [cos(t * PI * 2) * R, sin(t * PI * 2) * R, 0], 3.4, { r: 0.17, step: 0.04 }); for (let i = 0; i < 9; i++) b.as('glaze', () => b.add(ball(8, 6), '#b8403a', [cos(i * 0.7) * R, sin(i * 0.7) * R, 0.12], [0, 0, 0], 0.05)); b.pop(); });
       return out;
     },
     *roof(k) {
-      const out = [], g = new Group(); if (k === 'oak') return out;
+      const out = [], g = new Group(); if (k === 'oak' || other) return out;
       if (flat()) { // 墙头的小瓦檐
         const sl = 0.42, P = 0.52, eave = (L, x, z, ry) => { const q = new Group(); q.position.set(x, H + 0.06, z); q.rotation.y = ry; g.add(q); for (const s of [-1, 1]) { const o = box(q, L, 0.07, sl, room.roofMat, 0, sin(P) * sl * 0.5 + 0.03, s * cos(P) * sl * 0.5, [s * P, 0, 0]), uv = o.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) { const v = uv.getY(i) / (sl * 0.35); uv.setY(i, (s > 0 ? v : 1 - v) * 0.282); } } box(q, L + 0.06, 0.09, 0.13, room.frame, 0, sin(P) * sl + 0.07, 0);
           if (k === 'snow') { const up = sin(P) * sl + 0.1; for (const s of [-1, 1]) { const e = drift(L + 0.02, 0.31, 0.06, 0.07, s + x); e.applyMatrix4(new Matrix4().makeBasis(new Vector3(-s, 0, 0), new Vector3(0, -sin(P), s * cos(P)), new Vector3(0, cos(P), s * sin(P)))); const m = new Mesh(e, snow); m.position.set(0, up, 0); m.castShadow = m.receiveShadow = true; q.add(m); } } };
@@ -250,13 +259,13 @@ export function createLooks({ scene, room, home, lite, renderer, ground }) {
       return [{ to: flat() ? room.flat : host.parts[host.n], obj: g, pop: 'none' }];
     },
     *floor(k) {
-      if (k === 'oak') return [];
+      if (k === 'oak' || other) return [];
       const s = solo ? 0.86 * (W / 12) : 1, R = (rugR = 1.62 * s), [cx, cz] = (rugAt = place(R)), shape = RUG[k], nr = 7, na = 96, P = [], U = [], I = [], turnBy = 0.42;
       for (let j = 0; j <= nr + 1; j++) for (let i = 0; i <= na; i++) { const a = (i / na) * PI * 2, e = edgeAt(shape, a), r = min(1, j / nr) * e * R, x = cos(a) * r, z = -sin(a) * r, wx = cx + x * cos(turnBy) + z * sin(turnBy), wz = cz - x * sin(turnBy) + z * cos(turnBy); P.push(x, ground(wx, wz) + (j > nr ? -0.03 : 0.028 - (j === nr ? 0.008 : 0)), z); U.push(0.5 + (cos(a) * r) / R * 0.488, 0.5 + (sin(a) * r) / R * 0.488); if (j <= nr && i < na) { const q = j * (na + 1) + i; I.push(q, q + na + 1, q + 1, q + 1, q + na + 1, q + na + 2); } }
       const m = mesh(P, null, U, I, printed(rugMat, 'rug.' + k), false); m.rotation.y = turnBy; const g = new Group(); g.position.set(cx, 0, cz); g.add(m); return [{ to: root, obj: g, pop: 'spread' }];
     },
     *table(k) {
-      if (k === 'oak') return []; const out = [], y = -0.5, x0 = flat() ? -W / 2 - (solo ? 1.7 : 2.1) : -13.6, x1 = flat() ? W / 2 + (solo ? 3.2 : 4) : 13.4, z0 = flat() ? -D / 2 - 1.8 : -7.4, z1 = flat() ? D / 2 + (solo ? 1.5 : 1.9) : 7.3, w = x1 - x0, d = z1 - z0;
+      if (k === 'oak') return []; const out = [], y = -0.5, x0 = flat() ? -W / 2 - (solo ? 1.7 : 2.1) : -13.6 + out0, x1 = flat() ? W / 2 + (solo ? 3.2 : 4) : 13.4 + out1, z0 = flat() ? -D / 2 - 1.8 : -7.4, z1 = flat() ? D / 2 + (solo ? 1.5 : 1.9) : 7.3 + outZ, w = x1 - x0, d = z1 - z0;
       { // 桌布：圆角，边上一道镶边和一排小流苏
         const nx = ceil(w * 2), nz = ceil(d * 2), q = 1.1, P = [], U = [], I = []; for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { let x = x0 + (i / nx) * w, z = z0 + (j / nz) * d; const ax = max(0, abs(x - (x0 + x1) / 2) - (w / 2 - q)), az = max(0, abs(z - (z0 + z1) / 2) - (d / 2 - q)), r = hypot(ax, az), k1 = r > 0 ? min(1, q * max(ax, az) / q / r) : 1; x -= Math.sign(x - (x0 + x1) / 2) * ax * (1 - k1); z -= Math.sign(z - (z0 + z1) / 2) * az * (1 - k1); P.push(x, 0.014 + 0.007 * sin(x * 1.3 + z * 0.7) * sin(z * 1.1 - x * 0.4), z); const tile = { daisy: 1.5, snow: 5, berry: 5, cloud: 5, acorn: 3.2 }[k]; U.push(x / tile, -z / tile); if (i < nx && j < nz) { const a = j * (nx + 1) + i; I.push(a, a + nx + 1, a + 1, a + 1, a + nx + 1, a + nx + 2); } }
         const m = mesh(P, null, U, I, printed(clothMat, 'table.' + k), false), g = new Group(); g.add(m); const b = new Bits(), [c1, c2] = HEM[k], round4 = (inset) => { const r = q - inset, L = [], cx = [x1 - q, x0 + q, x0 + q, x1 - q], cz = [z1 - q, z1 - q, z0 + q, z0 + q]; for (let c = 0; c < 4; c++) for (let i = 0; i <= 8; i++) { const a = ((c + i / 8) * PI) / 2; L.push([cx[c] + cos(a) * r, cz[c] + sin(a) * r]); } L.push(L[0]); return L; };
@@ -264,8 +273,8 @@ export function createLooks({ scene, room, home, lite, renderer, ground }) {
         // 绕着边走，隔一段一撮流苏
         const L = round4(-0.03), step = 0.17; let run = 0; for (let i = 1; i < L.length; i++) { const [ax, az] = L[i - 1], [bx, bz] = L[i], l = hypot(bx - ax, bz - az), ang = Math.atan2(bx - ax, bz - az); for (; run < l; run += step) { const t = run / l; if (az + (bz - az) * t < z0 + 1) continue; b.push(ax + (bx - ax) * t, 0.02, az + (bz - az) * t, [0, ang, 0]); b.add(cone(4), c1, [0.1, 0.012, 0.03 * sin(i + run * 40)], [0, 0.25 * sin(run * 31), PI / 2], [0.03, 0.24, 0.045]); b.pop(); } run -= l; }
         const e = b.meshes(); for (const o of e) o.castShadow = false; g.add(...e); g.position.y = y; out.push({ to: root, obj: g, pop: 'roll', z: z0 }); yield; }
-      const s = flat() ? (solo ? 0.62 : 0.8) : 1, [px, pz] = flat() ? [W / 2 + (solo ? 1.75 : 2.3), -D / 2 + (solo ? 0.1 : 0.5)] : [-11.3, -0.2], b = new Bits(); SET[k](b, lite); yield; const g = new Group(); g.add(...b.meshes()); g.scale.setScalar(s); g.position.set(px, y + 0.02, pz); g.rotation.y = flat() ? 0.42 : 0.3; const hold = new Group(); hold.add(g); hold.userData.foot = [px, y, pz]; out.push({ to: root, obj: hold, pop: 'grow', at: [px, y, pz] }); yield;
-      const c = new Bits(); litter(c, k, flat() ? [[W / 2 + 1.2, D / 2 - 0.4], [W / 2 + 2.1, D / 2 - 1.7], [W / 2 + 1.1, D / 2 - 2.6], [-W / 2 + 1, D / 2 + 1], [0.8, D / 2 + 0.95]] : [[-9.4, 5.1], [-11.6, 4.3], [-5.4, 6.2], [-1.6, 6.35], [1.6, 6.1], [4.6, 6.4], [11.3, 2.2], [10.6, 4.6]]); const l = new Group(); l.add(...c.meshes()); l.position.y = y + 0.02; out.push({ to: root, obj: l, pop: 'grow', at: [0, y, 0] });
+      const s = flat() ? (solo ? 0.62 : 0.8) : 1, [px, pz] = flat() ? [W / 2 + (solo ? 1.75 : 2.3), -D / 2 + (solo ? 0.1 : 0.5)] : shift([-11.3, -0.2]), b = new Bits(); SET[k](b, lite); yield; const g = new Group(); g.add(...b.meshes()); g.scale.setScalar(s); g.position.set(px, y + 0.02, pz); g.rotation.y = flat() ? 0.42 : 0.3; const hold = new Group(); hold.add(g); hold.userData.foot = [px, y, pz]; out.push({ to: root, obj: hold, pop: 'grow', at: [px, y, pz] }); yield;
+      const c = new Bits(); litter(c, k, scatter(flat(), W, D, shift)); const l = new Group(); l.add(...c.meshes()); l.position.y = y + 0.02; out.push({ to: root, obj: l, pop: 'grow', at: [0, y, 0] });
       if (k === 'snow' && !flat()) out.push({ to: root, obj: far(), pop: 'none' }); return out;
     },
   };
@@ -315,7 +324,7 @@ export function createLooks({ scene, room, home, lite, renderer, ground }) {
     // 楼搭好、拆掉以后来认一次。h 见 house.js 的 mount
     mount(h) { stop(); host = h; rebuild(); if (!same(want, now)) start(want); },
     // 家具挪过：毯子换到空一点的地方。list：一楼每件的 [x, z, 半宽, 半深]
-    furnish(list) { rects = list; if (now.floor === 'oak') return; const [x, z] = place(rugR); if (rugAt && hypot(x - rugAt[0], z - rugAt[1]) < 0.3) return; show('floor', calm || !live.floor); shadows(); },
+    furnish(list) { rects = list; if (now.floor === 'oak' || other) return; const [x, z] = place(rugR); if (rugAt && hypot(x - rugAt[0], z - rugAt[1]) < 0.3) return; show('floor', calm || !live.floor); shadows(); },
     set calm(v) { calm = v; },
     // lamp：灯亮到几成，跟窝里别的灯一起慢慢来；不说就跟着天色
     update(t, dt, d, lamp = d) {

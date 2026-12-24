@@ -4,7 +4,7 @@ import { Box3, CanvasTexture, Color, Float32BufferAttribute, Group, InstancedMes
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { box, fuse, materials } from './furniture.js';
 import { trinket } from './trinkets.js';
-import { BACK, LV } from './levels.js';
+import { BACK, LV } from './levels.js'; // 木屋的
 import { GIFTS } from '../sim/goods.js';
 
 const { sin, cos, min, max, abs, exp, PI, floor, round, random, hypot } = Math;
@@ -71,7 +71,8 @@ export class Keeps {
   hang() {
     const h = this.home, u = h.unit, n = h.lvs, TALL = { wheel: 3.7, shelf: 2.8, house: 1.95, hammock: 1.8, millet: 2.1 }, tall = (lv, y) => h.items.filter((f) => (f.lv || 0) === lv && (TALL[f.key] || 0) * u > y).map((f) => [f, h.footprint(f)]);
     const range = (a, b, want) => { const L = []; for (let v = a; v <= b + 1e-6; v += 0.25) L.push(v); return L.sort((p, q) => abs(p - want) - abs(q - want)); }; let p = null;
-    if (n < 2) {
+    if (h.type !== 'wood') { const q = h.anchor('wall'); if (q) p = [q.x, q.y, q.z, q.a, q.k, max(0, h.plan.LV.findLastIndex((l) => l.y <= q.y + 0.6))]; } // 新房子挂哪儿看 anchors，没有墙的就不挂
+    else if (n < 2) {
       const [w, d] = h.size, y = h.data.solo ? 1.4 : 1.8, L = tall(0, y);
       for (const s of h.data.solo ? [0.98, 0.82, 0.68] : [1.3, 1]) { // 大的放不下就挂小一号的
         const half = (s * (W + 0.12)) / 2, z = range(half - d / 2 + 0.15, d / 2 - half - 0.15, 0.13 * d).find((q) => L.every(([f, a]) => f.x - a.w > 0.75 * u - w / 2 || f.z + a.d < q - half || f.z - a.d > q + half)); if (z !== undefined) { p = [-w / 2, y, z, PI / 2, s, 0]; break; }

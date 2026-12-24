@@ -8,7 +8,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { box, fuse, materials } from './furniture.js';
-import { houseView } from './house.js';
+import { houseView } from './view.js';
 import { TREATS, floret } from './treats.js';
 import { pieceMesh } from './hoard.js';
 import { BEDDING, FURNITURE } from '../sim/goods.js';
@@ -124,6 +124,13 @@ function drawLabels(g, list) {
     if (dot) { g.strokeStyle = '#a98a62'; g.lineWidth = 2; g.fillStyle = dot; g.beginPath(); g.ellipse(-76, 2, 15, 18, 0.4, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#ffffff66'; g.beginPath(); g.ellipse(-80, -5, 4, 6, 0.4, 0, 7); g.fill(); }
     g.restore();
   });
+}
+
+// 镜头要是停在 view，桌上一点落在画面哪儿：(x, y, z) → [x, y]
+export function lensOf(H, view, P) {
+  const w = innerWidth, h = innerHeight, f = H.framing(view, P), c = new PerspectiveCamera(H.camera.fov, w / h, 0.5, 400), v = new Vector3(); c.setViewOffset(w, h, (-f.sx * w) / 2, (f.sy * h) / 2, w, h);
+  c.position.set(f.x + sin(f.az) * cos(f.el) * f.d, f.y + sin(f.el) * f.d, f.z + cos(f.az) * cos(f.el) * f.d); c.lookAt(f.x, f.y, f.z); c.updateMatrixWorld();
+  return (x, y, z) => { v.set(x, y, z).project(c); return [((v.x + 1) * w) / 2, ((1 - v.y) * h) / 2]; };
 }
 
 export class Pantry {
@@ -280,27 +287,25 @@ export class Pantry {
   }
   puff() { this.job('bag', 0.6, (t) => this.sway('bag', 0.1 * sin(t * PI * 3) * (1 - t), 0, 0.14 * sin(t * PI * 2) * (1 - t)), () => this.sway('bag', 0, 0)); const p = this.world(BAG[0], HIGH + 0.95, REAR), c = (BEDDING.find((q) => q.key === this.bed) || BEDDING[0]).tint; if (!this.home.still) for (let i = 0; i < 5; i++) this.home.dust?.(p.x, p.y, p.z, 0, 0, c, 0.8); }
   // 罐子一响，醒着的鼠转过头来看
-  stir(k) { const p = this.root.position; this.home.alert?.(p.x, p.z, k, this.home.lvs > 1 ? 0 : undefined); }
+  stir(k) { const p = this.root.position; this.home.alert?.(p.x, p.z, k, !this.home.flat ? 0 : undefined); }
   world(x, y, z) { return this.root.localToWorld(new Vector3(x, y, z)); }
 
   // —— 摆在哪儿 ——
   // 一层：横屏在左前方，竖屏在画面下沿；有楼的：电脑上在房子左边的空桌上，手机上在房子前面
   spot() {
     const H = this.home, [W, D] = H.size, asp = innerWidth / innerHeight, tall = asp < 0.85, low = innerHeight < 500;
-    if (H.lvs > 1) return tall ? this.corner() : low ? [-5.3, 6.7, 0.3, 1] : this.beside();
+    const A = H.anchor('shelf'); if (A) return [A.x, A.z, A.a, A.k]; if (H.lvs > 1) return tall ? this.corner() : low ? [-5.3, 6.7, 0.3, 1] : this.beside();
     const k = H.data.solo ? (H.unit < 0.8 ? 0.72 : 0.84) : 1; const q = k * (H.data.solo ? 0.92 : 0.86); return tall ? [W / 2 + 0.24 + 0.85 * q, -D / 2 + 2.75 * k, 1.37, q] : [-W / 2 + 2.1 * k, D / 2 + 1.9 * k, 0.42, k];
   }
   // 照平常那个镜头，桌上一点落在画面横着的哪儿
   lens(mode, P) {
-    const H = this.home, w = innerWidth, h = innerHeight, f = H.framing(houseView(H.lvs, mode, null), P), c = new PerspectiveCamera(H.camera.fov, w / h, 0.5, 400), v = new Vector3(); c.setViewOffset(w, h, (-f.sx * w) / 2, (f.sy * h) / 2, w, h);
-    c.position.set(f.x + sin(f.az) * cos(f.el) * f.d, f.y + sin(f.el) * f.d, f.z + cos(f.az) * cos(f.el) * f.d); c.lookAt(f.x, f.y, f.z); c.updateMatrixWorld();
-    const px = (x, y, z) => { v.set(x, y, z).project(c); return ((v.x + 1) * w) / 2; };
+    const H = this.home, eye = lensOf(H, houseView(H.plan, H.lvs, mode, null, innerWidth, innerHeight), P), px = (x, y, z) => eye(x, y, z)[0];
     return { px, edges: (x, z, a, k) => { const X = (i, j) => px(x + (i * cos(a) + j * sin(a)) * k, 0.3, z + (j * cos(a) - i * sin(a)) * k); return [min(X(-1.75, 0.8), X(-1.75, -0.85)), max(X(1.75, 0.8), X(1.75, -0.85))]; } };
   }
   fresh() { const id = [innerWidth, innerHeight, this.home.lvs].join(); if (this.sideOf === id) return false; this.sideOf = id; return true; }
   // 竖屏：房子前面，贴着画面左边，给右下的楼层按钮让地方
   corner() {
-    if (!this.fresh()) return this.side; const w = innerWidth, h = innerHeight, q = this.lens('window', { t: h * (w > 600 ? 0.1 : 0.22), r: 0, b: h * (w > 600 ? 0.22 : 0.27), l: 0 }), three = this.home.lvs > 2, z = three ? 6.85 : 6.95, k = three ? 0.86 : 0.92; let x = -2.5;
+    if (!this.fresh()) return this.side; const w = innerWidth, q = this.lens('window', { t: 96, r: 0, b: 132, l: 0 } /* 上面那枚、下面两行真占的地方，见 homeview.js 的 measure */), three = this.home.lvs > 2, short = three && innerHeight < 700, z = short ? 6.7 : three ? 6.85 : 6.95, k = short ? 0.8 : three ? 0.86 : 0.92; let x = -2.5;
     while (x > -7 && q.edges(x - 0.1, z, 0.24, k)[0] > w * 0.02) x -= 0.1; return (this.side = [round(x * 100) / 100, z, 0.24, k]);
   }
   // 电脑：房子左边还剩多宽就摆多大；窄得摆不下，就到房子前面去

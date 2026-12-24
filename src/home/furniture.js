@@ -10,6 +10,7 @@ import { TextureLoader, RepeatWrapping, SRGBColorSpace } from 'three';
 import { buildFeed, buildWater } from './feed.js';
 import { SLEEP_LIDS, SLEEP_LOOKS, SLEEP_NEW } from './pieces-sleep.js';
 import { canvas, cork, gingham, grains, plush, rnd, wood } from './textures.js';
+import { herbs, plot } from './green-props.js';
 import { PLAY, bridgeY } from './pieces-play.js';
 
 const PI = Math.PI;
@@ -277,7 +278,7 @@ const label = () => canvas(310, 150, (g, w, h) => {
 export function makeFurniture(key, unit, s = '') { // s：款式键，见 sim/styles.js；空的是第一款
   materials();
   const g = new Group();
-  const def = { parcel: PARCEL, crate: CRATE }[key] || CATALOG[key]; def.build(g, s); fuse(g);
+  const def = { parcel: PARCEL, crate: CRATE }[key] || CATALOG[key] || BUILT[key]; def.build(g, s); fuse(g);
   g.scale.setScalar(unit);
   return g;
 }
@@ -327,4 +328,21 @@ export const DEFAULTS = {
     { key: 'house', x: -4, z: -2.25, r: 0 }, { key: 'wheel', x: 3.75, z: -2.5, r: 0 }, { key: 'tunnel', x: 0.25, z: -0.25, r: 0 },
     { key: 'bowl', x: 1.75, z: 2, r: 0 }, { key: 'bottle', x: 4.75, z: 1.75, r: 3 }, { key: 'sand', x: -2, z: 0.75, r: 0 },
   ],
+};
+
+// 房子自带的，不卖、不收、不进存档（见 fixed.js）
+export const BUILT = {
+  // —— 花房自带的两件 ——
+  herbs: {
+    name: '香草台', cost: 0, size: [4.5, 1.5], only: 'rats', fixed: true, solids: [[0, -0.12, 2.15, 0.5]],
+    spots: [-1.65, -0.55, 0.55, 1.65].map((x) => ({ act: 'smell', pose: 'herb', going: '闻到香草味', doing: '在闻香草', from: [x, 1.75], seats: [[x, 0, 0, PI]], reach: [x, 0.78, 0.34], paws: [x, 0.55, 0.27] })),
+    build(g) { herbs(g); },
+  },
+  plot: {
+    name: '翻土床', cost: 0, size: [5, 2.5], only: 'rats', fixed: true, solids: [[0, 0, 2.4, 1.15]],
+    floor: (x, z) => { const a = Math.abs(x), b = Math.abs(z); return a > 2.41 || b > 1.11 ? 0 : a > 2.28 || b > 1.0 ? 0.47 : 0.22; },
+    clear: 0.32, // 离开时多走这一截，屁股才不蹭着木板
+    spots: [-1.1, 1.1].map((o) => { const w = trayWay(0.46, 0.22), m = (L) => L.map(([x, y, z]) => [x + o, Math.abs(z) > 0.9 && y > 0.4 ? y + 0.09 : Math.abs(z) > 1.4 && y > 0.2 ? y + 0.1 : y, z]); /* 木板厚，翻过去时抬高一点，肚子不碰沿 */ return { act: 'dig', going: '翻进土床里', doing: '在刨土', from: [w.from[0] + o, w.from[1]], seats: [[o, 0.22, 0, -PI / 2]], ways: [{ curl: 0, in: m(w.ways[0].in), out: m(w.ways[0].out) }] }; }),
+    build(g) { plot(g); },
+  },
 };

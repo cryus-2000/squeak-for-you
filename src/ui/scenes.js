@@ -123,13 +123,15 @@ export function createScenes({ ui, sim, sound, cut, canvas, home }) {
 
   // —— 十二只都摸过 ——
   // 傍晚从大鼠家走过，再到三只仓鼠那儿各看一眼，最后回来看整栋亮着灯
-  async function finale(replay) { try { await parade(replay); } catch (e) { console.error(e); if (now?.key === 'finale') finish(now); } } // 半路出了岔子也得把界面还回来
+  let running = false;
+  async function finale(replay) { if (running) return; running = true; try { await parade(replay); } catch (e) { console.error(e); told(); if (now?.key === 'finale') finish(now); } running = false; } // 半路出了岔子也得把界面还回来
+  const told = () => { sim.finaleSeen(); seen('finale'); };
   async function parade(replay) {
-    const was = home.home.key; sim.finaleSeen(); seen('finale');
-    if (brief() || !able()) { if (was !== 'rats') await ui.hop('rats', 200); home.home.whole(); return card(was, replay); }
+    const was = home.home.key;
+    if (brief() || !able()) { told(); if (was !== 'rats') await ui.hop('rats', 200); home.home.whole(); return card(was, replay); }
     if (was !== 'rats') await ui.hop('rats');
     const me = begin('finale', false); me.keep = true;
-    await roll('finale', { part: 'walk', replay });
+    await roll('finale', { part: 'walk', replay }); told(); // 看过前一半才算：刚开头就断了的，下回接着放
     for (const h of HOMES.filter((q) => q.solo && sim.homes().includes(q.key))) { if (me.skipped) break; await ui.hop(h.key, 620, 1, () => home.home.pose1()); if (me.skipped) break; await roll('finaleHamster', { replay }); }
     if (home.home.key !== 'rats') await ui.hop('rats', me.skipped ? 200 : 700, 1);
     const cut2 = me.skipped; me.skipped = false; me.cutoff = new Promise((done) => { me.kill = done; });

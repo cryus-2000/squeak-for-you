@@ -1,0 +1,58 @@
+/* 盼头：左上那枚里能开工的样子、单子里的加盖和小脚印、做到了的那个勾（ui/goals.js） */
+#loft #today.ready { box-shadow:inset 0 0 0 1.5px var(--accent); color:var(--accent); }
+#loft #today.bump { animation:todayBump .42s ease-out; }
+@keyframes todayBump { 35% { transform:scale(1.07); } 70% { transform:scale(.985); } }
+#loft #note .did { width:30px; height:30px; margin:0; overflow:visible; }
+#loft #note .did circle { fill:#90a872; stroke:none; transform-origin:center; animation:didPop .34s ease-out both; }
+#loft #note .did path { fill:none; stroke:#fffaf0; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:1; stroke-dashoffset:0; animation:didTick .3s .16s ease-out both; }
+@keyframes didPop { 0% { transform:scale(.4); } 65% { transform:scale(1.12); } }
+@keyframes didTick { from { stroke-dashoffset:1; } }
+#loft #note .print { width:44px; height:44px; flex:none; margin:-4px 0; }
+#loft #note .portrait { flex:none; margin:-6px 0; }
+
+#loft .plan { margin:4px 0 6px; padding:12px 14px 12px 16px; border:1.5px dashed #dfc39d; border-radius:18px; background:#fffaf0; }
+#loft :is(.plan,.prints) h3, #loft .part { margin:0 0 5px; font:600 19px/1.4 "Kaiti SC","STKaiti","KaiTi",serif; }
+#loft .plan h3 { display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin:0; }
+#loft .plan h3 small { font:600 14px/1.4 system-ui,"PingFang SC","Microsoft YaHei",sans-serif; color:var(--accent); }
+#loft .part { margin:12px 0 0; }
+#loft .plan ul { list-style:none; margin:6px 0 0; padding:0; }
+#loft .plan li { display:flex; align-items:center; gap:12px; min-height:34px; padding:4px 0; font-size:15px; }
+#loft .plan li > div { flex:1; min-width:0; display:grid; grid-template-columns:1fr auto; align-items:baseline; gap:3px 8px; }
+#loft .plan li span { font-weight:600; }
+#loft .plan li.done span { font-weight:400; color:var(--muted); }
+#loft .plan li small { color:var(--muted); font-size:14px; font-variant-numeric:tabular-nums; }
+#loft .plan li svg { width:20px; height:20px; color:#7d9360; }
+#loft .plan li .bar { grid-column:1/-1; height:4px; margin-top:0; }
+#loft .plan li p { grid-column:1/-1; }
+#loft .plan p { margin:0; color:var(--muted); font-size:13px; line-height:1.5; text-wrap:pretty; }
+#loft .plan li button { min-width:74px; height:44px; padding:0 10px; border:1px solid #dcbd99; border-radius:22px; background:#fffdf5; font-size:14px; }
+#loft .plan > div { display:flex; align-items:center; gap:12px; margin-top:8px; }
+#loft .plan > div p { flex:1; font-size:14px; }
+#loft .plan > div button { min-height:48px; padding:0 26px; border-radius:24px; font-size:17px; }
+#loft .tasks { margin:0; }
+#loft .tasks .way { flex:1; display:block; min-width:0; min-height:56px; padding:5px 0; border:0; border-radius:12px; background:none; text-align:left; font-size:15px; white-space:normal; line-height:1.4; text-wrap:pretty; }
+#loft .tasks .way u { margin-left:10px; color:var(--accent); font-weight:600; text-underline-offset:3px; }
+#loft .tasks .bar { display:block; height:4px; margin-top:5px; max-width:210px; }
+#loft .tasks li.here { animation:taskHere 1.3s ease-out; }
+@keyframes taskHere { 20%,60% { background:#f8d9be; } }
+#loft .part + .soon { text-wrap:pretty; margin:4px 0 2px; color:var(--muted); font-size:14px; }
+#loft #note .who { position:relative; flex:none; display:block; margin:-6px 0; }
+#loft #note .who .portrait { margin:0; }
+#loft #note .who .portrait svg { width:40px; height:40px; margin:0; display:block; }
+#loft #note .who .did { position:absolute; right:-6px; bottom:-3px; width:20px; height:20px; }
+#loft .prints { margin:12px 0 2px; }
+#loft .prints > p:not(.told) { margin:0; color:var(--muted); font-size:14px; }
+#loft .prints > div { display:grid; grid-template-columns:repeat(auto-fill,minmax(56px,1fr)); gap:6px; }
+#loft .prints > div button { height:78px; padding:3px 0; border-radius:16px; border:1px solid transparent; background:none; display:grid; place-items:center; }
+#loft .prints > div button[aria-pressed="true"] { border-color:#dcbd99; background:#fffaf0; }
+#loft .prints em { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-style:normal; font-size:12px; line-height:1.3; color:var(--muted); }
+#loft .prints img { width:50px; height:50px; display:block; }
+#loft .prints .blank { display:grid; justify-items:center; opacity:.62; line-height:1; }
+#loft .prints .blank .portrait svg { width:32px; height:32px; }
+#loft .prints .blank small { font-size:12px; color:var(--muted); }
+#loft .prints .told { display:flex; align-items:center; gap:12px; min-height:48px; margin:6px 0 0; }
+#loft .prints .told span { flex:1; } #loft .prints .told b { font-weight:600; } #loft .prints .told small { display:block; color:var(--muted); font-size:13px; }
+#loft .prints .told button { min-height:44px; padding:0 15px; border-radius:22px; font-size:14px; }
+@media (prefers-reduced-motion:reduce) { #loft #today.bump, #loft .tasks li.here, #loft #note .did * { animation:none!important; } }
+/* 左上那枚写着加盖哪一层时宽一些，横着的手机上中间那句让出地方 */
+@media (min-width:780px) and (max-width:1023px) { #loft.home:is(.low,.wide) :is(#note,#guide) { max-width:min(460px,calc(100% - 520px)); } }

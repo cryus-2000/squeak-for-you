@@ -58,7 +58,7 @@ export const social = {
     this.status = '去找' + o.pet.name; if (!(yield* this.approach(o, this.nose + o.nose + 0.3))) return;
     yield* this.greetWith(o);
   },
-  nearest(list) { return list.sort((a, b) => dist(a, this) - dist(b, this) + (random() - 0.5) * 2)[0]; },
+  nearest(list) { return list.sort((a, b) => dist(a, this) - dist(b, this) + 2.4 * (this.fondOf(b) - this.fondOf(a)) + (random() - 0.5) * 2)[0]; }, // 要好的近着找
   *greetWith(o) {
     return yield* this.together(o, 'greet', function* (o, d) {
       this.status = '和' + o.pet.name + '碰鼻子'; o.status = '和' + this.pet.name + '碰鼻子'; d.task = o.faceTo(this.c);
@@ -209,14 +209,14 @@ export const social = {
   },
   *tagWith(o) {
     return yield* this.together(o, 'chase', function* (o, d) {
-      this.say('squeak', 0.3); this.guest = null; d.legs = 0;
+      this.say('squeak', 0.3); this.guest = null; d.legs = 0; d.ran = () => { if (d.legs++) return; this.tell('chase', { with: [o.index] }); }; // 头一段跑出去了就算追过一回：后头跟丢了、被别的事岔开了，你看见的也是一场追
       d.task = o.tail(this, d); yield* this.flee(o, d);
       // 追上了：扑过去拍一下，换它跑
       if (d.on && !d.lost && d.legs && dist(this, o) < 3) {
         o.rig.setPose('bow', 10); yield* this.popHere(); yield* this.beat(0.25, d);
         d.task = o.flee(this, d); d.run = o; d.trail = o.shown.map((v) => ({ x: v.x, z: v.z })); yield* this.tail(o, d);
       }
-      if (!d.on || !d.legs) return false; this.tell('chase', { with: [o.index] }); this.need.fun = o.need.fun = 1; return true;
+      if (!d.on || !d.legs) return false; this.need.fun = o.need.fun = 1; return true;
     });
   },
   // 跑的那只：一段一段往远处窜，追近了马上再跑，追远了停下来等等它
@@ -226,8 +226,8 @@ export const social = {
       for (let n = 0; n < 4 && d.on; n++) {
         // 偶尔一路窜到楼上（楼下）去，追的那只跟在后面
         const to = n >= 1 && n < 3 && this.home.lvs > 1 && !d.climbed && random() < 0.35 ? pick([this.lv - 1, this.lv + 1].filter((l) => l >= 0 && l < this.home.lvs && this.home.mayGo(this, l))) : undefined, up = to !== undefined && this.home.freeSpot(this, 0.62, to);
-        if (up) { if (!(yield* this.goTo(up.x, up.z, { lv: to, speed: 2, tries: 2, until: () => !d.on }))) { d.lost = true; break; } d.legs++; d.climbed = true; for (let t = 0; t < 16 && d.on && (o.lv !== this.lv || o.link);) t += yield; if (o.lv !== this.lv) { d.lost = true; break; } for (let t = 0; t < 4 && d.on && dist(this, o) > 2.6;) t += yield; /* 到了新的一层，等它跟上来再跑 */ }
-        const p = this.farSpot(o); if (p && (yield* this.goTo(p.x, p.z, { speed: 2.2, tries: 2, rush: true, until: () => !d.on || dist(this, o) > 3.8 }))) d.legs++;
+        if (up) { if (!(yield* this.goTo(up.x, up.z, { lv: to, speed: 2, tries: 2, until: () => !d.on }))) { d.lost = true; break; } d.ran(); d.climbed = true; for (let t = 0; t < 16 && d.on && (o.lv !== this.lv || o.link);) t += yield; if (o.lv !== this.lv) { d.lost = true; break; } for (let t = 0; t < 4 && d.on && dist(this, o) > 2.6;) t += yield; /* 到了新的一层，等它跟上来再跑 */ }
+        const p = this.farSpot(o); if (p && (yield* this.goTo(p.x, p.z, { speed: 2.2, tries: 2, rush: true, until: () => !d.on || dist(this, o) > 3.8 }))) d.ran();
         this.rig.setPose('crouch', 9); this.lookAt = o.rig.joint[4]; const near = this.rump + o.nose + 0.75;
         yield* this.beat(0.12, d); const was = this.status; this.status = '停下来等' + o.pet.name; for (let t = 0; t < 2.6 && d.on && dist(this, o) > near;) t += yield; this.status = was; this.lookAt = null;
         if (dist(this, o) > 4.6) { d.lost = true; break; }

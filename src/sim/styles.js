@@ -127,7 +127,7 @@ export const STYLES = {
     { k: 'daisy', name: '小雏菊', cost: 2, sw: ['#a3b4ba', '#fffdf6', '#e3b955'], pat: 'daisy', tone: 'sky snow' },
     { k: 'berry', name: '草莓', cost: 2, sw: ['#fbe9dc', '#cf6a5e'], pat: 'berry', tone: 'berry snow' },
     { k: 'gingham', name: '蓝格子', cost: 2, sw: ['#faf6ec', '#8ea9bb'], pat: 'gingham', tone: 'sky' },
-    { k: 'seeds', name: '瓜子', cost: 2, gift: { bond: 1 }, sw: ['#c98d68', '#f3e3c4'], pat: 'seed', tone: 'wood' },
+    { k: 'seeds', name: '葵花籽', cost: 2, gift: { bond: 1 }, sw: ['#c98d68', '#f3e3c4'], pat: 'seed', tone: 'wood' },
   ],
   bottle: [
     { k: 'ears', name: '圆耳朵', sw: ['#d98a72', '#b68057'], pat: 'plain', tone: 'berry wood' },
@@ -236,17 +236,21 @@ export const fullLook = (v) => Object.fromEntries(Object.keys(LOOK).map((p) => [
 // —— 特写的布置 ——  数据在 src/close/scene.js
 export { SCENE, SCENE_SETS };
 
-// 货架的分类。家具按 tags 归类，goods.js 里写了 cat 的听它的；哪类都不沾的进“摆件”
+// 布置的货架，从左到右。装扮、房子什么时候在，听 ui/open.js 的。零食不在这儿，在“一起玩”里
 export const CATS = [
-  { key: 'look', name: '换一套' },
+  { key: 'furniture', name: '家具' },
+  { key: 'bedding', name: '垫料' },
+  { key: 'look', name: '装扮', when: 'dress' },
+  { key: 'house', name: '房子', when: 'houses' },
+];
+// 家具里的小标题。按 tags 归，goods.js 里写了 cat 的听它的；哪样都不沾的是“小摆件”
+export const KINDS = [
   { key: 'sleep', name: '睡觉', tags: ['sleep'] },
   { key: 'play', name: '玩', tags: ['run', 'climb', 'dig', 'chew', 'hide', 'bath'] },
   { key: 'eat', name: '吃喝', tags: ['food', 'water', 'forage'] },
-  { key: 'deco', name: '摆件' },
-  { key: 'bedding', name: '垫料' },
-  { key: 'treat', name: '零食' },
+  { key: 'deco', name: '小摆件' },
 ];
-export const catOf = (g) => (g.cat && CATS.some((c) => c.key === g.cat) ? g.cat : CATS.find((c) => c.tags?.some((t) => g.tags.includes(t)))?.key || 'deco');
+export const kindOf = (g) => (g.cat && KINDS.some((c) => c.key === g.cat) ? g.cat : KINDS.find((c) => c.tags?.some((t) => g.tags.includes(t)))?.key || 'deco');
 
 // —— 查 ——
 const own = (o, k) => (typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined);

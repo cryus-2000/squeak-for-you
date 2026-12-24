@@ -36,14 +36,15 @@ const clean = (s, more = []) => { const gone = PETS.filter((_, i) => !s.here(i))
 
 const tests = {
   '款式表没有写错的'() {
-    const { TABLES, SETS, CATS, STYLES, TONES, catOf, itemOf } = dress;
+    const { TABLES, SETS, CATS, KINDS, STYLES, TONES, kindOf, itemOf } = dress;
     for (const type in TABLES) for (const of in TABLES[type]) {
       const L = TABLES[type][of]; assert(L.length, of); assert(!L[0].cost && !L[0].gift, `${of} 的第一项得是白送的`); assert.equal(new Set(L.map((q) => q.k)).size, L.length); assert.equal(new Set(L.map((q) => q.name)).size, L.length);
       for (const q of L) { assert(/^[a-z]+$/.test(q.k) && q.name && q.sw.length > 1 && q.sw.every((c) => /^#[0-9a-f]{6}$/.test(c)), `${of}.${q.k}`); assert((q.cost || 0) <= (q.old ? 8 : 4)); assert(q.tone.split(' ').every((x) => TONES.includes(x))); assert(!/治愈|梦幻|ins/.test(q.name)); }
     }
     for (const type in SETS) for (const q of SETS[type]) { assert(q.name && TONES.includes(q.tone)); for (const p in q.parts) assert(itemOf(type, p, q.parts[p]), `${q.k}.${p}`); }
     for (const k in STYLES) assert(goods.FURNITURE[k], k);
-    for (const g of goods.GOODS) assert(CATS.some((c) => c.key === catOf(g)), g.key);
+    for (const g of goods.GOODS) assert(KINDS.some((c) => c.key === kindOf(g)), g.key);
+    assert.deepEqual(CATS.map((c) => c.name), ['家具', '垫料', '装扮', '房子']); for (const k of KINDS) assert(goods.GOODS.some((g) => g.kind === 'furniture' && kindOf(g) === k.key), k.key);
   },
   '旧存档推出特写布置，旧开关还照原样'() {
     const s = (owned, equipped) => readSave({ version: 1, owned, equipped });
@@ -175,11 +176,11 @@ const tests = {
       if (n % 3 === 0) s.state.pets.forEach((p, i) => (p.xp = i * 25));
       if (n % 5 === 0) { const bare = [{ key: 'bowl', x: 1, z: 1, r: 0 }, { key: 'bottle', x: 3, z: 1, r: 0 }]; for (const h of s.homes()) s.setLayout(h.key, bare); }
       if (n % 5 === 1) s.setLayout('rats', ['bowl', 'bottle', 'house', 'dig', 'shelf', 'peas', 'box', 'chew', 'wheel'].map((key, i) => ({ key, x: i - 4, z: 0, r: 0 })));
-      if (n % 3 === 0) for (const h of s.homes()) s.state.homes[h].clean = 0.3;
+      if (n % 3 === 0) for (const h of s.homes()) s.state.homes[h].clean = 0.3; if (n % 6 === 0) { s.state.house = 'van'; s.state.houses.van = { layout: null, floors: { want: 0, seen: 2 } }; } // 露营车不铺垫料，那件小事叫扫一扫
       s.state.daily.tasks = []; // 换了条件，重新抽一回
       const list = s.today(); assert.deepEqual(list.map((q) => q.id), ['care', 'play', 'watch']);
       for (const q of list) {
-        seen.add(q.kind); assert(!/[{}]|undefined/.test(q.text), q.text);
+        seen.add(/扫一扫/.test(q.text) ? 'sweep' : q.kind); assert(!/[{}]|undefined/.test(q.text), q.text);
         const keys = (s.layout(q.home) || goods.DEFAULT_KEYS[HOMES.find((h) => h.key === q.home).solo ? 'hamster' : 'rats'].map((key) => ({ key }))).map((p) => p.key), pets = q.pet !== null ? [q.pet] : HOMES.find((h) => h.key === q.home).pets;
         const need = { wheel: 'wheel', ratwheel: 'wheel', bath: 'sand', tunnel: 'tunnel', hammock: 'hammock', lookout: 'shelf', peas: 'peas', hide: 'box', chew: 'chew', ratdig: 'dig', nestplay: 'house' }[q.kind]; if (need) assert(keys.includes(need), q.kind);
         for (const [i, p] of PETS.entries()) if (!s.here(i)) assert(q.pet !== i && !q.text.includes(p.name)); assert(s.homes().includes(q.home));
@@ -200,6 +201,10 @@ const tests = {
     const a = gain(), b = gain(); for (let i = 0; i < 20; i++) gain(); const z = gain(); assert(a > b && b > z && z > 0); w.t += DAY; assert(Math.abs(gain() - a) < 1e-6);
     assert.equal(copy.TITLES.length, 6); assert.equal(STEPS.length, 6);
     const v = make({}); v.sim.state.pets[0].xp = 1e6; assert.deepEqual([v.sim.bond(0).level, v.sim.bond(0).progress], [5, 1]); assert.equal(v.sim.bond(99), null);
+  },
+  '付了瓜子、还没找好摆哪儿就关了页面：东西在木箱里，不用再花一回'() {
+    const w = make({ ...FULL, seeds: 500 }), s = w.sim, g = s.shop('rats').find((q) => q.kind === 'furniture' && q.cost && !q.locked && !q.full && !q.stock), n = s.state.seeds, r = s.buy(g.key, 'rats', true); assert.deepEqual([r.ok, r.cost, r.from], [true, g.cost, 'new']); assert.equal(s.state.seeds, n - g.cost);
+    const v = make(JSON.parse(JSON.stringify(s.state))).sim, had = () => v.shop('rats').find((q) => q.key === g.key).stock; assert.equal(had(), 1); assert.deepEqual([v.buy(g.key, 'rats', true).cost, had()], [0, 1]); assert.deepEqual([v.buy(g.key, 'rats').cost, had(), v.state.seeds], [0, 0, n - g.cost]);
   },
   '买、收、摆、换垫料'() {
     const w = make({ ...FULL, seeds: 100 }), s = w.sim, item = (k, h) => s.shop(h).find((q) => q.key === k);
@@ -244,7 +249,7 @@ const tests = {
     assert(days < 60); return `全是最熟的话 ${days} 天集齐`;
   },
   '新玩家引导一句一句走，做了就过'() {
-    const w = make({}), s = w.sim; assert.match(s.visit(), /五只大鼠/); assert.equal(s.guide().id, 'refill'); s.refill('rats', 'food'); assert.equal(s.guide().id, 'close'); assert.match(s.guide().text, /摸摸可可/); s.closeAct(0, 'wave'); s.stroke(0, 3, false); assert.equal(s.guide().id, 'close'); s.stroke(0, 2.1, false); assert.equal(s.guide(), null); /* 开头只教两件，别的用到再说，见 own.test.cjs */ assert.equal(again(w).sim.guide(), null);
+    const w = make({}), s = w.sim; assert.match(s.visit(), /五只大鼠/); assert.equal(s.guide().id, 'refill'); s.refill('rats', 'food'); assert.equal(s.guide().id, 'close'); assert.match(s.guide().text, /摸摸.*可可/); s.closeAct(0, 'wave'); s.stroke(0, 3, false); assert.equal(s.guide().id, 'close'); s.stroke(0, 2.1, false); assert.equal(s.guide(), null); /* 开头只教两件，别的用到再说，见 own.test.cjs */ assert.equal(again(w).sim.guide(), null);
     s.restartGuide(); assert.equal(s.guide().id, 'refill'); s.passGuide(); assert.equal(s.guide().id, 'close'); s.skipGuide(); assert.equal(s.guide(), null); s.passGuide(); assert.equal(s.guide(), null);
   },
   '抱着摸过的一定进日记，满了也挤得进去'() {
@@ -429,11 +434,11 @@ const tests = {
   // —— 楼层 ——
   '楼层：六只两层，九只三层，搭好才算数'() {
     const w = make(null), s = w.sim, st = s.state; assert.deepEqual(s.floors(), { open: 1, built: 1, shown: 1, want: 0, due: false, stowed: 0 }); assert.equal(s.raise(), null); assert.equal(st.layouts.rats, null);
-    for (const [n, open] of [[1, 1], [2, 2], [3, 2], [5, 2], [6, 3], [7, 3]]) { while (s.arrived().length < 5 + n) { st.steps = 200; s.welcome(); } assert.equal(s.floors().open, open, n); assert.equal(s.floors().shown, 1); } // 布丁是仓鼠，不算
+    for (const [n, open] of [[1, 1], [2, 2], [3, 2], [5, 2], [6, 3], [7, 3]]) { st.goals.ok = 3; while (s.arrived().length < 5 + n) { st.steps = 200; s.welcome(); } assert.equal(s.floors().open, open, n); assert.equal(s.floors().shown, 1); } // 布丁是仓鼠，不算
     assert.equal(s.floors().due, true); assert.equal(s.layout('rats'), null); const r = s.raise(); assert.deepEqual([r.from, r.to, r.shown, r.quiet, r.text], [1, 3, 3, false, copy.FLOORS.both]); assert.deepEqual(r.kit, [...levels.KITS[1], ...levels.KITS[2]]); assert.equal(s.raise(), null);
     const l = s.layout('rats'); assert.deepEqual(l, [...goods.GROUND, ...levels.KITS[1], ...levels.KITS[2]]); assert.equal(s.floors().due, false); assert.deepEqual(again(w).sim.layout('rats'), l); assert.equal(s.diary().filter((q) => /二楼|三楼/.test(q.text)).length, 2);
     // 一层一层来
-    const v = make(null), a = v.sim; for (let k = 0; k < 3; k++) { a.state.steps = 200; a.welcome(); if (k === 1) assert.equal(a.raise().text, copy.FLOORS.two); } assert.equal(a.raise(), null); while (a.next()) { a.state.steps = 200; a.welcome(); } assert.equal(a.raise().text, copy.FLOORS.three); assert.deepEqual(a.layout('rats'), l);
+    const v = make(null), a = v.sim; a.state.goals.ok = 3; for (let k = 0; k < 3; k++) { a.state.steps = 200; a.welcome(); if (k === 1) assert.equal(a.raise().text, copy.FLOORS.two); } assert.equal(a.raise(), null); while (a.next()) { a.state.steps = 200; a.welcome(); } assert.equal(a.raise().text, copy.FLOORS.three); assert.deepEqual(a.layout('rats'), l);
     // 从头开始又是一层
     s.restart(); assert.deepEqual(st.floors, { want: 0, seen: 1 }); assert.equal(st.layouts.rats, null); assert.deepEqual(st.book, {});
   },
@@ -446,7 +451,7 @@ const tests = {
     s.setLayout('rats', [...goods.GROUND, { key: 'chew', x: 0, z: 3, r: 0 }, { key: 'chew', x: 0, z: -1, r: 0, lv: 1 }]); s.fold(3); assert.deepEqual(s.layout('rats').filter((p) => p.lv).length, 6); assert.equal(s.layout('rats').filter((p) => p.key === 'chew').length, 1);
     for (const j of [0, 4, -1, 1.5, '2', null, undefined, NaN]) assert.equal(s.fold(j), false);
     // 收着的时候又多一层：不擅自搭回来
-    const u = make({ version: 1, guide: 99, here: bits([0, 1, 2, 3, 4, 5, 6, 7]), steps: 200 }).sim; assert.equal(u.raise().to, 2); u.fold(1); while (u.next()) u.welcome(); const r = u.raise(); assert.deepEqual([r.quiet, r.shown, r.text], [true, 1, copy.FLOORS.quiet]); assert.equal(u.floors().stowed, 4);
+    const u = make({ version: 1, guide: 99, here: bits([0, 1, 2, 3, 4, 5, 6, 7]), steps: 200 }).sim; assert.equal(u.raise().to, 2); u.fold(1); while (u.next()) u.welcome(); assert.equal(u.raise(), null); /* 没点开工就不搭 */ u.state.goals.ok = 3; const r = u.raise(); assert.deepEqual([r.quiet, r.shown, r.text], [true, 1, copy.FLOORS.quiet]); assert.equal(u.floors().stowed, 4);
   },
   '楼层：送的东西只送一回，来回重摆不会多'() {
     const w = make(FULL), s = w.sim, st = s.state; s.raise(); const own = (k) => s.layout('rats').filter((p) => p.key === k).length + st.stock[k], had = [own('box'), own('lantern')]; assert.deepEqual(had, [1, 1]);
@@ -490,7 +495,7 @@ const tests = {
   '图鉴：提一声就好，不在摸的时候，不连着来'() {
     const w = make(FULL), s = w.sim; s.stroke(5, 6, true); s.brux(5); for (let k = 0; k < 40; k++) { w.t += 1000; s.stroke(5, 1, true); s.tick(1); } assert.equal(w.pages.length, 0); s.rise(); w.t += 3000; s.tick(1); assert.equal(w.pages.length, 0);
     w.busy = true; w.t += 9000; s.tick(1); assert.equal(w.pages.length, 0); w.busy = false; s.tick(1); assert.equal(w.pages.length, 1); assert.deepEqual(w.pages[0].keys, ['brux']); assert.equal(w.pages[0].text, '小知识翻开一页：咯咯磨牙。');
-    s.event('play', { pet: 0, with: [1] }); w.t += 30e3; s.tick(1); s.event('greet', { pet: 0, with: [1] }); w.t += 30e3; s.tick(1); assert.equal(w.pages.length, 1); w.t += 40e3; s.tick(1, true); assert.equal(w.pages.length, 1); s.tick(1); assert.equal(w.pages.length, 2); assert.equal(w.pages[1].text, '小知识翻开了 2 页。'); w.t += 1e6; s.tick(1); assert.equal(w.pages.length, 2);
+    s.event('play', { pet: 0, with: [1] }); w.t += 30e3; s.tick(1); s.event('greet', { pet: 0, with: [1] }); w.t += 30e3; s.tick(1); assert.equal(w.pages.length, 1); w.t += 190e3; s.tick(1, true); assert.equal(w.pages.length, 1); s.tick(1); assert.equal(w.pages.length, 2); assert.equal(w.pages[1].text, '小知识翻开了 2 页。'); w.t += 1e6; s.tick(1); assert.equal(w.pages.length, 2);
     // 乱玩一小时：两回之间至少隔九十秒，每页只提一回
     const v = make(FULL, { seed: 3 }), r = rng(8), kinds = Object.keys(copy.LINES), at = []; for (let k = 0; k < 1800; k++) { v.t += 2000; const pet = Math.floor(r() * 12); if (r() < 0.4) v.sim.event(kinds[Math.floor(r() * kinds.length)], { pet, with: [(pet + 1) % 9], sec: 6, food: 'seed' }); const n = v.pages.length; v.sim.tick(2); if (v.pages.length > n) at.push(v.t); } at.forEach((t, k) => assert(!k || t - at[k - 1] >= 90e3)); const keys = v.pages.flatMap((p) => p.keys); assert.equal(new Set(keys).size, keys.length); assert(keys.length > 15);
     // 新玩家头两步引导没走完先不提；提过的下回开门不再提

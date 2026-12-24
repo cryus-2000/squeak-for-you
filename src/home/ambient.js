@@ -3,7 +3,6 @@
 // 平时很静。不要晃动的人（home.still）这些都不做。整份只多画一次（灰尘），别的都借原来的网格。
 import { AddEquation, BufferAttribute, BufferGeometry, Color, CustomBlending, OneFactor, OneMinusSrcAlphaFactor, Points, ShaderMaterial, Vector2, Vector3, Vector4 } from 'three';
 import { AIR } from './sway.js';
-import { yOf } from './decks.js';
 import { ease, range } from './util.js';
 
 const { sin, cos, exp, min, max, abs, hypot, random, floor, ceil, PI } = Math, TAU = PI * 2;
@@ -72,7 +71,7 @@ export class Ambient {
   }
   // 踢起几片垫料。只在铺着垫料的一楼
   scuff(p, dir, k = 1) {
-    const H = this.home, R = H.room, u = p.rig.joint[0], x = u.x, z = u.z; if (p.lv || R.bare?.(x, z) || R.door?.(x, z)) return; const s = random() < 0.5 ? 1 : -1, f = p.fwd || { x: 0, z: 1 };
+    const H = this.home, R = H.room, u = p.rig.joint[0], x = u.x, z = u.z; if (H.footing(p.lv, x, z) !== 'bed' || R.door?.(x, z)) return; const s = random() < 0.5 ? 1 : -1, f = p.fwd || { x: 0, z: 1 };
     H.dust(x + f.z * 0.17 * s * p.k, 0.05, z - f.x * 0.17 * s * p.k, f.x * dir, f.z * dir, R.litter.tone, 0.62 * p.k * k);
   }
 
@@ -126,8 +125,8 @@ export class Ambient {
     for (const [x0, y0, z0, l] of lamps) { const [x, y] = H.screen(new Vector3(x0, y0, z0)); if (hypot(x - px, y - py) < 30) { this.shiver(0.2, l); return; } }
     if (f) { this.kick(f, 1, 1, f.x - e.x, f.z - e.z); this.ruffle(f, 2); H.alert(f.x, f.z, 0.3, f.lv || 0); return; }
     const p = H.onGround(px, py); if (!p) return; const lv = p.lv || 0, [a, b, c, d] = H.span(lv); if (p.x < a || p.x > b || p.z < c || p.z > d) return;
-    H.alert(p.x, p.z, 0.4, lv); H.sound?.('rustle', null, 0.22); if (H.still) return; this.puff(p.x, yOf(lv), p.z, 5, 0.8); // 拍拍垫料：几片跳起来，近处的转头看
-    if (!lv && !H.room.bare?.(p.x, p.z) && H.navs[0].clearance(p.x, p.z) > 0.05) for (let i = 0; i < 3; i++) { const q = i * 2.1 + random(); H.dust(p.x, 0.04, p.z, cos(q) * 0.7, sin(q) * 0.7, H.room.litter.tone, 0.65); }
+    H.alert(p.x, p.z, 0.4, lv); H.sound?.('rustle', null, 0.22); if (H.still) return; this.puff(p.x, H.yOf(lv), p.z, 5, 0.8); // 拍拍垫料：几片跳起来，近处的转头看
+    if (H.footing(lv, p.x, p.z) === 'bed' && H.navs[0].clearance(p.x, p.z) > 0.05) for (let i = 0; i < 3; i++) { const q = i * 2.1 + random(); H.dust(p.x, 0.04, p.z, cos(q) * 0.7, sin(q) * 0.7, H.room.litter.tone, 0.65); }
   }
 
   update(dt, dim) {
@@ -137,8 +136,8 @@ export class Ambient {
     if (!H.editing) for (const p of H.pets) this.watch(p, dt); this.rustle(dt);
     if (this.gust > 0.06) for (const f of this.soft) this.kick(f, this.gust * 2.2 * dt * (1 + sin(this.t * 2.3 + f.x)), 0, 1, 0.3); // 花草被风带着弯
     for (const f of H.items) this.spring(f, dt);
-    const u = this.u, [W, D] = H.size, s = H.room.sun; if (H.lvs > 1) { u.uLo.value.set(-9, 0, -1.5); u.uSize.value.set(18.5, 8.6, 8.6); } else { u.uLo.value.set(-W / 2 - 1, 0, -D / 2 - 0.4); u.uSize.value.set(W + 2.4, 4.6, D + 2.4); }
+    const u = this.u, [W, D] = H.size, s = H.room.sun; if (!H.flat) { const { LV } = H.plan, wood = H.type === 'wood', a = min(...LV.map((l) => l.rect[0])), b = max(...LV.map((l) => l.rect[1])); if (wood) { u.uLo.value.set(-9, 0, -1.5); u.uSize.value.set(18.5, 8.6, 8.6); } else { u.uLo.value.set(a - 1.5, 0, -1.5); u.uSize.value.set(b - a + 3, max(5, LV[H.lvs - 1].y + 1.8), max(5, LV[0].front + 2.5)); } } else { u.uLo.value.set(-W / 2 - 1, 0, -D / 2 - 0.4); u.uSize.value.set(W + 2.4, 4.6, D + 2.4); }
     u.uSun.value.copy(s.position).sub(s.target.position); u.uT.value = this.t; u.uNight.value = dim; u.uTint.value.lerpColors(this.day, this.dusk, dim); u.uChaff.value.set(0xd9c7a4).multiplyScalar(1 - 0.62 * dim); this.scale(H.renderer.domElement.height);
-    if ((this.near -= dt) < 0) { this.near = 1; const L = [...(H.room.house?.lamps || []).map((q, i) => (H.lvs > 1 ? q : null)), ...H.items.filter((f) => f.group.userData.lamp).map((f) => [f.x, yOf(f.lv) + 0.9, f.z])].filter(Boolean); u.uLamp.value.forEach((v, i) => (L[i] ? v.set(L[i][0], L[i][1], L[i][2], 1) : v.set(0, -99, 0, 0))); }
+    if ((this.near -= dt) < 0) { this.near = 1; const L = [...(H.room.house?.lamps || []).map((q, i) => (!H.flat ? q : null)), ...H.items.filter((f) => f.group.userData.lamp).map((f) => [f.x, H.yOf(f.lv) + 0.9, f.z])].filter(Boolean); u.uLamp.value.forEach((v, i) => (L[i] ? v.set(L[i][0], L[i][1], L[i][2], 1) : v.set(0, -99, 0, 0))); }
   }
 }

@@ -3,7 +3,6 @@
 import { BufferGeometry, CatmullRomCurve3, Color, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, Path, PlaneGeometry, Quaternion, Shape, SphereGeometry, Vector2, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { materials } from './furniture.js';
-import { yOf } from './decks.js';
 import { batch } from './util.js';
 
 const { sin, cos, min, max, abs, hypot, PI, floor, round, exp, sqrt, sign } = Math;
@@ -201,8 +200,8 @@ export class Traces {
     if (this.dirty || (this.home.lvs > 1 && this.home.room.house?.busy)) this.sweep();
   }
   sweep() {
-    this.dirty = false; const H = this.home, up = H.lvs > 1 && H.room.house, m = this.husks; let n = 0;
-    for (const [x, z, lv] of this.marks?.husks || []) { if (lv >= H.lvs || (up && !up.seen(lv)) || H.navs[lv].clearance(x, z) < 0.06) continue; const over = dice(z * 9) < 0.5; putAt(m, n, x, yOf(lv) + (up ? up.rise(lv) : 0) + (!lv && H.room.bare?.(x, z) ? 0.04 : 0) + (over ? 0.03 : 0.012), z, over ? PI : 0, dice(x * 7 + z) * 6, 0.2, max(0.75, H.unit)); m.setColorAt(n++, C.set(over ? 0xe9dcc4 : 0x51463b)); }
+    this.dirty = false; const H = this.home, up = !H.flat && H.room.house, m = this.husks; let n = 0;
+    for (const [x, z, lv] of this.marks?.husks || []) { if (lv >= H.lvs || (up && !up.seen(lv)) || H.navs[lv].clearance(x, z) < 0.06) continue; const over = dice(z * 9) < 0.5; putAt(m, n, x, H.yOf(lv) + (up ? up.rise(lv) : 0) + (!lv && H.room.bare?.(x, z) ? 0.04 : 0) + (over ? 0.03 : 0.012), z, over ? PI : 0, dice(x * 7 + z) * 6, 0.2, max(0.75, H.unit)); m.setColorAt(n++, C.set(over ? 0xe9dcc4 : 0x51463b)); }
     m.count = n; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true;
   }
 }

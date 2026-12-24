@@ -26,7 +26,7 @@ export const playActs = {
   },
   *smell() {
     if (!(yield* this.use('smell', '去闻闻花', '踮着脚闻花', 'perch', [2.2, 4.2], (t) => { this.action.sniff = 1; this.rig.lookPitch += 0.006 * sin(t * 5); }))) return;
-    this.action.sniff = undefined; yield* this.sitBack(); if (random() < 0.5) { this.status = '闻完洗把脸'; this.rig.setPose('groom', 6); yield* this.wait(range(1.4, 2.6)); } this.tell('smell', { item: 'flower' });
+    this.action.sniff = undefined; yield* this.sitBack(); if (random() < 0.5) { this.status = '闻完洗把脸'; this.rig.setPose('groom', 6); yield* this.wait(range(1.4, 2.6)); } this.tell('smell', { item: this.usedSpot.f.key });
   },
   // 地毯是平的，走过去就趴下，不占门口也不用爬
   *lounge() {

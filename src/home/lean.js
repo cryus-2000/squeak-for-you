@@ -1,7 +1,6 @@
 // 扒上去：先四只脚走到跟前，鼻子凑上去闻，再一只爪、另一只爪地攀，后脚往前倒两步踩稳了把身子撑起来，脑袋最后才探过去。
 // 下来照着倒回去。楼上的栏杆、一楼前面的围板都用这一套。
 // 面前那道边：W = { x, z 里侧面上的一点, h 面朝它的方向, top 横木上沿的高度, thick 横木多厚, glass 透明板比横木缩进去多少 }
-import { LV } from './levels.js';
 import { sectionAt } from './species.js';
 import { skin } from './body.js';
 import { Vector3 } from 'three';
@@ -29,9 +28,9 @@ const kindOf = (pet, h) => { const r = h / pet.scale; return r < 0.95 ? 'rail' :
 
 export const leaning = {
   // 这层朝前那道边。x：站在哪儿
-  railWall(x) { const lv = this.lv; return lv ? { x, z: LV[lv].front - 0.06, h: 0, top: LV[lv].y + 0.835, thick: 0.12, glass: 0.045 } : { x, z: this.home.size[1] / 2, h: 0, top: 1.135, thick: 0.16, glass: 0.055 }; },
+  railWall(x) { return { x, z: this.home.span(0)[3], h: 0, top: 1.135, thick: 0.16, glass: 0.055, ...this.home.plan.front }; }, // 楼上的见 decks.js 的 railSpot。plan.front：这家第 0 块前面那道板不一样高
   // 一楼的围板。side：右边那面，不说就是前面那面
-  board(side) { const [W, D] = this.home.size; return side ? { x: W / 2, z: this.c.z, h: PI / 2, top: 1.135, thick: 0.16, glass: 0.055 } : this.railWall(this.c.x); },
+  board(side) { return side ? { x: this.home.span(0)[1], z: this.c.z, h: PI / 2, top: 1.135, thick: 0.16, glass: 0.055 } : this.railWall(this.c.x); },
   // 围板跟前空着的一处，挑近的。同一面上两只之间留出身位
   boardSpot(side) {
     const { home, nav, k } = this, [a, b, c, d] = home.span(0), [t0, t1, e] = side ? [c, d, b] : [a, b, d], n = Math.floor((t1 - t0 - 1.3) / 1.2) + 1, L = ((home.boards ||= [])[side ? 1 : 0] ||= { f: { key: 'rail', lv: 0, x: side ? e : 0, z: side ? 0 : e, a: 0 }, s: { act: 'peek', reach: [0, 1.1, 0], seats: Array.from({ length: n }, (_, i) => [t0 + 0.65 + ((t1 - t0 - 1.3) * i) / (n - 1), 0, e, 0]), taken: Array(n).fill(null) } }), at = e - this.nose - 0.06; let best = null, bd = 1e9;
@@ -43,9 +42,9 @@ export const leaning = {
   },
   // 走到围板跟前，扒上去看着你。没地方就返回 false
   *boardUp({ T = range(3, 4.5), status = '扒着围板看你', speed = 1.7, at = () => this.home.eye(), until, going = '到围板边上去' } = {}) {
-    if (this.lv) return false; const { home } = this, side = home.lvs < 2 && home.facing() > 0.9 && random() < 0.75, spot = this.boardSpot(side); if (!spot) return false; const { f, s, i } = spot, h = side ? PI / 2 : 0; this.status = going; s.taken[i] = this; this.slot = { f, s, seat: s.seats[i], i };
+    if (this.lv) return false; const { home } = this, side = home.flat && home.facing() > 0.9 && random() < 0.75, round = !home.flat && home.plan.edgeOf(0), spot = round ? home.railSpot(this) : this.boardSpot(side); if (!spot) return false; const { f, s, i } = spot, h = round ? spot.h : side ? PI / 2 : 0; this.status = going; s.taken[i] = this; this.slot = { f, s, seat: s.seats[i], i };
     if (!(yield* this.goTo(spot.x, spot.z, { speed, near: 0.05, tries: 3 }))) { this.release(); return false; } yield* this.face(h); if (abs(wrap(h - this.h)) > 0.3) { this.release(); return false; }
-    yield* this.climbOn(this.board(side)); this.status = status; yield* this.watchOut(T, at, until); yield* this.climbOff(); this.release(); return true;
+    yield* this.climbOn(spot.wall || this.board(side)); this.status = status; yield* this.watchOut(T, at, until); yield* this.climbOff(); this.release(); return true;
   },
   // 扒稳了以后往外看，身子轻轻换着重心，偶尔歪歪头
   *watchOut(T, at, until) {
@@ -53,9 +52,9 @@ export const leaning = {
     yield* this.wait(T, (t, dt) => { if (t > dip) { dip = t + range(1.6, 2.6); low = low ? 0 : 1; } g.low += (low - g.low) * min(1, dt * 3); this.lookAt = at(t); g.tilt = this.rig.tilt += (0.16 * sin(t * 0.9 + a) * min(1, t) - this.rig.tilt) * min(1, dt * 2.5); this.action.sniff = 0.65 + 0.35 * sin(t * 1.4); this.cling(dt); until?.(t); });
   },
   // 走上前，闻一闻，扒上去。做完站在那儿扒着，之后每帧要叫 cling
-  *climbOn(W, { sniff = range(0.45, 0.9), brisk = 1 } = {}) { // brisk：短片里动作利索一点
-    const k = this.k, kind = kindOf(this.pet, W.top - this.c.y), first = random() < 0.5 ? 0 : 1, tempo = (this.pet.tempo || 1) ** 0.5, n = { x: sin(W.h), z: cos(W.h) };
-    const g = (this.lean = { W, n, kind, up: kind, T: TOP[kind], keys: STEPS(TOP[kind]), u: 0, w: 0, v: 0, side: 0, base: this.c.y, x0: clamp(this.sideOf(W, this.c), -0.12, 0.12), first, hands: [null, null], low: 0, lift: 0 });
+  *climbOn(W, { sniff = range(0.45, 0.9), brisk = 1, wide, tall } = {}) { // brisk：短片里动作利索一点。wide 两只手分开多宽，tall 矮的也踮起来（握方向盘、趴车窗）
+    const k = this.k, low = kindOf(this.pet, W.top - this.c.y), kind = tall && low === 'rail' ? 'tiptoe' : low, first = random() < 0.5 ? 0 : 1, tempo = (this.pet.tempo || 1) ** 0.5, n = { x: sin(W.h), z: cos(W.h) };
+    const g = (this.lean = { W, n, kind, up: kind, T: wide ? { ...TOP[kind], wide } : TOP[kind], keys: STEPS(TOP[kind]), u: 0, w: 0, v: 0, side: 0, base: this.c.y, x0: clamp(this.sideOf(W, this.c), -0.12, 0.12), first, hands: [null, null], low: 0, lift: 0 });
     { const T = g.T, b = this.pet.body, J = this.J; g.high = b.spineY * T.hip + [0, 1, 2].reduce((l, i) => l + (J[i + 1] - J[i]) * sin(T.pitch[i]), 0) + b.shoulder.y * cos(T.pitch[2]) + 0.05; } // 撑起来以后肩膀那么高
     // 四只脚走到跟前，鼻子差一点碰上
     this.rig.setPose('stand', 8); this.action.sniff = 0.6;

@@ -2,7 +2,7 @@
 // 颜色和起伏都在着色器里算，平时只多一次绘制；铺的那两三秒里旧的一层还在，再多一次。
 import { BoxGeometry, BufferGeometry, Color, DataTexture, DoubleSide, Float32BufferAttribute, IcosahedronGeometry, InstancedMesh, LinearFilter, MeshStandardMaterial, Object3D, RGFormat, Vector2, Vector4 } from 'three';
 import { BEDDING } from '../sim/goods.js';
-import { yOf } from './decks.js';
+import { planOf } from './plans/index.js';
 import { canvas } from './textures.js';
 
 const { hypot, sin, cos, min, max, PI, abs, random } = Math;
@@ -60,7 +60,7 @@ float lvPatch(vec2 p, float dirt) { float w = textureLod(uWear, (p - uRect.xy) /
 const CLEAR = 1e3;
 
 export function createLitter(room, home, lite) {
-  const [W, D] = home.size, wave = { uFrom: { value: new Vector2(W / 2 + 0.6, D / 2 + 0.6) }, uDirt: { value: 0 }, uDirt0: { value: 0 } }, fronts = [0, 1, 2].map(() => ({ value: CLEAR })), decks = [];
+  const [W, D] = home.size, wave = { uFrom: { value: new Vector2(W / 2 + 0.6, D / 2 + 0.6) }, uDirt: { value: 0 }, uDirt0: { value: 0 } }, fronts = Array.from({ length: max(3, planOf(room.type).most) }, () => ({ value: CLEAR })), decks = [];
   const deck = (lv) => (decks[lv] ||= (() => { const nx = 96, nz = 64, t = new DataTexture(new Uint8Array(nx * nz * 2), nx, nz, RGFormat); t.magFilter = t.minFilter = LinearFilter; t.needsUpdate = true; return { nx, nz, tex: { value: t }, rect: { value: new Vector4(-W / 2, -D / 2, W, D) } }; })());
   const bind = (s, lv, more = {}) => Object.assign(s.uniforms, wave, { uWave: fronts[lv], uWear: deck(lv).tex, uRect: deck(lv).rect }, more);
   const std = (o) => new MeshStandardMaterial({ roughness: 1, ...o });
@@ -163,10 +163,10 @@ export function createLitter(room, home, lite) {
       else { dirt = d; wave.uDirt.value = d; if (t < 0) wave.uDirt0.value = d; }
       if (t >= 0) {
         t += dt; const R = 1 + t * t * 1.4 + 5.2 * t; fronts.forEach((f, i) => (f.value = R - i * 3.2)); if (R > span + (h.lvs - 1) * 3.2) settle();
-        next -= dt; if (t >= 0 && next < 0) { next = 0.03; const a = PI + random() * (PI / 2), { x, y } = wave.uFrom.value, r = R - 0.7, X = x + cos(a) * r, Z = y + sin(a) * r; if (abs(X) < W / 2 - 0.2 && abs(Z) < D / 2 - 0.2 && h.navs[0].clearance(X, Z) > 0.15 && !h.pets.some((p) => p.rig.group.visible && hypot(p.c.x - X, p.c.z - Z) < 1.1 * p.k)) h.dust(X, 0.08, Z, cos(a) * 0.7, sin(a) * 0.7, KINDS[kind].tones[(random() * 4) | 0], h.unit); }
+        next -= dt; if (t >= 0 && next < 0 && room.floor.visible) { next = 0.03; const a = PI + random() * (PI / 2), { x, y } = wave.uFrom.value, r = R - 0.7, X = x + cos(a) * r, Z = y + sin(a) * r; if (abs(X) < W / 2 - 0.2 && abs(Z) < D / 2 - 0.2 && h.navs[0].clearance(X, Z) > 0.15 && !h.pets.some((p) => p.rig.group.visible && hypot(p.c.x - X, p.c.z - Z) < 1.1 * p.k)) h.dust(X, 0.08, Z, cos(a) * 0.7, sin(a) * 0.7, KINDS[kind].tones[(random() * 4) | 0], h.unit); }
       }
       if (t >= 0 || abs(litterAt - d) > 0.004) { litterAt = d; strew(); }
-      for (const c of crumbs) { c.mesh.visible = c.mesh.userData.any && (!c.lv || (c.lv < h.lvs && room.house?.seen(c.lv) !== false)); c.mesh.position.y = c.lv ? yOf(c.lv) + (room.house?.rise(c.lv) || 0) : 0; }
+      for (const c of crumbs) { c.mesh.visible = c.mesh.userData.any && (!c.lv || (c.lv < h.lvs && room.house?.seen(c.lv) !== false)); c.mesh.position.y = c.lv ? h.yOf(c.lv) + (room.house?.rise(c.lv) || 0) : 0; }
     },
     front, get fronts() { return fronts; },
     dispose() { for (const d of decks) d?.tex.value.dispose(); fresh.dispose(); stale.dispose(); },
@@ -179,7 +179,7 @@ export const bedding = {
   // 刚铺好：浪头经过谁，谁抬头看一眼；铺完有一两只跑去刨新垫料
   freshened() {
     if (this.editing) return; this.sound?.('rustle', null, 0.6); const L = this.room.litter;
-    for (const p of this.pets) if (!p.asleep) { const d = hypot(p.c.x - this.size[0] / 2, p.c.z - this.size[1] / 2); p.hear(this.size[0] / 2, this.size[1] / 2, 0.15, d / 7.2 * 0.6, 1.5); }
+    for (const p of this.pets) if (!p.asleep) { const d = hypot(p.c.x - this.span(0)[1], p.c.z - this.span(0)[3]); p.hear(this.span(0)[1], this.span(0)[3], 0.15, d / 7.2 * 0.6, 1.5); }
     for (let i = 0; i < (this.data.solo ? 1 : 2); i++) this.later.push([this.time + 3.1 + i * 0.9, () => { if (this.editing || L.busy) return; const p = this.pets.filter((q) => q.free && !q.lv).sort((a, b) => (b.pet.likes.dig || 0) * random() - (a.pet.likes.dig || 0) * random())[0]; if (p) p.interrupt(p.burrow(), 'burrow'); }]);
   },
 };

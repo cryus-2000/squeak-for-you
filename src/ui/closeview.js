@@ -1,16 +1,18 @@
-// 特写画面的按钮：转一转、挑鼠鼠、布置、陪它玩。手感在 src/close/closeup.js
+// 特写画面的下一行：一起玩、转一转、换个景，和放回窝里；挑哪只在上一行。手感在 src/close/closeup.js
 import { createCloseup, ACT_TIME } from '../close/closeup.js';
 import { NoToneMapping, SRGBColorSpace } from 'three';
+import { ICONS } from '../icons.js';
 import { PETS } from '../pets.js';
 import { TICKLE } from '../sim/copy.js';
-import { PLAYS, dots, petRow } from './markup.js';
+import { Tile } from './dock.js';
+import { PLAYS, ROWS, dots, petRow } from './markup.js';
 import { createScenery } from './scenery.js';
 import { heldKeys } from './keys.js';
 
 const { max, min, random, round, abs, PI } = Math;
 
 export function createCloseView({ renderer, canvas, lite, sim, sound, ui }) {
-  const { $, all, word } = ui, save = sim.state, view = $('#view');
+  const { $, all, word } = ui, save = sim.state, dock = ui.dock; let angle = 0; // 转到哪儿了，-125 到 125
   let held = false, tap = null, owe = null, strokeAt = 0, bondAt = 0, cheer = false, cheerTimer = 0, sat = {};
   let touching = false, asleep = false, callAt = -1e9, nextCall = 0, act = 0, live = false, fun = null;
   let kissing = 0; // 正凑过来的那几秒
@@ -37,7 +39,7 @@ export function createCloseView({ renderer, canvas, lite, sim, sound, ui }) {
       sat[save.which] = (sat[save.which] || 0) + dt;
       if (loud()) sound.rustle(speed);
       if (now >= nextCall) call(now, speed);
-      if (sim.stroke(save.which, dt, favourite)) { closeup.jar.drop(save.seeds); ui.seeds(); dot(); hop($('.tie .purse')); if (loud()) sound.play('coin', null, 0.12); }
+      if (sim.stroke(save.which, dt, favourite)) { closeup.jar.drop(save.seeds); ui.seeds(); bar(); hop($('.tie .purse')); if (loud()) sound.play('coin', null, 0.12); }
       if (now > bondAt) { bondAt = now + 250; tie(); }
     },
     brux() { if (!live) return; sim.brux(save.which); nextCall = max(nextCall, performance.now() + 1080); if (loud()) sound.brux(save.which); else word('咯吱…', 840); },
@@ -45,14 +47,14 @@ export function createCloseView({ renderer, canvas, lite, sim, sound, ui }) {
     silence() { touching = false; tie(); if (live) { sound.stop(); word(''); } },
     hint: (...a) => live && word(...a),
     crumb() { if (live) save.crumbs = closeup.crumbs.text; },
-    // 挠痒痒那几秒：挠得越快 level 越高。没人挠它也会自己蹦两下，照样算陪它玩过
+    // 挠痒痒那几秒：挠得越快 level 越高。没人挠它也会自己蹦两下，照样算一起玩过
     tickle(level) {
       const f = fun, sec = f ? (performance.now() - f.at) / 1000 : 0; if (!f) return;
       if (level === null) { settle(); if (live && sec > 6) { word(f.top < 0.15 ? TICKLE.idle : TICKLE.end, 2200); nextCall = performance.now() + 2300; } return; }
       f.top = max(f.top, level); const step = f.top > 0.72 ? 2 : f.top > 0.3 ? 1 : 0;
       if (step > f.step && sec > f.next) { f.step = step; f.next = sec + 1.5; word(step > 1 ? TICKLE.wild : TICKLE.more, 1900); }
     },
-    sleep(on) { asleep = on; sound.sleep(on); $('[data-action="sleep"] b').textContent = on ? '叫醒' : '哄睡'; },
+    sleep(on) { asleep = on; sound.sleep(on); dock.refresh(); },
   } });
 
   // 挠痒痒这一段算数了：做完，或者挠到一半去做别的
@@ -86,7 +88,6 @@ export function createCloseView({ renderer, canvas, lite, sim, sound, ui }) {
     setTimeout(() => { if (live && kissing === id) ui.note(ui.scenes.line(i), 5200, 1); }, (r.delay + 1.3) * 1000);
     act = setTimeout(() => { kissing = 0; }, (r.delay + 3.2) * 1000);
   }
-  const dot = () => { $('#nest .dot').hidden = save.noticed || save.seeds < 3; };
   function title() {
     const p = PETS[save.which];
     ui.text('#name', p.name); $('#name').classList.toggle('long', p.name.length > 3); ui.text('#kind', p.type); ui.text('#secret', p.hint);
@@ -96,9 +97,7 @@ export function createCloseView({ renderer, canvas, lite, sim, sound, ui }) {
     settle(); closeup.setPet(i); stopAct(); clearTimeout(cheerTimer); cheer = false;
     save.which = i;
     all('[data-pet]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.pet === i));
-    all('[data-action]').forEach((b) => { const o = PLAYS.find((p) => p.key === b.dataset.action).only; b.hidden = (!!o && (o === 'hamster') !== !!PETS[i].hamster) || !sim.eats(i, b.dataset.action); });
-    all('[data-action="shake"]').forEach((b) => (b.hidden = !closeup.crumbs.count));
-    if (live) { title(); tie(); }
+    if (live) { title(); tie(); bar(); }
     reveal();
   }
   // 名单能左右滑，选中的那只要看得见
@@ -118,30 +117,42 @@ export function createCloseView({ renderer, canvas, lite, sim, sound, ui }) {
   redraw(); // 外壳画出来的时候存档还没读
 
   function look() {
-    const v = Number(view.value); closeup.setView(v / 100);
-    view.setAttribute('aria-valuetext', v === 0 ? '正面' : `${v < 0 ? '向左' : '向右'}${round((abs(v) * 1.8) / PI)} 度`);
+    const v = angle, el = $('#view'); closeup.setView(v / 100); if (!el) return; // 滑杆在“转一转”那块布上，没铺开就没有
+    if (Number(el.value) !== v) el.value = v; el.setAttribute('aria-valuetext', v === 0 ? '正面' : `${v < 0 ? '向左' : '向右'}${round((abs(v) * 1.8) / PI)} 度`);
   }
   // A、D 按着转
   const turning = heldKeys(); let turnedAt = 0, spun = 0;
   function twirl(now) {
     const dt = min(0.05, (now - turnedAt) / 1000); turnedAt = now; if (turning.on && document.querySelector('dialog[open]')) turning.clear(); const [x] = turning.frame(dt, ui.calm); if (!x) return void (spun = 0);
-    spun -= x * 85 * dt; const n = Math.trunc(spun); if (n) { spun -= n; view.value = Number(view.value) + n; look(); }
+    spun -= x * 85 * dt; const n = Math.trunc(spun); if (n) { spun -= n; angle = max(-125, min(125, angle + n)); look(); }
   }
-  view.oninput = look;
-  $('#resetView').onclick = () => { view.value = '0'; look(); };
+  // 转好了接着就摸：点外面收布的那一下照样落在它身上
+  dock.define('view', { label: '转一转', cls: 'spin', through: true, drawn: look, draw: () => `<div class="twirl"><label for="view">转一转</label><input id="view" type="range" aria-label="视角" min="-125" max="125" step="1" value="0"><button class="front" data-do="front">${ICONS.reset}回正</button></div>`, act() { angle = 0; look(); } });
+  $('#dock .cloth').addEventListener('input', (e) => { if (e.target.id === 'view') { angle = Number(e.target.value); look(); } });
 
-  // —— 布置特写 ——  面板在 scenery.js
+  // —— 换个景 ——  货架在 scenery.js
   const tick = (kind, delay) => { if (loud()) { sound.unlock(true); sound.tick(kind, delay, save.which); } };
   const scenery = createScenery({ ui, sim, sound, host: {
     apply, sound: (kind) => tick(kind), light(night) { save.auto = false; save.night = night; ui.light(); },
-    notice() { if (live && !asleep && !touching && loud()) sound.squeak(save.which, 0.3); closeup.notice(); },
+    notice() { if (live && !asleep && !touching && loud()) sound.squeak(save.which, 0.3); closeup.notice(); }, bar: () => bar(),
+    open() { closeup.pointer.cancel(); if (save.seeds >= 3 && !save.noticed) { save.noticed = true; bar(); ui.persist(); } },
   } });
   function apply(secs) { const { decor, night } = scenery.dress(ui.isNight()); closeup.setDecor(decor); closeup.setLight(night, secs); ui.root.classList.toggle('night', night); }
-  $('#nest').onclick = () => {
-    closeup.pointer.cancel();
-    if (save.seeds >= 3) { save.noticed = true; dot(); ui.persist(); }
-    scenery.open();
-  };
+
+  // —— 下一行 ——  看着没有的东西时，大按钮换成“换几颗”；别的时候都是放回窝里
+  let paid = -1e9; // 刚换好那一下，大按钮又变回放回窝里：手快多点的一下不算
+  function bar() {
+    if (!live) return; const t = scenery.offer;
+    dock.show('close', [
+      { id: 'play', label: '一起玩', icon: 'ball', tray: 'romp' },
+      { id: 'view', label: '转一转', icon: 'view', tray: 'view' },
+      { id: 'scenery', label: '换个景', icon: 'blanket', tray: 'scenery', cls: save.noticed || save.seeds < 3 ? '' : 'glow' }, // 头一回攒够换点什么，亮一圈
+      // 学本事接在这儿：open(sim).lesson 成了以后，末尾加一格 { id: 'lesson', label: '学本事', … }
+    ], t ? { label: t.label, off: !t.go, pay: t, keep: true, go() { paid = performance.now(); t.go(); } } : { label: '放回窝里', icon: 'home', tone: 'soft', keep: true, go: () => performance.now() - paid > 700 && ui.toHome() });
+    room();
+  }
+  // 宽屏上挑谁的那排和下一行并排，让出下一行的地方
+  const room = () => { $('#where').style.setProperty('--taken', `${$('#dock .barline').offsetWidth}px`); fade(); };
 
   // —— 垫子 ——
   const LITTER = '垫子上攒了不少渣，点一下那些渣，抖抖垫子。';
@@ -150,21 +161,19 @@ export function createCloseView({ renderer, canvas, lite, sim, sound, ui }) {
     if (!closeup.shake()) return;
     save.crumbs = ''; told = true; ui.note('', 0, LITTER); if (loud()) { sound.unlock(true); sound.play('paper', null, 0.8); } word('抖干净了', 1300); ui.persist();
   }
-  // 每样还剩几份，吃了多少
-  function drawPlay() {
-    const i = save.which, list = sim.snacks(PETS[i].home), shop = sim.shop(PETS[i].home), n = sim.belly(i);
-    for (const b of all('[data-action]')) {
-      const k = b.dataset.action, f = sim.snackFor(k), q = f && list.find((g) => g.key === f), own = k === 'berry' && q, it = own && shop.find((g) => g.key === f && g.kind === 'treat'), el = b.querySelector('small');
-      const t = !f ? '' : !own ? '管够' : q.left ? `还有 ${q.left} 份` : it.locked ? '还没解锁' : `${q.cost} 颗一包`;
-      el.textContent = t; el.hidden = !t; b.toggleAttribute('data-none', !!own && !q.left && it.locked);
-      if (k === 'shake') b.hidden = !closeup.crumbs.count;
-    }
-    const p = PETS[i].name; $('.playHelp').textContent = asleep ? '轻轻摸一下就醒了。' : n > 0.92 ? `${p}肚子圆滚滚的，吃饱了。` : n > 0.4 ? `${p}吃了个半饱。` : '喂完去称一称，真的会重。';
+  // —— 一起玩 ——  三行：吃的、逗它、照料。每样还剩几份，吃了多少，铺开的时候现算
+  const fits = (i, p) => (!p.only || (p.only === 'hamster') === !!PETS[i].hamster) && sim.eats(i, p.key) && (p.key !== 'shake' || closeup.crumbs.count > 0);
+  function plate(p) {
+    const i = save.which, f = p.key === 'berry' && sim.snackFor(p.key), q = f && sim.snacks(PETS[i].home).find((g) => g.key === f); if (!q) return { small: '' };
+    const it = sim.shop(PETS[i].home).find((g) => g.key === f && g.kind === 'treat'); return { small: q.left ? `${q.left} 份` : it.locked ? '以后会有' : `${q.cost} 颗一包`, cls: !q.left && it.locked ? 'yet' : '' };
   }
+  dock.define('romp', { label: '一起玩', from: 'romp', cls: 'romp', draw() {
+    const i = save.which, n = sim.belly(i), p = PETS[i].name, L = ROWS.map(([k, name]) => [name, PLAYS.filter((q) => q.row === k && fits(i, q))]), most = max(...L.map((q) => q[1].length)); // 三行对齐：都按最多的那行分
+    return `<p class="hint" role="status">${asleep ? '轻轻摸一下就醒了。' : n > 0.92 ? `${p}肚子圆滚滚的，吃饱了。` : n > 0.4 ? `${p}吃了个半饱。` : '喂完去称一称，真的会重。'}</p>` + L.map(([name, list]) => `<div class="line3" style="--n:${most}"><h3>${name}</h3>${list.map((q) => Tile({ id: q.key, icon: q.icon, label: q.key === 'sleep' && asleep ? '叫醒' : q.name, ...plate(q) })).join('')}</div>`).join('');
+  }, act(k) { closeup.pointer.cancel(); play(k); } });
 
-  // —— 陪它玩 ——
   function play(kind) {
-    all('dialog[open]').forEach((d) => d.close()); canvas.focus({ preventScroll: true }); // 接着按空格就能摸
+    dock.close(); canvas.focus({ preventScroll: true }); // 接着按空格就能摸
     if (kind === 'shake') return shake();
     stopAct(); clearTimeout(cheerTimer);
     // 蓝莓吃的是买来的那些，和窝里撒的是同一罐。碟子里的酸奶、苹果、瓜子管够（窝里撒的酸奶溶豆是另一样东西）
@@ -186,13 +195,6 @@ export function createCloseView({ renderer, canvas, lite, sim, sound, ui }) {
       if (closeup.crumbs.count > 9 && !told) { told = true; ui.note(LITTER, 5200); }
     }, (r.delay + (ACT_TIME[kind] || 2.4) * 0.65) * 1000);
   }
-  $('#play').onclick = () => {
-    closeup.pointer.cancel();
-    $('#playBoxTitle').textContent = `陪${PETS[save.which].name}玩`;
-    drawPlay();
-    ui.show('#playBox');
-  };
-  all('[data-action]').forEach((b) => (b.onclick = () => play(b.dataset.action)));
 
   // —— 空格也能摸 ——
   // 按住空格，就等于在它头上来回揉，跟拿鼠标划是一回事。汤圆怕手从头顶来，揉侧脸
@@ -227,17 +229,17 @@ export function createCloseView({ renderer, canvas, lite, sim, sound, ui }) {
   }
 
   return {
-    closeup, redraw, choose, apply, play, probe: closeup.probe, refit: () => reveal(),
+    closeup, redraw, choose, apply, play, probe: closeup.probe, refit: () => { room(); reveal(); },
     // land：从窝里推过来的，镜头再轻轻落一下
-    start(i, land) { live = true; sat = {}; closeup.jar.hide(false); closeup.crumbs.load(save.crumbs); closeup.jar.set(save.seeds, true); choose(i); dot(); apply(0); look(); closeup.start(land); title(); requestAnimationFrame(() => reveal()); },
+    start(i, land) { live = true; sat = {}; closeup.jar.hide(false); closeup.crumbs.load(save.crumbs); closeup.jar.set(save.seeds, true); choose(i); apply(0); look(); closeup.start(land); title(); requestAnimationFrame(() => reveal()); },
     // 脑袋在屏幕上的方框。窝里的镜头推过来之前先问好落在哪儿
     head: (i, near) => { closeup.setDecor(scenery.dress(ui.isNight()).decor); return closeup.headRect(i, near); },
     // 这趟抱着它摸了多少秒
     petted: (i) => sat[i] || 0, leveled(i) { if (live && i === save.which) { cheer = true; tie(); } },
     get kissing() { return !!kissing; }, get drowsy() { return asleep; },
     // 瓜子变了：花掉的罐子里跟着少；抚摸攒的那颗已经掉进去了
-    purse(d) { if (d < 0 || !touching) closeup.jar.set(save.seeds); },
-    stop() { stopAct(); clearTimeout(cheerTimer); cheer = false; held = false; kissing = 0; settle(); sim.rise(); scenery.drop(); word(''); live = false; closeup.stop(); sound.sleep(false); view.value = '0'; look(); },
+    purse(d) { if (d < 0 || !touching) closeup.jar.set(save.seeds); bar(); },
+    stop() { dock.close(); stopAct(); clearTimeout(cheerTimer); cheer = false; held = false; kissing = 0; settle(); sim.rise(); scenery.drop(); word(''); live = false; closeup.stop(); sound.sleep(false); angle = 0; look(); },
     frame, warm, resize: (w, h) => closeup.resize(w, h),
     cancel: () => { held = false; closeup.pointer.cancel(); sim.rise(); }, key,
     pointer: { ...closeup.pointer, down(e) { letGo(); tap = e.isPrimary && e.button === 0 ? [e.clientX, e.clientY, performance.now()] : null; closeup.pointer.down(e); if (closeup.probe().active) tap = null; },

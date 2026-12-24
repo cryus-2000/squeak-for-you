@@ -74,6 +74,13 @@ export const ICONS = {
     48,
   ),
   close: svg('<path d="m8 8 16 16M24 8 8 24" stroke-width="2.6"/>'),
+  camera: svg('<path d="M4 10.5q0-2.5 2.5-2.5H10l2-3h8l2 3h3.5q2.5 0 2.5 2.5V24q0 2.5-2.5 2.5h-19Q4 26.5 4 24Z" fill="#f2d3a0"/><circle cx="16" cy="16.5" r="5.5" fill="#fffaf0"/><path d="M13.5 16q.5-2 2.5-2.3" stroke-width="1.5"/><circle cx="24" cy="12" r="1" fill="#d35232" stroke="none"/>'),
+  memory: svg('<rect x="5" y="4" width="21" height="24" rx="2.5" transform="rotate(-6 16 16)" fill="#fffaf0"/><path d="m7.8 7.6 14.5-1.5 1.3 12.8-14.5 1.5Z" fill="#f3cf9d" stroke-width="1.5"/><path d="M16.3 17q-5-2.6-4.2-5.2 1.2-2 3.3.3 1.6-2.7 3.3-1.1 1.5 2.3-2.4 6Z" fill="#dc7c66" stroke-width="1.5"/>'),
+  film: svg('<rect x="3" y="8" width="26" height="18" rx="3" fill="#d58b70"/><path d="M8 8v18M24 8v18M3 14h5m-5 6h5m16-6h5m-5 6h5" stroke-width="1.6"/><path d="m13.5 13 6 4-6 4Z" fill="#fffaf0" stroke-width="1.6"/>'),
+  ball: svg('<circle cx="16" cy="16" r="11" fill="#f3cf9b"/><path d="M16 5q-7 11 0 22M16 5q7 11 0 22" fill="#dd8468"/><circle cx="16" cy="5.5" r="1.6" fill="#fff3dc"/>'),
+  up: svg('<path d="m9 19 7-7 7 7" stroke-width="2.8"/>'),
+  upstairs: svg('<path d="M4 27h6v-6h6v-6h6V9h6"/><path d="m5 13 6-7m-5 0h5v5" stroke="#c9694a"/>'),
+  downstairs: svg('<path d="M4 9h6v6h6v6h6v6h6"/><path d="m20 5 6 7m0-5v5h-5" stroke="#c9694a"/>'),
 };
 // 小头像：i 是 PETS 里的那一项，e 是编号。老五只的画法保持原样，后来的各有各的脸
 const FACES = [
@@ -157,6 +164,7 @@ Object.assign(ICONS, {
   bowl: svg('<path d="M6 16q2-6 6-4 3-5 7-1 5-3 7 5Z" fill="#dda364"/><path d="M3 16h26q-1 11-9 12h-8Q4 27 3 16Z" fill="#c9d3ab"/><path d="M8 21q7 3 16 0" stroke="#f7f8e6"/>'),
   drop: svg('<path d="M16 3q10 12 10 17a10 9.500 0 0 1-20 0Q6 15 16 3Z" fill="#9cc7d2"/><path d="M11 20q0 4 4 5" stroke="#eefafa"/>'),
   bedding: svg('<path d="M3 25q3-11 13-11t13 11q-2 4-13 4T3 25Z" fill="#ecd09a"/><path d="M8 23q3-4 5-1m2-4q4-2 5 1m-2 6q4-3 6 0" stroke-width="1.7"/><path d="M12 9q0-5 4-5t3 4-4 2" stroke-width="1.7"/>'),
+  view: svg('<ellipse cx="16" cy="17" rx="12.5" ry="6" fill="#f2d3a0"/><circle cx="16" cy="13" r="5" fill="#e3b083"/><path d="m8 25-4-2.500 1-4.500"/>'),
   turn: svg('<path d="M25 11A11 11 0 1 0 27 17M26 4v8h-8" stroke-width="2.5"/>'),
   cupboard: svg('<path d="M5 4h22v22H5Z" fill="#e2b27a"/><path d="M16 4v22M5 26v3m22-3v3M13 15v2m6-2v2"/>'),
   dice: svg('<rect x="4" y="7" width="17" height="17" rx="4.5" transform="rotate(-12 12 15)" fill="#f6d9a8"/><path d="M9 13.500h.1M15 18.500h.1M12.200 16h.1" stroke-width="3"/><path d="M23 4q0 4 4 4.600-4 .6-4 4.600-.6-4-4.500-4.600Q22.400 8 23 4Z" fill="#ee9d86" stroke-width="1.500"/>'),

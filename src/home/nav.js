@@ -1,10 +1,16 @@
 // 走路用的地图：家具和围栏的距离场、寻路、拉直、圆角。at 是这张地图的中心，楼上的楼板不在正中间；进出的坐标都是窝里的坐标
+const RIMS = new WeakMap();
 export class Nav {
-  constructor(size, solids, cell = 0.2, at = [0, 0]) {
-    this.size = size; this.at = at; this.cell = cell; this.solids = solids;
+  constructor(size, solids, cell = 0.2, at = [0, 0], edge = null) { // edge：楼面不是长方形时 (x, z, hit) → 离边多远（里面为正），hit 带回最近的边上那一点
+    this.edge = edge; this.size = size; this.at = at; this.cell = cell; this.solids = solids;
     this.nx = Math.floor(size[0] / cell) + 1; this.nz = Math.floor(size[1] / cell) + 1;
-    this.d = new Float32Array(this.nx * this.nz);
-    for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) this.d[j * this.nx + i] = this.clearance(this.X(i), this.Z(j));
+    this.d = new Float32Array(this.nx * this.nz); const E = edge && this.rim(edge);
+    for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) { const k = j * this.nx + i; this.d[k] = E ? Math.min(E[k], this.apart(this.X(i), this.Z(j))) : this.apart(this.X(i), this.Z(j)); }
+  }
+  // 每一格离弯边多远：同一层、同样大的格子只算一遍
+  rim(edge) {
+    const M = RIMS.get(edge) || new Map(), id = [this.cell, ...this.size, ...this.at].join(); RIMS.set(edge, M); let E = M.get(id); if (E) return E;
+    M.set(id, (E = new Float64Array(this.nx * this.nz))); for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) E[j * this.nx + i] = edge(this.X(i), this.Z(j)); return E;
   }
   // 再添几件家具：只跟新来的比一遍，不用整张重算；用到整张图的时候才比
   plus(solids) {
@@ -14,17 +20,19 @@ export class Nav {
   }
   X(i) { return this.at[0] - this.size[0] / 2 + i * this.cell; }
   Z(j) { return this.at[1] - this.size[1] / 2 + j * this.cell; }
-  clearance(x, z) {
+  clearance(x, z) { const c = this.apart(x, z), E = this.edge; return E && !(E.low?.(x, z) >= c) ? Math.min(c, E(x, z)) : c; }
+  // 不算弯边
+  apart(x, z) {
     let c = Math.min(this.size[0] / 2 - Math.abs(x - this.at[0]), this.size[1] / 2 - Math.abs(z - this.at[1]));
     for (const s of this.solids) c = Math.min(c, rectDistance(s, x, z));
     return c;
   }
   // 把圆推出家具和围栏，返回位移。skip：身子还在这件里头，整块不算，只挡它的两边墙
-  push(x, z, r, skip) {
-    let ox = 0, oz = 0;
+  push(x, z, r0, skip) {
+    let r = r0, ox = 0, oz = 0;
     const n0 = this.solids.length, all = skip && this.walls ? n0 + this.walls.length : n0;
     for (let i = 0; i < all; i++) {
-      const s = i < n0 ? this.solids[i] : this.walls[i - n0]; if (skip && (s.f === skip) === i < n0) continue;
+      const s = i < n0 ? this.solids[i] : this.walls[i - n0]; r = r0 + (s.r || 0); if (skip && (s.f === skip) === i < n0) continue;
       const c = Math.cos(s.a), n = Math.sin(s.a), dx = x + ox - s.x, dz = z + oz - s.z;
       const lx = dx * c - dz * n, lz = dx * n + dz * c;
       const qx = Math.max(-s.w, Math.min(s.w, lx)), qz = Math.max(-s.d, Math.min(s.d, lz));
@@ -35,6 +43,8 @@ export class Nav {
       else { ez = Math.sign(lz || 1) * (s.d - Math.abs(lz) + r); ex = 0; }
       ox += ex * c + ez * n; oz += -ex * n + ez * c;
     }
+    r = r0;
+    if (this.edge) for (let n = 0, h = {}; n < 3; n++) { const d = this.edge(x + ox, z + oz, h); if (d >= r - 1e-4) break; const ex = x + ox - h.x, ez = z + oz - h.z, l = Math.hypot(ex, ez) || 1, s = d < 0 ? -1 : 1, m = r - d; ox += (ex / l) * s * m; oz += (ez / l) * s * m; }
     const hx = this.size[0] / 2 - r, hz = this.size[1] / 2 - r, [ax, az] = this.at;
     ox += Math.max(ax - hx, Math.min(ax + hx, x + ox)) - x - ox; oz += Math.max(az - hz, Math.min(az + hz, z + oz)) - z - oz;
     return [ox, oz];
@@ -87,7 +97,7 @@ export class Nav {
     return round(round(out));
   }
 }
-function round(p) {
+export function round(p) {
   if (p.length < 3) return p;
   const out = [p[0]];
   for (let i = 1; i < p.length - 1; i++) {
@@ -102,7 +112,7 @@ function round(p) {
 export function rectDistance(s, x, z) {
   const c = Math.cos(s.a), n = Math.sin(s.a), dx = x - s.x, dz = z - s.z;
   const lx = Math.abs(dx * c - dz * n) - s.w, lz = Math.abs(dx * n + dz * c) - s.d;
-  return Math.hypot(Math.max(lx, 0), Math.max(lz, 0)) + Math.min(0, Math.max(lx, lz));
+  return Math.hypot(Math.max(lx, 0), Math.max(lz, 0)) + Math.min(0, Math.max(lx, lz)) - (s.r || 0); // r：圆柱子，半宽半深都是 0 再胖一圈
 }
 // 局部 → 世界（绕 y 转 a）
 export const toWorld = (f, u, x, z) => { const c = Math.cos(f.a), s = Math.sin(f.a); return { x: f.x + (x * c + z * s) * u, z: f.z + (-x * s + z * c) * u }; };

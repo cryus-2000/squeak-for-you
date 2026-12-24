@@ -27,7 +27,7 @@ export function whileAway(h, hours, random = Math.random) {
   for (let i = Math.min(14, Math.floor(hours * 1.5)); i-- > 0 && total(h) < (CAP.in + CAP.out) * 0.6;) put(fromBowl(random));
   return n;
 }
-// “6 颗瓜子、3 粒玉米粒”
+// “6 颗葵花籽、3 粒玉米粒”
 export function listOf(text) {
   const n = {}; for (const l of text) n[l] = (n[l] || 0) + 1;
   return Object.keys(n).sort((a, b) => n[b] - n[a]).map((l) => (l === 'k' ? `${n[l]} 粒${PIECES[l].name}` : l === 'c' ? `${n[l]} 粒玉米` : `${n[l]} ${PIECES[l].unit}${PIECES[l].name}`)).join('、');

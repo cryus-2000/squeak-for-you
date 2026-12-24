@@ -28,7 +28,7 @@ export function createLift({ ui, canvas, sim, sound, toFloor }) {
   function draw(home) {
     const L = home.handSigns(), seen = new Set(), put = [], H = home.hand; signs.hidden = !L.length;
     let top = 0; if (L.length) { const [x, y] = home.screen(H.ring), low = home.screen(H.p.c)[1], w = (low - y) * 1.15; top = y - 14; put.push({ x, y: low, w, h: low - top }); } // 字不压在它身上
-    if (L.length) for (const q of all('#note, header .pills, header h1, .at-home button')) { const r = q.getBoundingClientRect(); if (r.height && r.top < innerHeight * 0.4 && !q.hidden) put.push({ x: (r.left + r.right) / 2, y: r.bottom, w: r.width, h: r.height }); } // 也不压在顶上的提示和按钮上
+    if (L.length) for (const q of all('#note, #guide, .pill, #camera, #settings')) { const r = q.getBoundingClientRect(); if (r.height && r.top < innerHeight * 0.4 && !q.hidden) put.push({ x: (r.left + r.right) / 2, y: r.bottom, w: r.width, h: r.height }); } // 也不压在顶上的提示和按钮上
     for (const s of L.sort((a, b) => b.hot - a.hot || a.y - b.y)) {
       seen.add(s.key); let el = chips.get(s.key); if (!el) { el = document.createElement('span'); signs.append(el); chips.set(s.key, el); }
       const text = s.hot && s.full ? `${s.word}，得排队` : s.word; if (el.textContent !== text) { el.textContent = text; el.w = 0; } if (el.className !== (s.hot ? 'hot' : '')) { el.className = s.hot ? 'hot' : ''; el.w = 0; }

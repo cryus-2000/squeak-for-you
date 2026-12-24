@@ -15,15 +15,17 @@ const idle = (p) => !p.held && !p.busy && !p.asleep && !p.fond && !p.inside && !
 // items：刚摆下的、换了样子的，最后动过的排最后。刚回到窝里都要抖抖毛，等一会儿再挑；那一层没有闲着的，过一会儿再看一次，最后就算了。went(p)：谁去了
 export function noticeNew(home, items, went = () => {}) {
   const f = [...items].reverse().find((q) => home.items.includes(q)); if (!f) { const e = home.eye(); home.later.push([home.time + 1, () => home.alert(e.x, e.z, 0.5)]); return; }
-  const lv = f.lv || 0, group = f.group; let sent = 0, turn = 0; const used = [];
+  const lv = f.lv || 0, group = f.group; let sent = 0, turn = 0; const used = [], began = home.time;
   function look() {
+    if (home.vetting && home.vetting.doing === 'nosey' && home.time - began < 40) { home.later.push([home.time + 0.8, look]); return; } // 有一只专管验收的，等它闻完别的才过来
     if (home.editing || !home.items.includes(f) || f.group !== group) return;
+    if (!sent && turn < 4 && home.pets.some((q) => q.nature.react.new === 'vet' && q.lv === lv && !q.asleep && q.doing !== 'nosey' && !idle(q))) { turn++; home.later.push([home.time + 1.1, look]); return; } // 它手头还有事，稍微等等它
     const nav = home.navs[lv], a = home.footprint(f), spots = f.spots.flatMap((s) => [s.from, s.to]).filter(Boolean).map((q) => toWorld(f, home.unit, ...q));
     for (let k = 0; k < 12; k++) { const t = (k / 12) * 2 * PI; spots.push({ x: f.x + sin(t) * (a.w + 0.75 * home.unit), z: f.z + cos(t) * (a.d + 0.75 * home.unit) }); }
-    const far = (p) => hypot(p.c.x - f.x, p.c.z - f.z) - 3 * (p.pet.likes?.explore || 0) * random();
-    for (const p of home.pets.filter((q) => q.lv === lv && idle(q) && q.doing !== 'nosey').map((q) => [far(q), q]).sort((x, y) => x[0] - y[0]).map((q) => q[1])) {
+    const far = (p) => hypot(p.c.x - f.x, p.c.z - f.z) - 3 * (p.pet.likes?.explore || 0) * random() + (p.eager() || 0);
+    for (const p of home.pets.filter((q) => q.lv === lv && idle(q) && q.doing !== 'nosey' && q.eager() !== null).map((q) => [far(q), q]).sort((x, y) => x[0] - y[0]).map((q) => q[1])) {
       const at = spots.find((s) => nav.clearance(s.x, s.z) > p.r + 0.05 && home.clearOf(p, s.x, s.z) && !used.some((u) => hypot(u.x - s.x, u.z - s.z) < 1.5 * p.k)); if (!at) continue;
-      used.push(at); p.interrupt(nosey.call(p, f, at, lv, f.def.name), 'nosey'); if (!sent++) { went(p); home.alert(f.x, f.z, 0.5, lv); } if (sent > 1) return; break;
+      used.push(at); p.interrupt(p.newcomerTo(f, at, nosey.call(p, f, at, lv, f.def.name)), 'nosey'); if (!sent++) { went(p); home.alert(f.x, f.z, 0.5, lv); } if (sent > 1) return; break;
     }
     if (++turn < 8) home.later.push([home.time + 1.1, look]);
   }

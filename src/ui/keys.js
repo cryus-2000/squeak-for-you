@@ -2,6 +2,8 @@
 const { exp, abs, hypot } = Math;
 const HELD = { KeyW: [0, 1, 0], KeyS: [0, -1, 0], KeyA: [1, 0, 0], KeyD: [-1, 0, 0], KeyQ: [0, 0, -1], KeyE: [0, 0, 1] };
 export const ARROW = { KeyW: 'ArrowUp', KeyA: 'ArrowLeft', KeyS: 'ArrowDown', KeyD: 'ArrowRight' };
+// 小窝里一下就到的：去谁家、今天的小事、拍照（右上角有那台相机的时候）
+export const GO = { KeyH: 'place', KeyT: 'today', KeyP: 'camera' };
 // 正在打字就不管
 export const typing = (e) => e.isComposing || !!e.target?.closest?.('input:not([type=range]):not([type=checkbox]),textarea,select,[contenteditable=""],[contenteditable=true]');
 

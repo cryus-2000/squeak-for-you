@@ -51,7 +51,7 @@ export const MOODS = {
     name: '爱收拾窝', say: '爱叼纸条垫窝，爱刨垫料', trait: '窝里哪条纸巾歪了它都要管', call: '吱', tempo: 1, food: 'seed', gives: ['tissue', 'yarn', 'button'],
     likes: { explore: 0.8, wheel: 0.4, nest: 2.4, groomOther: 0.9, climb: 0.6, dig: 2, play: 0.6 },
     arrive: '到家先看了看睡的地方，叼起一条纸就开始铺。', scale: '它把秤盘上的一根木屑捡走了。',
-    know: { food: '瓜子壳吃完会推到一边', habit: ['nest', 3, '叼纸条垫窝，一趟接一趟'], lv: ['铺好的窝谁踩乱了，它会重新铺一遍', '肯让你看它正在铺的窝，不拿背挡着了'] },
+    know: { food: '葵花籽壳吃完会推到一边', habit: ['nest', 3, '叼纸条垫窝，一趟接一趟'], lv: ['铺好的窝谁踩乱了，它会重新铺一遍', '肯让你看它正在铺的窝，不拿背挡着了'] },
     own: { nest: ['@叼着一条纸从头走到尾，路上掉了，又回去捡。', '@把纸条塞进窝里，倒退两步，又往里推了推。'], dig: ['@把垫料刨成一个坑，再把坑边拍平。'], treat: ['@吃完{food}，把掉下来的渣也收拾了。'], sleep: ['@躺下之前，把窝边的纸条又理了一遍。'], petted: ['摸@的时候，它嘴里还叼着半条纸。'] },
     close: ['@叼着纸条路过，看见你，放下，先让你摸。', '@把一小条纸推到你手边，大概觉得你这儿也该垫一垫。', '@铺好窝没躺进去，先过来找你，摸够了才回去睡。'],
   },
@@ -121,7 +121,7 @@ export function makePet(o) {
   const L = LOOKS[o.coat], m = MOODS[o.mood], s = SPOTS[o.spot] || SPOTS.ear;
   return {
     name: o.name, type: L.name, look: L, coat: L.coat, ear: L.ear, sleeve: L.sleeve, eye: L.eye || undefined, eyeRim: L.rim, cue: s.cue, hint: s.hint, spot: o.spot || 'ear', call: m.call,
-    size: 0.99, scale: 0.98, tempo: m.tempo, eyes: 1.03, jaw: 0xe9dccd, skin: '#e0a498', body: PETS[0].body, home: 'rats', own: true, ...EARS[o.ear].shape, curl: o.fur === 'rex', satin: o.fur === 'satin',
+    size: 0.99, scale: 0.98, tempo: m.tempo, eyes: 1.03, jaw: 0xe9dccd, skin: '#e0a498', body: PETS[0].body, home: 'rats', own: true, mood: o.mood, ...EARS[o.ear].shape, curl: o.fur === 'rex', satin: o.fur === 'satin',
     trait: m.trait, likes: { ...m.likes },
   };
 }

@@ -8,7 +8,7 @@ const LOOK = 'off';
 import {
   ACESFilmicToneMapping, AddEquation, CustomBlending, CustomToneMapping, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, PlaneGeometry, ShaderChunk, ShaderLib, ShaderMaterial, Vector3,
 } from 'three';
-import { BACK, EAVE, LV, PITCH, SLAB, X } from './levels.js';
+import { BACK, EAVE, PITCH, SLAB, X } from './levels.js';
 import { brew } from './util.js';
 
 const { min, max, abs, hypot, atan2, exp, PI } = Math, mix = (a, b, t) => a + (b - a) * t;
@@ -137,7 +137,7 @@ export class Grade {
   update(dt, d) {
     if (!ON) return this.brew();
     const h = this.home, tier = h.lite ? min(1, GRADE.tier) : GRADE.tier, to = LOOKS[tier ? GRADE.look : 'off'], k = this.now; for (const n in to) k[n] = dt && abs(k[n] - to[n]) > 0.004 ? mix(k[n], to[n], 1 - exp(-dt * 5)) : to[n];
-    this.tag(); const { sun, fill, group } = h.room, hemi = (this.hemi ||= group.children.find((o) => o.isHemisphereLight)), n = h.lvs, house = n > 1 ? h.room.house : null, rise = (l) => (house ? house.rise(l) : 0);
+    this.tag(); const { sun, fill, group } = h.room, hemi = (this.hemi ||= group.children.find((o) => o.isHemisphereLight)), n = h.lvs, house = !h.flat ? h.room.house : null, { LV } = h.plan, wood = h.type === 'wood', rise = (l) => (house ? house.rise(l) : 0);
     // 主光亮一点，补光和环境光退一点、冷一点：影子里看得见东西，但分得出前后
     const q = k.key; sun.intensity *= 1 + q * mix(0.16, 0.3, d); sun.color.r *= 1 - 0.02 * q; sun.color.b *= 1 + 0.06 * q * (1 - d); hemi.intensity *= 1 - q * mix(0.26, 0.2, d); hemi.color.r *= 1 - 0.07 * q; hemi.color.b *= 1 + 0.09 * q; fill.intensity *= 1 - 0.4 * q; h.scene.environmentIntensity *= 1 - q * mix(0.2, 0.3, d);
     set(0, k.wood, k.table, k.far, k.curve); set(1, k.split, k.ao, k.rim, k.lift);
@@ -146,10 +146,10 @@ export class Grade {
       if (house ? l < n && house.seen(l) : !l) {
         const me = LV[l], last = l === n - 1, up = LV[l + 1], lift = max(0, rise(l + 1) - rise(l));
         if (!house) { set(3, -half, half, D / 2, 0); set(6, 99, back - 9, 99, 0); }
-        else { set(3 + l, l === 2 ? -X : me.rect[0], X, me.front, me.y + rise(l)); last ? set(6 + l, me.y + EAVE + (X + 0.16) * Math.tan(PITCH) + rise(l), me.front + 0.5, -99, max(0, 1 - lift / 1.5) * (house.seen(n) ? 0.8 : 0)) : set(6 + l, up.y - SLAB + rise(l + 1), up.front, up.rect[0] > -X ? up.rect[0] : -99, max(0, 1 - lift / 1.5) * (house.seen(l + 1) ? 1 : 0)); }
+        else { set(3 + l, wood && l === 2 ? -X : me.rect[0], wood ? X : me.rect[1], me.front, me.y + rise(l)); last ? set(6 + l, me.y + EAVE + (X + 0.16) * Math.tan(PITCH) + rise(l), me.front + 0.5, -99, max(0, 1 - lift / 1.5) * (house.seen(n) ? 0.8 : 0)) : set(6 + l, up.y - SLAB + rise(l + 1), up.front, up.rect[0] > -X ? up.rect[0] : -99, max(0, 1 - lift / 1.5) * (house.seen(l + 1) ? 1 : 0)); }
       } else { set(3 + l, 0, 0, 0, 0); set(6 + l, 0, 0, 0, 0); }
     }
-    house ? (set(9, -7.68, 7.68, -4.93, 4.93), set(10, 7.6, 9.18, 3.28, 5.2), set(11, 7.7, 9.1, -4.8, 3.3), set(12, 10.2, 11.8, -3.7, -2.1)) : (set(9, -half - 0.16, half + 0.16, -D / 2 - 0.16, D / 2 + 0.16), set(10, 0, 0, 0, 0), set(11, 0, 0, 0, 0), set(12, 0, 0, 0, 0));
+    house && !wood ? (set(9, LV[0].rect[0] - 0.16, LV[0].rect[1] + 0.16, LV[0].rect[2] - 0.16, LV[0].rect[3] + 0.16), set(10, 0, 0, 0, 0), set(11, 0, 0, 0, 0), set(12, 0, 0, 0, 0)) : house ? (set(9, -7.68, 7.68, -4.93, 4.93), set(10, 7.6, 9.18, 3.28, 5.2), set(11, 7.7, 9.1, -4.8, 3.3), set(12, 10.2, 11.8, -3.7, -2.1)) : (set(9, -half - 0.16, half + 0.16, -D / 2 - 0.16, D / 2 + 0.16), set(10, 0, 0, 0, 0), set(11, 0, 0, 0, 0), set(12, 0, 0, 0, 0));
     set(13, mix(1.5, 0.62, d), mix(1.36, 0.78, d), mix(1.16, 1.15, d), house ? n - 1 : 0); const a = h.view.az; RIM.set(0.5 * Math.cos(a) - 0.75 * Math.sin(a), 0.62, -0.5 * Math.sin(a) - 0.75 * Math.cos(a)).normalize(); set(14, RIM.x, RIM.y, RIM.z, 0); // 总是从镜头对面的右后上方来
     this.touch(tier, k.touch, house, d); this.shine(tier, k.glow, house, d);
     this.brew();
@@ -157,7 +157,7 @@ export class Grade {
   put(x, y, z, a, w, d, soft, turn, clip) { const b = this.blob, i = b.n; if (i >= MAXB || a < 0.01) return; b.n++; b.a.iAt.array.set([x, y, z, a], i * 4); b.a.iBox.array.set([w, d, soft, turn], i * 4); b.a.iClip.array.set(clip, i * 4); }
   touch(tier, k, house, dusk) {
     const h = this.home, b = this.blob; b.n = 0; k *= 1 - 0.12 * dusk; if (tier && k > 0.01) {
-      const rects = LV.map((_, l) => (house ? (l ? [LV[l].rect[0], X, BACK, LV[l].front - 0.02] : [-X, X, BACK, 4.75]) : [-h.size[0] / 2, h.size[0] / 2, -h.size[1] / 2, h.size[1] / 2])), high = (l) => LV[l].y + LV[l].cloth + (house ? house.rise(l) : 0);
+      const { LV } = h.plan, rects = LV.map((_, l) => (house ? (l ? [LV[l].rect[0], LV[l].rect[1], LV[l].rect[2], LV[l].front - 0.02] : LV[0].rect) : [-h.size[0] / 2, h.size[0] / 2, -h.size[1] / 2, h.size[1] / 2])), high = (l) => LV[l].y + LV[l].cloth + (house ? house.rise(l) : 0);
       for (const f of h.items) if (f.group.visible) { const l = f.lv || 0, thin = { hammock: 0.4, bed: 0.4, bowl: 0.8, wheel: 0.75, bottle: 0.7, chew: 0.8, stone: 0.8 }[f.key] ?? 1; for (const s of h.solidsOf(f)) this.put(s.x, f.group.position.y + 0.014, s.z, k * 0.8 * thin, s.w * 0.97, s.d * 0.97, 0.3 * h.unit, s.a, rects[l]); }
       for (const p of h.pets) {
         const { rig, k: s } = p, l = p.lv; if (!rig.group.visible || p.inside || p.mode === 'wheel' || (house && !house.seen(l))) continue; const A = p.balls, y0 = high(l), feet = rig.feet, y = min(feet[0].at.y, feet[1].at.y), air = min(1, abs(y - y0) * 4) * (p.link ? 1 : 0.8);

@@ -225,6 +225,7 @@ export const POSES = {
   crouch: { hip: 0.9, pitch: [0.03, 0, -0.06, -0.03], yaw: [0, 0, 0, 0], head: -0.08, hands: 'ground' },
   sit: { hip: 0.76, pitch: [0.5, 0.8, 0.62, 0.3], yaw: [0, 0, 0, 0], head: -0.42, hands: 'mouth' },
   perch: { hip: 0.8, pitch: [0.3, 0.42, 0.3, 0.14], yaw: [0, 0, 0, 0], head: -0.1, hands: 'chest' },
+  herb: { hip: 0.84, pitch: [0.36, 0.5, 0.42, 0.16], yaw: [0, 0, 0, 0], head: -0.2, hands: 'chest' }, // 扶着盆沿闻香草
   groom: { hip: 0.76, pitch: [0.5, 0.78, 0.55, 0.2], yaw: [0, 0, 0, 0], head: -0.62, hands: 'face' },
   flank: { hip: 0.8, pitch: [0.24, 0.3, 0.2, -0.05], yaw: [0.1, 0.42, 0.62, 0.6], head: -0.45, headYaw: 0.7, hands: 'tuck', shut: 0.35 },
   rear: { hip: 0.82, pitch: [0.92, 1.2, 1.25, 1.02], yaw: [0, 0, 0, 0], head: 0.28, hands: 'chest' },

@@ -5,11 +5,13 @@ import { ICONS } from '../icons.js';
 import { GIFTS } from '../sim/goods.js';
 import { restyle } from '../home/dress.js';
 import { FLOORS, PARCEL } from '../sim/copy.js';
-import { LV, SAY, allowed } from '../home/levels.js';
+import { LV, SAY, allowed, foldAt, foldText } from '../home/here.js'; // 住哪种房子就是哪种的
+import { createMoving } from './moving.js';
 import { createDressing } from './dressing.js';
+import { NAMES } from '../home/desk.js';
 import { shapeOf } from '../home/shape.js';
 import { arrange, clearDoor, fitIn, squeeze } from './arrange.js';
-import { TOOLS, dots, face } from './markup.js';
+import { dots, face } from './markup.js';
 import { createLift } from './lift.js';
 import { ARROW, heldKeys, typing } from './keys.js';
 
@@ -20,18 +22,19 @@ const TIPS = { bowl: '点一下添粮', bottle: '点一下换水', house: '点�
 export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
   const { $, all } = ui, save = sim.state, homes = new Map();
   let home = null, live = false, card = null, tool = '', snack = 'seed', editing = false, filled = 0, picked = null, was = null, kept = null;
-  let tellBuy = false; // 正挂着一样没换的款式
+  let deal = null; // 布置时大按钮上要付的：{ label, off, go }。没有正看着的东西就不算数
   let hover = null, keyStroke = false, cardAt = 0, captionAt = 14, captionPet = -1, clock = 0, greeting = '', arranging = 0, padAt = 0;
   let pending = null, watch = null, lastTap = null, giftAt = 0, fresh = null, boxAt = 0, owed = sim.unmet(), owedAt = 2;
   const lifter = createLift({ ui, canvas, sim, sound, toFloor: (l) => toFloor(l) }), walk = heldKeys();
-  let away = null, before = null, rising = null, growAt = 3, floorsAt = 0, raised = 0, zoomed = null, tried = null, metAt = 0; // away：布置时点开的、收起来的那层；rising：正在搭楼；tried：上回给楼梯口找地方的结果，家具动过才会换
+  let away = null, before = null, rising = null, growAt = 3, floorsAt = 0, zoomed = null, tried = null, metAt = 0; // away：布置时点开的、收起来的那层；rising：正在搭楼；tried：上回给楼梯口找地方的结果，家具动过才会换
 
   // —— 哪个家 ——
-  function make(key) {
-    const ctx = {
+  function make(key, over) {
+    const ctx = { getHouse: () => sim.house(),
       renderer, lite: lite || ui.slow, night: ui.isNight(), still: ui.calm, getFloors: () => sim.floors().shown, reopened: (r) => { if (r.moved.length) homes.get(key).save(); drawFloors(); }, residents: (k) => sim.residents(k),
-      getCare: (k) => sim.care(k), getLayout: (k) => sim.layout(k), getLook: (k) => sim.look(k), getSky: () => ({ back: sim.scene().back, at: new Date() }), getBond: (i) => sim.bond(i).level, getMarks: (k) => save.marks[k], getKeeps: () => ({ seeds: save.seeds, gifts: save.gifts, next: sim.next(), tasks: sim.today() }),
+      getCare: (k) => sim.care(k), getLayout: (k) => sim.layout(k), getLook: (k) => sim.look(k), getSky: () => ({ back: sim.scene().back, at: new Date() }), getBond: (i) => sim.bond(i).level, getMarks: (k) => sim.marks(k), getKeeps: () => ({ seeds: save.seeds, gifts: save.gifts, next: sim.next(), tasks: sim.today() }),
       getPantry: (k) => ({ snacks: sim.snacks(k), stock: save.stock, bedding: sim.bedding(k).key, open: tool === 'treat' ? snack : '', grain: save.jar, keep: (v) => { save.jar = v; ui.persist(); }, say: (t) => ui.note(t, 2400, 1) }),
+      getDesk: () => ({ gifts: !!ui.bar?.has.gifts, unread: !!ui.unseen?.().diary }),
       sound: (kind, i, gain) => live && sound.play(kind, i, gain), stopSound: (kind) => sound.stop(kind),
       getHoard: (k) => sim.hoard(k), keepHoard: () => sim.keepHoard(), haul: (k, n) => sim.haul(k, n),
       save: () => { const h = homes.get(key); if (h) sim.setLayout(key, placed(h)); },
@@ -40,16 +43,22 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
         if (!sim.giftDue(i)) return null;
         const mine = GIFTS.filter((g) => g.from.includes(i)), fresh = mine.filter((g) => !save.gifts[g.key]), from = fresh.length ? fresh : mine;
         return from.length ? from[(Math.random() * from.length) | 0].key : null;
-      },
+      }, ...over,
     };
     const h = new Home(key, ctx);
     h.setBedding(sim.bedding(key).key);
-    return h;
+    if (key === 'rats' && !over) mover.tidy(h); return h;
   }
+  // 换房子（moving.js）：正忙着就说一声；真要搬，先把布置收好、手上的事放下。peeking 是只看一眼：布置还开着，窝是别人的，什么都动不了
+  const mover = createMoving({ ui, sim, canvas, renderer, homes, make, spare() { if (lite) for (const [k, h] of [...homes]) if (k !== 'rats') { h.dispose(); homes.delete(k); } }, // 手机上同时只留两个
+    leave() { cancel(); if (editing) edit(false); closeCard(); setTool(''); },
+    busy: () => (ui.scenes.playing || ui.moving || fresh || ui.root.querySelector('dialog[open]') ? '等手上这件事忙完再换。' : rising || home?.joining || home?.folding || arranging ? '等它们忙完这一阵再换。' : ''),
+    use(h) { if (home && home.key !== 'rats') return; cancel(); home = h; hue(0); kept = zoomed = tried = null; padAt = 0; if (mover.peeking) h.whole(); if (editing) ui.text('#yard span', yard()); rising = null; watch = null; growAt = clock + 4; owedAt = clock + 2; h.lite = lite || ui.slow; if (live) { h.start(); title(); } drawFloors(); } });
+  const yard = () => (mover.peeking ? '先看看' : `布置${home.data.name}`);
   // 还没付瓜子的那件只是先比一比，不算进布置
   const placed = (h) => h.layout().filter((_, k) => !pending || h.items[k] !== pending.f); // 楼梯口堵着时，后面还跟着楼上收着的几件，别滤掉
   function open(key) {
-    filled = 0;
+    filled = 0; mover.end();
     if (home?.key === key) return home;
     if (editing) edit(false); if (grab?.kind === 'lift') endGrab(true);
     closeCard(); closeFresh(); setTool('');
@@ -71,13 +80,9 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
   // 白天黑夜：secs 秒里慢慢变过去
   function hue(secs) { if (home?.setNight) home.setNight(ui.isNight(), ui.calm ? min(secs, 0.3) : secs); else if (home) home.night = ui.isNight(); }
   function title() {
-    const h = home.data;
-    ui.text('#name', h.name); count();
-    all('[data-home]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.home === home.key));
-    canvas.setAttribute('aria-label', `${h.name}。方向键转动，W A S D 挪动，加减号缩放，方括号键挑一只鼠鼠，空格摸摸它`);
-    caption(greeting); captionAt = clock + (greeting ? 12 : 0.6); greeting = '';
+    canvas.setAttribute('aria-label', `${home.data.name}。方向键转动，W A S D 挪动，加减号缩放，方括号键挑一只鼠鼠，空格摸摸它`);
+    caption(greeting); captionAt = clock + (greeting ? 12 : 0.6); greeting = ''; ui.bar?.draw();
   }
-  const count = () => { if (home && live) ui.text('#kind', sim.headcount(home.key)); };
   const caption = (t) => ui.text('#secret', t || '');
   // 它在干什么。“去吃饭”连着名字念像在使唤它；一只住的，也没有谁要它让
   const doing = (p) => (home.data.solo && p.status === '往旁边让让' ? '在四处走走' : p.status);
@@ -88,26 +93,17 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
   const closer = (z) => { keep(); home.view.zoom = z; };
   const unfollow = () => { home.view.follow = null; if (kept) { Object.assign(home.view, kept); kept = null; } };
   function openCard(p) {
-    if (!p) return closeCard(); if (fresh?.shown) closeFresh();
+    if (!p) return closeCard(); if (fresh?.shown) closeFresh(); ui.dock.close();
     if (home.view.zoom < 1.3 || (far() && home.view.zoom < 2)) closer(far() ? 2.2 : home.data.solo ? 1.25 : 1.5);
-    card = p; home.view.follow = p; drawCard(true); ui.last(); ui.guide();
+    card = p; home.view.follow = p; drawCard(true); ui.bar.draw(); ui.guide();
   }
   function drawCard(fresh) {
     if (!card) return;
-    const i = card.index, p = PETS[i], b = sim.bond(i), likes = sim.likes(i), known = likes.filter((l) => l.known), next = likes.find((l) => !l.known), el = $('#card');
-    const html = `<div class="who">${face(i)}<div><h2>${p.name}<small>${p.type}</small></h2><p class="now" aria-live="polite"></p></div><button class="shut" aria-label="关闭">${ICONS.close}</button></div>
-      <p class="trait">${p.trait}</p>
-      <div class="bond"><b>${b.title}</b>${dots(b)}</div>
-      <ul class="likes">${known.map((l) => `<li>${l.text}</li>`).join('')}${next ? `<li class="dim">${known.length ? '' : '喜好：'}${next.text}</li>` : ''}</ul>
-      <div class="acts"><button class="main" data-do="hold">摸摸它</button><button data-do="call">叫过来</button><button data-do="read" class="read" aria-label="在图鉴里看${p.name}">${ICONS.album}图鉴</button></div>`;
+    const i = card.index, p = PETS[i], b = sim.bond(i), el = $('#card'); // 脾气、喜好在图鉴它那一页；叫它、抱它在下一行
+    const html = `${face(i)}<div class="who"><h2>${p.name}<small>${p.type}</small></h2><p class="now" aria-live="polite"></p><p class="bond"><b>${b.title}</b>${dots(b)}</p></div><button class="shut" aria-label="关闭">${ICONS.close}</button>`;
     if (fresh || el.dataset.html !== html) {
-      const at = el.contains(document.activeElement) ? document.activeElement.dataset.do || (document.activeElement.className === 'shut' ? 'shut' : '') : '';
-      el.innerHTML = html; el.dataset.html = html;
-      if (at) el.querySelector(at === 'shut' ? '.shut' : `[data-do="${at}"]`)?.focus();
+      const at = el.contains(document.activeElement); el.innerHTML = html; el.dataset.html = html; if (at) el.querySelector('.shut').focus();
       el.querySelector('.shut').onclick = () => { closeCard(); canvas.focus({ preventScroll: true }); };
-      el.querySelector('[data-do="hold"]').onclick = () => ui.toClose(i);
-      el.querySelector('[data-do="call"]').onclick = () => call();
-      el.querySelector('[data-do="read"]').onclick = () => ui.album.open('pets', i);
     }
     el.hidden = false;
     const now = el.querySelector('.now'); if (now.textContent !== doing(card)) now.textContent = doing(card);
@@ -116,13 +112,16 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
     const p = card; if (!p) return;
     sound.play('squeak', p.index, 0.25);
     if (p.link) ui.note(`${PETS[p.index].name}${FLOORS.climbing}，到了再叫。`, 0, 1);
-    else if (p.queue || p.busy || !home.callPet(p)) ui.note(`${PETS[p.index].name}正忙着呢，等会儿再叫。`);
+    else if (p.queue || p.busy || !home.callPet(p)) ui.note(deaf(p) ? DEAF.replace('{a}', PETS[p.index].name) : `${PETS[p.index].name}正忙着呢，等会儿再叫。`, 0, 1);
+    else ui.note('', 0, DEAF.replace('{a}', PETS[p.index].name)); // 第二声应了，刚才那句收起来
   }
+  // 有一只头一声不理，第二声才来：别说成正忙着
+  const DEAF = '{a}动了动耳朵，没回头。再叫一声试试。', deaf = (p) => p.calledAt === home.time;
   function closeCard() {
     if (!card) return;
     card = null; keyStroke = false; $('#card').hidden = true;
     if (home) unfollow();
-    ui.last(); ui.guide();
+    ui.bar.draw(); ui.guide();
   }
 
   // —— 新来的 ——
@@ -146,11 +145,11 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
   // 还没来得及介绍就去了别处：先说一句是谁到了，等回到这个家、手上空了再把卡片补上
   function closeFresh(quiet) {
     const f = fresh; if (!f) return; fresh = null; boxAt = clock + 8; $('#fresh').hidden = true; captionAt = clock + 1;
-    if (f.shown) { unfollow(); metAt = clock; const F = sim.floors(); if (!quiet && home.key === 'rats' && F.due && !F.want) ui.note(FLOORS.soon); } else { owed.push(f.r); owedAt = clock + 1.5; if (!quiet) ui.note(`${f.r.name}到了，是只${f.r.kind}。`, 0, 0, face(f.r.i)); }
+    if (f.shown) { unfollow(); metAt = clock; const F = sim.floors(); if (!quiet && home.key === 'rats' && F.due && !F.want) ui.notice.push({ kind: 'say', text: FLOORS.soon, when: () => sim.floors().due }); } else { owed.push(f.r); owedAt = clock + 1.5; if (!quiet) ui.note(`${f.r.name}到了，是只${f.r.kind}。`, 0, 0, face(f.r.i)); }
     ui.refresh();
   }
   function catchUp() {
-    if (!owed.length || clock < owedAt || ui.scenes.playing || fresh || rising || card || tool || editing || grab || keyStroke || ui.gated || ui.moving || home.joining) return; owedAt = clock + 0.5;
+    if (!owed.length || clock < owedAt || ui.scenes.playing || fresh || rising || card || tool || editing || grab || keyStroke || ui.gated || ui.moving || ui.dock.tray || home.joining) return; owedAt = clock + 0.5;
     owed = owed.filter((r) => !sim.patted(r.i)); // 已经抱着摸过的，用不着再介绍
     const r = owed.find((q) => q.home === home.key); if (r) { owed = owed.filter((q) => q !== r); introduce({ r }); }
   }
@@ -161,22 +160,21 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
   }
 
   // —— 楼层 ——
-  const tower = () => home?.lvs > 1, upright = () => innerWidth / innerHeight < 0.85;
+  const tower = () => home?.lvs > 1, upright = () => ui.size === 'tall';
+  const arranges = () => editing && !mover.peeking; // 真在布置，不是只看一眼别的房子
   // 右边那排按钮：看哪层、每层有几只。布置的时候变成“布置哪层”，收起来的也列着，点开能搭回去
   function drawFloors() {
-    floorsAt = clock + 0.4; const el = $('#floors'), F = home.key === 'rats' && sim.floors(), v = home.view, on = !!F && !ui.gated && (editing ? F.built > 1 && !home.shut : tower());
-    if (el.hidden === on) el.hidden = !on; if (!on) return;
-    // 竖屏时这一条站在工具上面：撒零食、教新手的条子出来了，就再往上让一让
-    const up = upright() && !editing ? max(0, $('.tools').getBoundingClientRect().top - $('#homeBar .middle').getBoundingClientRect().top) : 0; if (up !== raised) el.style.translate = `0 ${-(raised = up)}px`;
-    for (const b of el.children) {
+    floorsAt = clock + 0.4; const el = $('#floors'), F = home.key === 'rats' && sim.floors(), v = home.view, editing = arranges(), on = !!F && !ui.gated && (editing ? F.built > 1 && !home.shut : tower());
+    if (el.hidden === on) el.hidden = !on; if (!on) return; mover.tabs();
+    for (const b of all('#floors [data-lv]')) {
       if (b.dataset.lv === 'all') { b.hidden = editing; b.setAttribute('aria-pressed', !editing && v.mode === 'house'); continue; }
-      const l = +b.dataset.lv, folded = l >= home.lvs, n = folded ? 0 : home.pets.filter((p) => p.lv === l).length, small = folded ? '收着' : editing ? `${home.on(l).length} 件` : `${n} 只`;
+      if (!LV[+b.dataset.lv]) { b.hidden = true; continue; } const l = +b.dataset.lv, folded = l >= home.lvs, n = folded ? 0 : home.pets.filter((p) => p.lv === l).length, small = folded ? '收着' : editing ? `${home.loose(l).length} 件` : `${n} 只`;
       b.hidden = l >= (editing ? F.built : home.lvs); b.classList.toggle('folded', folded); b.setAttribute('aria-pressed', editing ? l === (away ?? (deck.wide ? -1 : v.lv ?? 0)) : l === v.lv);
       if (b.lastChild.textContent !== small) b.lastChild.textContent = small; b.setAttribute('aria-label', `${editing ? '布置' : '看'}${LV[l].name}，${folded ? '收起来了' : small}`);
     }
   }
   function toFloor(l) {
-    if (arranging || (rising && !rising.done)) return; rising = null; sim.did('floors');
+    if (arranging || (rising && !rising.done)) return; rising = null; if (mover.peeking) { const v = home.view; if (l === 'all' || (v.mode === 'floor' && v.lv === l)) home.whole(); else home.setFloor(l); return drawFloors(); } sim.did('floors');
     if (editing) {
       if (home.selected || picked || pending) select(null); deck.drop(); deck.near(); away = l >= home.lvs ? l : null;
       if (away === null && tower()) home.setFloor(l); tellYard(); return drawFloors();
@@ -189,7 +187,7 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
   function build() {
     if (rising) { if (clock > rising.until) { home.glide = 0; if (!rising.done) { rising.done = true; rising.until = clock + 6; } else { rising = null; if (home.view.mode === 'house' && home.view.zoom === 1) home.lookAround(); drawFloors(); } } if (!rising?.done) return; }
     if (clock < growAt) return; growAt = clock + 0.6;
-    if (home.key !== 'rats' || ui.scenes.playing || ui.gated || ui.moving || fresh || card || tool || editing || grab || keyStroke || rising || home.folding || owed.some((r) => r.home === 'rats') || ui.root.querySelector('dialog[open]')) return;
+    if (home.key !== 'rats' || ui.scenes.playing || ui.gated || ui.moving || fresh || card || tool || editing || grab || keyStroke || rising || home.folding || ui.dock.tray || owed.some((r) => r.home === 'rats') || ui.root.querySelector('dialog[open]')) return;
     const F = sim.floors(), J = home.joining; if (!F.due && !home.shut) return;
     if (J) { if (J.out && clock > metAt + 3) J.bye = true; return; } // 新来的已经认识过了，纸箱早点收走，别让楼等着
     if (F.due && F.want && F.want <= F.shown) return ui.note(sim.raise().text); // 楼上是玩家自己收起来的：料备着，不搭
@@ -222,33 +220,19 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
   // —— 手里拿的东西 ——
   function setTool(key) {
     if (tool === key && key) key = '';
-    if (tool && !key) ui.note('', 0, TOOLS.find((q) => q.key === tool).say);
     if (tool === 'toy' && home) home.moveToy(0, 0, false);
     tool = key;
-    all('[data-tool][aria-pressed]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tool === key));
-    floorsAt = 0; $('#snacks').hidden = key !== 'treat';
     canvas.dataset.holding = key;
-    if (key) { closeCard(); if (fresh?.shown) closeFresh(); const t = TOOLS.find((q) => q.key === key); ui.note(t.say, 3200, 1); }
-    if (key === 'treat') drawSnacks();
-    ui.guide();
+    if (key) { closeCard(); if (fresh?.shown) closeFresh(); stocked(); ui.dock.open('held'); } else if (ui.dock.tray === 'held') ui.dock.close(); // 怎么用写在铺开的那块布上
+    ui.bar?.draw(); ui.guide();
   }
-  function drawSnacks() {
-    // 小仓鼠那两家不给甜的，换成豌豆和西兰花
-    const el = $('#snacks'), stock = sim.snacks(home.key), shop = sim.shop(home.key); if (!stock.some((q) => q.key === snack)) snack = 'seed';
-    el.innerHTML = stock.map(({ key, name, cost, left }) => {
-      const it = shop.find((q) => q.key === key && q.kind === 'treat');
-      const small = left === Infinity ? '随便撒' : left ? `还有 ${left}` : it.locked ? '还没解锁' : `${cost} 颗瓜子一包`;
-      return `<button data-snack="${key}" aria-pressed="${snack === key}"${!left && it.locked ? ' aria-disabled="true"' : ''}>${ui.thumbs.img('treat', key)}<span><b>${name}</b><small>${small}</small></span></button>`;
-    }).join('');
-    el.querySelectorAll('button').forEach((b) => (b.onclick = () => {
-      const key = b.dataset.snack, { left, name } = sim.snacks(home.key).find((q) => q.key === key);
-      if (!left) {
-        const r = sim.buy(key, home.key);
-        if (!r.ok) return ui.note(`${name}：${r.why}。`, 0, 1);
-        sound.play('coin'); ui.seeds();
-      }
-      snack = key; drawSnacks(); el.querySelector(`[data-snack="${key}"]`).focus({ preventScroll: true });
-    }));
+  // 小仓鼠那两家不给甜的，换成豌豆和西兰花
+  const stocked = () => { if (!sim.snacks(home.key).some((q) => q.key === snack)) snack = 'seed'; };
+  const drawSnacks = () => { stocked(); ui.dock.refresh(); };
+  function pickSnack(key) { if (sim.snacks(home.key).find((q) => q.key === key).left || buySnack(key)) { snack = key; drawSnacks(); } }
+  function buySnack(key = snack) {
+    const r = sim.buy(key, home.key), g = sim.snacks(home.key).find((q) => q.key === key); if (!r.ok) return ui.note(`${g.name}：${r.why}。`, 0, 1), false;
+    sound.play('coin'); ui.seeds(); drawSnacks(); return true;
   }
   function shout() {
     closeCard();
@@ -256,7 +240,7 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
     home.callAll(); const L = home.pets, up = L.filter((p) => !p.asleep), who = up[(Math.random() * up.length) | 0];
     if (who) setTimeout(() => live && sound.play('squeak', who.index, 0.35), 420); // 听见的里头有一只应一声
     const { coming, asleep, busy } = home.called, one = home.data.solo && PETS[L[0].index].name;
-    ui.note(one ? (coming ? `${one}听见了，正过来。` : asleep ? `${one}睡着呢。` : `${one}正忙着，走不开。`)
+    ui.note(one ? (coming ? `${one}听见了，正过来。` : asleep ? `${one}睡着呢。` : deaf(L[0]) ? DEAF.replace('{a}', one) : `${one}正忙着，走不开。`)
       : coming ? `有 ${coming} 只听见了，正过来。${asleep ? `${asleep} 只还在睡。` : ''}` : asleep === L.length ? '都睡着呢。' : asleep ? `${asleep} 只在睡，别的正忙着。` : busy ? '都在忙，走不开。' : '没有谁过来。', 2200, 1);
   }
   // 屏幕上点的地方；点在栏杆根、墙脚上，差几个像素的也算
@@ -270,7 +254,7 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
       if (home.treats.length >= 8) return ui.note('地上还有好几颗，先让它们吃完。', 2200, 1);
       if (!sim.useSnack(snack)) { drawSnacks(); return ui.note('这种吃完了，换一种，或者再买一包。', 2600, 1); }
       home.addTreat(snack, p.x, p.z, p.lv); if (snack === 'seed') home.pantry?.seed(); sound.play('rustle', null, 0.4);
-      if (snack !== 'seed') drawSnacks();
+      if (snack !== 'seed') drawSnacks(); ui.bar.thrown();
     } else if (tool === 'paper') { home.scatterPaper(p.x, p.z, p.lv); sound.play('paper', null, 0.7); }
   }
   const tease = (x, y) => { const p = spotAt(x, y); if (p) home.moveToy(p.x, p.z, true, p.lv); };
@@ -281,18 +265,18 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
     if (key === 'grain' || key === 'bedding') { const what = key === 'grain' ? 'food' : 'clean'; if (tool) setTool(''); if (sim.care(home.key)[what] > 0.97) home.pantry.nudge(key); return tend(what); }
     if (key === 'stock') return left ? edit(true) : ui.note('这只木箱放收起来的家具，现在是空的。', 2200, 1);
     if (tool === 'treat' && snack === key) return setTool('');
-    if (!left) { home.pantry.nudge(key); snack = 'seed'; if (tool !== 'treat') setTool('treat'); drawSnacks(); const g = sim.shop(home.key).find((q) => q.key === key); return ui.note(g.locked ? `${g.name}还没解锁。${g.why}，就能撒了。` : `${g.name}的罐子空了，${g.cost} 颗瓜子一包，点下面的“${g.name}”就能买。`, 2800, 1); }
+    if (!left) { home.pantry.nudge(key); snack = 'seed'; if (tool !== 'treat') setTool('treat'); drawSnacks(); const g = sim.shop(home.key).find((q) => q.key === key); return ui.note(g.locked ? `${g.name}以后会有。${g.why}，就能撒了。` : `${g.name}的罐子空了，${g.cost} 颗瓜子一包，点下面的“${g.name}”就能买。`, 2800, 1); }
     snack = key; if (tool !== 'treat') setTool('treat'); else drawSnacks(); sound.play('place', null, 0.25);
   }
-  const jarTip = ({ key, left }) => key === 'grain' ? '粮罐，点一下添粮' : key === 'bedding' ? '备用垫料，点一下换上' : key === 'stock' ? (left ? `收着 ${left} 件家具，点一下去布置` : '放收起来的家具，现在空着') : `${sim.snacks(home.key).find((q) => q.key === key).name}，${left === Infinity ? '点一下拿来撒' : left ? `还有 ${left} 颗，点一下拿来撒` : '罐子空了'}`;
+  const jarTip = ({ key, left }) => key === 'grain' ? '粮罐，点一下添粮' : key === 'bedding' ? sim.tidy(home.key).jar : key === 'stock' ? (left ? `收着 ${left} 件家具，点一下去布置` : '放收起来的家具，现在空着') : `${sim.snacks(home.key).find((q) => q.key === key).name}，${left === Infinity ? '点一下拿来撒' : left ? `还有 ${left} 颗，点一下拿来撒` : '罐子空了'}`;
   function tend(what) {
     const key = home.key, full = sim.care(key)[what] > 0.97, f = home.items.find((q) => q.key === (what === 'food' ? 'bowl' : 'bottle'));
-    if (what === 'clean') sim.clean(key); else sim.refill(key, what);
-    if (full) ui.note({ food: '碗已经满了。', water: '水还是满的。', clean: '垫料刚换过。' }[what], 1800, 1);
+    const said = ui.notice.now; if (what === 'clean') sim.clean(key); else sim.refill(key, what); const told = ui.notice.now !== said && ui.notice.now?.kind === 'task'; // 正好是今天的小事：那一句里已经说了
+    if (full) ui.note({ food: '碗已经满了。', water: '水还是满的。', clean: sim.tidy(key).again }[what], 1800, 1);
     else {
       if (what !== 'food') sound.play(what === 'water' ? 'lap' : 'dig', null, 0.8); // 粮从罐口倒出来的那一下再响，见 feed.js
-      if (what === 'food') filled = clock + 0.4; // 碗里落满了再说，见 frame
-      else ui.note({ water: '换了一壶新水。', clean: home.data.solo && sim.hoarded(key) ? '垫料换好了，存粮给它留着。' : '垫料换好了，留了一把旧的混在里面。' }[what], 2200, 1);
+      if (what === 'food') filled = told ? 0 : clock + 0.4; // 碗里落满了再说，见 frame
+      else if (!told) ui.note({ water: '换了一壶新水。', clean: home.data.solo && sim.hoarded(key) ? sim.tidy(key).kept : sim.tidy(key).done }[what], 2200, 1);
       if (what !== 'clean') home.alert(f.x, f.z, 0.6, f.lv || 0);
     }
     const more = home.renew(what); if (more) ui.note(more);
@@ -300,8 +284,9 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
   }
 
   // —— 布置 ——
-  function edit(on) {
-    if (editing === on) return; const at = home.view.follow?.lv ?? home.view.lv ?? 0;
+  // tab：先开货架的哪一类；ware：把哪一样挪到眼前
+  function edit(on, tab, ware) {
+    if (editing === on) return; if (!on) mover.end(); const at = home.view.follow?.lv ?? home.view.lv ?? 0;
     if (on) { sim.did('shop'); closeCard(); closeFresh(true); setTool(''); skipBuild(); rising = null; home.glide = 0; before = { ...home.view, follow: null }; kept = null; if (!tower()) flat(); }
     drop(); const look = !on && deck.close(); editing = on; away = null; owedAt = clock + 1.2; growAt = clock + 2; arranging = 0; picked = null;
     // 收摊时地上没吃的零食要是被收走了，买来的退回罐子
@@ -311,27 +296,39 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
     // 出来以后还看原来那儿；只看一层的，就看刚布置的那层
     if (!on) { if (tower()) { if (before.mode === 'floor') home.setFloor(at); } else if (before.mode) home.lookAround(); else Object.assign(home.view, before); before = null; }
     $('#yard').hidden = !on; ui.root.classList.toggle('editing', on); ui.hush(); if (on) caption('');
-    if (on) { deck.open(); tellYard(deck.wide ? '点一套，先换上看看' : tower() ? '' : '点一套，先换上看看；家具能直接拖'); $('#done').focus({ preventScroll: true }); } else { home.setBedding(sim.bedding(home.key).key); ui.refresh(); $('#arrange').focus({ preventScroll: true }); look((p) => { watch = { p, at: clock, until: clock + 9 }; }); }
+    if (on) { ui.text('#yard span', yard()); tools(); ui.dock.open('shelf'); deck.open(tab, ware); tellYard(); padAt = 0; if (document.documentElement.dataset.keys) $('#dock .kinds button').focus({ preventScroll: true }); } else { home.setBedding(sim.bedding(home.key).key); ui.refresh(); ui.dock.tile('arrange')?.focus({ preventScroll: true }); look((p) => { watch = { p, at: clock, until: clock + 9 }; }); }
     drawFloors(); ui.guide();
   }
   const flat = () => Object.assign(home.view, innerHeight < 550 && innerWidth > innerHeight ? { zoom: 1, x: 0, z: 0, el: 1.22, az: 0 } : { zoom: 1, x: 0, z: 0, el: 1.02 });
-  const commit = (quiet) => { sim.setLayout(home.key, placed(home)); if (editing && quiet !== true) deck.track(); };
+  const commit = (quiet) => { if (mover.peeking) return; sim.setLayout(home.key, placed(home)); if (editing && quiet !== true) deck.track(); };
   // 从货架拖出来、还没付瓜子的那件：不要了就拿走
-  function drop() { if (!pending) return; const { f, old } = pending; pending = null; if (home.selected === f) home.select(null); if (home.items.includes(f)) home.remove(f); if (old) { putAll(old); commit(); } }
+  function drop() { deal = null; if (!pending) return; const { f, old } = pending; pending = null; if (home.selected === f) home.select(null); if (home.items.includes(f)) home.remove(f); if (old) { putAll(old); commit(); } }
   function putAll(old) { for (const [q, x, z, r] of old) if (home.items.includes(q)) { Object.assign(q, { x, z, r }); home.sync(q); } home.refresh(); }
   // 粮碗水壶得留着；挂了两个水壶的，可以收起一个
   const must = (f) => !!f.def.keep && home.items.filter((q) => q.key === f.key).length < 2;
   // who：说话时旁边放谁的脸
   function tellYard(text, who) {
-    const f = home.selected, F = home.key === 'rats' && sim.floors(), lv = f ? f.lv || 0 : home.view.lv ?? 0, up = !!f && !pending && tower();
-    // 没拿着东西的时候，这一条上能收起、搭回楼层；拿着的能搬上搬下
-    const fold = $('#fold'), n = !F || f || picked || pending || home.shut ? 0 : away !== null ? LV.length : tower() && lv; fold.hidden = !n; if (n) { fold.textContent = away !== null ? FLOORS.all : FLOORS.fold[n]; fold.onclick = () => refold(n); }
-    for (const [id, to, t] of [['#lift', lv + 1, FLOORS.up], ['#lower', lv - 1, FLOORS.down]]) { const b = $(id); b.hidden = !up || to < 0 || to >= home.lvs || !allowed(f.key, to); b.textContent = t; b.onclick = () => move2(to); }
-    $('#turn').hidden = !f; $('#stow').hidden = !f || must(f) || !!pending; $('#buy').hidden = !picked && !pending && !(tellBuy && deck.trial); 
-    const line = text || (f ? f.def.name + (must(f) ? '，拖着换地方。这件得留着' : '，拖着换地方') : home.shut ? FLOORS.shut : away !== null ? `${LV[away].name}收起来了。${FLOORS.kept.replace('{n}', F.stowed)}` : '拖一件家具换地方，也能从架子上拖下来');
-    $('#yardSay').textContent = line; $('#yardFace').innerHTML = who === undefined ? '' : face(who);
-    $('#yard .line').classList.toggle('bad', !!text && !!f && !!home.trouble);
+    if (!editing) return; const f = home.selected, F = home.key === 'rats' && sim.floors(), lv = home.view.lv ?? 0;
+    // 没拿着东西的时候，楼层底下能收起、搭回这层
+    const fold = $('#fold'), n = !F || f || picked || pending || home.shut || mover.on ? 0 : away !== null ? LV.length : tower() && foldAt(lv); fold.hidden = !n; if (n) { fold.textContent = foldText(n); fold.onclick = () => refold(n); }
+    const line = text || (f ? f.def.name + (must(f) ? '，拖着换地方。这件得留着' : deck.drilling && !pending ? '，拖着换地方，也能换个样子' : '，拖着换地方') : home.shut ? FLOORS.shut : away !== null ? `${LV[away].name}收起来了。${FLOORS.kept.replace('{n}', F.stowed)}` : deck.idle());
+    const el = $('#dock .hint'), pic = who === undefined ? '' : face(who); ui.text('#dock .hint span', line); if (el._pic !== pic) { el._pic = pic; el.firstChild.innerHTML = pic; } el.classList.toggle('bad', !!text && !!f && !!home.trouble); tools();
   }
+  // 下一行：平时是退回、随手搭、帮我摆；选中一件就换成拿它做什么。大按钮是“好了”，看着一样没换的就是要几颗
+  function tools() {
+    if (!editing) return; const f = home.selected, q = picked || pending || deck.trial ? deal : null, lv = f ? f.lv || 0 : 0, L = [], ok = (go) => () => { if (!arranging && grab?.kind !== 'item') go(); }, seen = deck.trial?.house && deck.trial; // 正在腾地方、手里还拖着的时候不接
+    const add = (id, label, icon, go, off, say) => L.push({ id, label, icon, off, say, go: ok(go) });
+    if (seen) L.push(...seen.tiles()); // 只看一眼别的房子
+    else if (f) {
+      add('turn', '转一下', 'turn', turn);
+      if (pending) add('drop', '放回去', 'cupboard', () => { const n = pending.g.name; select(null); tellYard(`${n}放回架子上了。`); });
+      else { for (const [id, to, t] of [['upstairs', lv + 1, FLOORS.up], ['downstairs', lv - 1, FLOORS.down]]) if (tower() && to >= 0 && to < home.lvs && allowed(f.key, to)) add(id, t, id, () => move2(to)); add('stow', '收起来', 'cupboard', stow, must(f)); }
+    } else { add('undo', '退回', 'reset', deck.undo, !deck.stale, '退回一步'); add('mix', '随手搭', 'dice', deck.mix, false, '用已经有的随手搭一身'); add('tidy', '帮我摆', 'tidy', tidy, false, '帮我找位置摆'); }
+    ui.dock.show('edit', L, q ? { ...q, pay: q, keep: true, go: ok(q.go) } : { label: '好了', icon: 'check', say: '布置好了', keep: true, go: ok(() => edit(false)) });
+  }
+  // 要付几颗。short：还差几颗，差着就按不动
+  const price = (n, short, go) => { deal = { label: short ? `还差 ${short} 颗` : n ? `换 ${n} 颗` : '收下', say: short ? `还差 ${short} 颗瓜子` : n ? `用 ${n} 颗瓜子换` : '收下', off: !!short, go }; };
+  const letGo = () => { if (!picked) return; picked = null; deal = null; home.setBedding(sim.bedding(home.key).key); };
   // 收起一层、都搭回来。家具原样留着
   function refold(n) {
     if (arranging) return; select(null); deck.near(); commit(); const old = home.lvs, to = away;
@@ -360,14 +357,14 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
     if (g.tab === go) return go !== null; all('#floors .over').forEach((q) => q.classList.remove('over')); g.tab = go; g.tabAt = clock; if (go !== null) { b.classList.add('over'); if (!allowed(g.f.key, go)) { g.tabAt = 1e9; tellYard(`${g.f.def.name}：${banned(g.f.key)}。`); } } return go !== null;
   }
   function hopTab() { const g = grab; if (!g || !Number.isInteger(g.tab) || clock - g.tabAt < 0.5) return; const { f } = g; f.lv = g.tab || undefined; f.top = null; g.tab = null; g.dx = g.dz = 0; all('#floors .over').forEach((q) => q.classList.remove('over')); home.setFloor(f.lv || 0); home.refresh(); home.dragTo(f, f.x, f.z); tellYard(); drawFloors(); }
-  function select(f) { if (pending?.f !== f) drop(); picked = null; home.select(f); deck.follow(f); tellYard(); drawShelf(); }
+  function select(f) { if (pending?.f !== f) drop(); letGo(); home.select(f); deck.follow(f); tellYard(); drawShelf(); }
   const drawShelf = () => deck.draw();
-  function fade() { const n = $('#goods'); n.classList.toggle('more-left', n.scrollLeft > 4); n.classList.toggle('more-right', n.scrollLeft < n.scrollWidth - n.clientWidth - 4); }
-  const sideways = () => matchMedia('(max-height:549px) and (min-width:470px)').matches; // 横屏时货架竖在一边
+  function fade() { const n = $('#dock .wares'); n?.classList.toggle('more', n.scrollLeft < n.scrollWidth - n.clientWidth - 8); }
+  const sideways = () => ui.size === 'low'; // 横屏时货架竖在一边
 
   // 按住货架上的一件往窝里拖：顺着架子划是翻货架，往外拉才是拿下来
   function pull(e, g) {
-    if (e.button || g.kind !== 'furniture' || arranging) return;
+    if (e.button || g.kind !== 'furniture' || arranging || mover.on) return;
     const id = e.pointerId, x0 = e.clientX, y0 = e.clientY, side = sideways(); let out = false;
     const end = () => { removeEventListener('pointermove', go, true); removeEventListener('pointerup', stop, true); removeEventListener('pointercancel', stop, true); };
     const go = (m) => {
@@ -382,12 +379,13 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
       }
       m.preventDefault(); move({ pointerId: id, clientX: m.clientX, clientY: m.clientY, pointerType: m.pointerType });
     };
-    const hush = (c) => { if (c.target.closest?.('#goods')) { c.stopPropagation(); c.preventDefault(); } };
+    const hush = (c) => { if (c.target.closest?.('.wares')) { c.stopPropagation(); c.preventDefault(); } };
     const stop = (m) => { if (m.pointerId !== id) return; end(); setTimeout(() => removeEventListener('click', hush, true), 0); /* 只吞掉松手带出来的那一下点击 */ if (out && fingers.delete(id)) endGrab(m.type !== 'pointerup'); };
     addEventListener('pointermove', go, true); addEventListener('pointerup', stop, true); addEventListener('pointercancel', stop, true);
   }
   // 拖下来的放手了：摆得下，不花瓜子的直接归位，要花的等她点头
   function landed(g, cancel) {
+    if (!pending) return tellYard(); // 还拖着就按了 Esc：已经放回去了
     const { f, g: item } = pending, out = cancel || !inside(home.onGround(g.x, g.y - (g.up || 0)));
     f.lift = 0; home.sync(f);
     if (out) { drop(); drawShelf(); return tellYard(`${item.name}放回架子上了。`); }
@@ -405,39 +403,39 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
   function settled(lead) {
     const { g: item } = pending; home.refresh(); sound.play('place', null, 0.6);
     if (item.stock || !item.cost) return pay(lead);
-    $('#buy').textContent = `用 ${item.cost} 颗瓜子换`; $('#buy').onclick = () => pay(); drawShelf(); tellYard(`${lead}${item.name}就放这儿？`);
+    price(item.cost, 0, () => pay()); drawShelf(); tellYard(`${lead}${item.name}就放这儿？`);
   }
   // 给新的一件找地方：先是 lv 这层，没空处就挪挪这层别的；实在不行才去别的楼层，镜头跟过去。返回 [家具, 挪过别的没有]
   function findRoom(key, lv, near = null) {
-    const on = (l) => (tower() ? allowed(key, l) : !l), put = (l) => on(l) && home.autoPlace(key, l === lv ? near : null, l), push = (l) => on(l) && ((tower() && home.squeeze(key, l, 500)) || squeeze(home, key, l)), rest = LV.map((_, l) => l).filter((l) => l !== lv && l < home.lvs);
+    const began = performance.now(), left = () => max(200, 2400 - performance.now() + began); // 一层层都试过去，一共也就等两三秒
+    const on = (l) => (tower() ? allowed(key, l) : !l), put = (l) => on(l) && home.autoPlace(key, l === lv ? near : null, l), push = (l) => on(l) && ((tower() && home.squeeze(key, l, min(500, left()))) || squeeze(home, key, l, min(1500, left()))), rest = LV.map((_, l) => l).filter((l) => l !== lv && l < home.lvs);
     for (const [L, way, moved] of [[[lv], put, false], [[lv], push, true], [rest, put, false], [rest, push, true]]) for (const l of L) { const f = way(l); if (f) { if (l !== lv) home.setFloor(l); return [f, moved]; } }
     return [null, false];
   }
   // 为什么没放在 lv 这层
   const elsewhere = (key, lv, to, what = '') => (allowed(key, lv) ? `${FLOORS.tight.replace('{x}', LV[lv].name)}，${what}先` : `${banned(key)}，${what}`) + `放到${LV[to].name}了，`;
   // 还不能摆的，说清楚差什么
-  const notYet = (g) => (g.full ? `${g.name}：${g.why}。` : `${g.name}还没解锁。${g.why}，就能${g.kind === 'furniture' ? '摆' : g.kind === 'treat' ? '撒' : '铺'}了。`);
+  const notYet = (g) => (g.full ? `${g.name}：${g.why}。` : `${g.name}以后会有。${g.why}，就能${g.kind === 'furniture' ? '摆' : '铺'}了。`);
   function pay(lead = '') {
     if (!pending) return; const { f, g, old } = pending, r = sim.buy(g.key, home.key);
     if (!r.ok) { drop(); drawShelf(); return tellYard(r.why + '。'); }
-    pending = null; if (r.cost) sound.play('coin'); restyle(home, f, r.style || ''); commit(); deck.added(f); home.select(f); deck.follow(f); drawShelf(); tellYard(`${lead}${g.name}放好了，拖着换地方`);
+    pending = deal = null; if (r.cost) sound.play('coin'); restyle(home, f, r.style || ''); commit(); deck.added(f); home.select(f); deck.follow(f); drawShelf(); tellYard(`${lead}${g.name}放好了，拖着换地方`);
   }
   function pick(g) {
     if (arranging) return;
-    drop(); home.select(null); deck.follow(null);
+    drop(); letGo(); home.select(null); deck.follow(null);
     if (g.kind === 'bedding') home.setBedding(g.key); // 先铺给你看看
     if (g.kind === 'furniture' && !g.full && !g.locked && (g.stock || !g.cost)) { picked = null; return buy(g); }
     if (g.kind === 'bedding' && g.owned) { picked = null; if (!g.use) return buy(g); drawShelf(); return tellYard(`${g.name}，正铺着。`); }
     const poor = max(0, g.cost - save.seeds), no = g.full || g.locked;
-    picked = no || poor ? null : g.key;
+    picked = no ? null : g.key; if (picked) price(g.cost, poor, () => buy(g));
     drawShelf();
-    tellYard(no ? notYet(g) : poor ? `${g.name}要 ${g.cost} 颗瓜子，还差 ${poor} 颗。摸摸它们就有了。` : g.kind === 'treat' ? `${g.name}，${g.cost} 颗瓜子一包，${g.pack} 份。` : `${g.name}，${g.cost} 颗瓜子。${g.kind === 'bedding' ? '买一次，哪个家都能铺。' : ''}`);
-    if (picked) { $('#buy').textContent = `用 ${g.cost} 颗瓜子换`; $('#buy').onclick = () => buy(g); }
+    tellYard(no ? notYet(g) : poor ? `${g.name}要 ${g.cost} 颗瓜子，还差 ${poor} 颗。摸摸它们就有了。` : `${g.name}，${g.cost} 颗瓜子。${g.kind === 'bedding' ? '买一次，哪个家都能铺。' : ''}`);
   }
   function buy(g) {
-    const r = sim.buy(g.key, home.key);
-    picked = null;
-    if (!r.ok) { drawShelf(); return tellYard(r.why + '。'); }
+    const r = sim.buy(g.key, home.key, g.kind === 'furniture'), key = home.key;
+    picked = deal = null;
+    if (!r.ok) { home.setBedding(sim.bedding(home.key).key); drawShelf(); return tellYard(r.why + '。'); }
     if (r.cost) sound.play('coin');
     let line = '';
     if (g.kind === 'furniture') {
@@ -445,17 +443,16 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
       drawShelf(); return busily(`在给${g.name}找地方…`, () => {
         const old = home.items.map((f) => [f, f.x, f.z, f.r]), at = home.view.lv ?? 0;
         const [f, moved] = findRoom(g.key, at);
-        if (f) { restyle(home, f, r.style || ''); commit(); deck.added(f); home.select(f); deck.follow(f); sound.play('place'); line = (f.lv || 0) !== at ? `${elsewhere(g.key, at, f.lv || 0, g.name)}拖着换地方` : moved ? `挪了挪别的，${g.name}摆下了` : `${g.name}放好了，拖着换地方`; }
-        else { sim.store(g.key, home.key, r.style); line = `挪来挪去也摆不下${g.name}，先收在木箱里。收起一件别的再拿出来。`; }
+        if (f) { restyle(home, f, sim.buy(g.key, key).style || ''); commit(); deck.added(f); home.select(f); deck.follow(f); sound.play('place'); line = (f.lv || 0) !== at ? `${elsewhere(g.key, at, f.lv || 0, g.name)}拖着换地方` : moved ? `挪了挪别的，${g.name}摆下了` : `${g.name}放好了，拖着换地方`; }
+        else { line = `挪来挪去也摆不下${g.name}，先收在木箱里。收起一件别的再拿出来。`; }
         drawShelf(); tellYard(line); drawFloors();
-      });
-    } else if (g.kind === 'bedding') { home.setBedding(g.key); deck.track(); sound.play('dig', null, 0.7); line = `铺上了${g.name}。`; }
-    else line = `${g.name}放进零食罐了，回去点“零食”就能撒。`;
+      }, () => ui.note(`${g.name}先收在木箱里了，随时能拿出来。`));
+    } else { home.setBedding(g.key); deck.track(); sound.play('dig', null, 0.7); line = `铺上了${g.name}。`; }
     drawShelf(); tellYard(line);
   }
-  function busily(say, work) {
-    arranging = 1; tellYard(say); $('#yard').classList.add('busy');
-    const h = home; setTimeout(() => { arranging = 0; $('#yard').classList.remove('busy'); if (editing && home === h) work(); }, 60);
+  function busily(say, work, gone) { // gone：还没轮到就收摊了
+    arranging = 1; tellYard(say); ui.root.classList.add('busy');
+    const h = home; setTimeout(() => { arranging = 0; ui.root.classList.remove('busy'); if (editing && home === h) work(); else gone?.(); }, 60);
   }
   function stow() {
     const f = home.selected; if (!f || must(f) || pending) return;
@@ -489,8 +486,8 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
   }
 
   // 货架和款式都在 dressing.js
-  const deck = createDressing({ ui, sim, sound, host: { home: () => home, layout: () => placed(home), say: tellYard, ask, busily, pick, pull, select, commit, fade, floors: drawFloors, picked: () => picked, pending: () => pending?.f, arranging: () => arranging } });
-  function ask(text, go) { picked = null; const b = $('#buy'); tellBuy = !!text; b.hidden = !text; if (text) { b.textContent = text; b.onclick = go; } }
+  const deck = createDressing({ ui, sim, sound, host: { home: () => home, layout: () => placed(home), say: tellYard, ask, tools, letGo, busily, pick, pull, select, commit, fade, floors: drawFloors, picked: () => picked, pending: () => pending?.f, arranging: () => arranging } });
+  function ask(q) { picked = deal = null; if (q?.label) deal = { label: q.label, say: q.label, go: q.go }; else if (q) price(q.n, q.short, q.go); } // label：大按钮就写这几个字，不提瓜子
 
   // —— 手指和鼠标 ——
   const fingers = new Map();
@@ -499,7 +496,7 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
   // 竖屏横着只看得见一窗：左右划就是左右挪
   const orbit = (dx, dy) => {
     const v = home.view; if (!tower()) return spin(v, dx, dy);
-    if (upright() && !editing && !v.follow && v.mode !== 'house') { const e = 4.9 / max(1, v.zoom); v.x = clamp(v.x - (dx * 9.8) / innerWidth / v.zoom, -7.7 + e, 9.1 - e); } else v.az -= dx * 0.0062;
+    if (upright() && !editing && !v.follow && v.mode !== 'house') { const W = home.plan.view.window, e = W.half / max(1, v.zoom); v.x = clamp(v.x - (dx * 2 * W.half) / innerWidth / v.zoom, W.pan[0] + e, W.pan[1] - e); } else v.az -= dx * 0.0062;
     v.el += dy * 0.005;
   };
   const spin = (v, dx, dy) => { v.az -= dx * 0.0062; v.el = clamp(v.el + dy * 0.005, 0.34, 1.28); };
@@ -524,7 +521,7 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
     const x = e.clientX, y = e.clientY; grab = { id: e.pointerId, x, y, x0: x, y0: y, at: performance.now(), moved: false, kind: 'orbit', pan: e.button > 0 || e.shiftKey, again: again(x, y) };
     if (grab.pan) return;
     if (editing) {
-      if (deck.wide) return; // 看整栋的时候先不挪，点一件就凑到它那层
+      if (deck.wide || mover.on) return; // 看整栋的时候先不挪，点一件就凑到它那层
       const touch = e.pointerType === 'touch', f = home.itemAt(x, y) || (touch && smallAt(x, y));
       if (f && (touch || inside(home.onGround(x, y)))) { if (home.selected !== f) select(f); const g = home.onGround(x, y); was = { x: f.x, z: f.z, r: f.r, lv: f.lv }; Object.assign(grab, { kind: 'item', f, dx: f.x - g.x, dz: f.z - g.z, small: touch && span(f) < 70 }); }
       return;
@@ -548,9 +545,9 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
     const dx = q.x - g.x, dy = q.y - g.y;
     if (g.kind === 'stroke' && !g.moved) lifter.settle(g, q);
     if (!g.moved && hypot(q.x - g.x0, q.y - g.y0) < (e.pointerType === 'mouse' ? 5 : 9)) return;
-    g.moved = true; const x0 = g.x, y0 = g.y; g.x = q.x; g.y = q.y;
+    g.moved = true; if (g.peeked) tipOff(); const x0 = g.x, y0 = g.y; g.x = q.x; g.y = q.y;
     if (g.kind === 'item' && overTab(g, q.x, q.y)) return;
-    if (g.kind === 'item') { if (g.small) g.up = min(40, (g.up || 0) + hypot(dx, dy) * 0.6); /* 小件浮到手指上面，看得见脚下 */ const p = home.onGround(q.x, q.y - (g.up || 0)); if (p) { g.f.lift = 0.22; home.dragTo(g.f, p.x + g.dx, p.z + g.dz); canvas.style.cursor = 'grabbing'; $('#buy').hidden = true; tellYard(home.trouble ? `${g.f.def.name}放这儿不行，${home.trouble}。` : ''); if (g.fresh) $('#buy').hidden = $('#turn').hidden = true; } }
+    if (g.kind === 'item') { if (g.small) g.up = min(40, (g.up || 0) + hypot(dx, dy) * 0.6); /* 小件浮到手指上面，看得见脚下 */ const p = home.onGround(q.x, q.y - (g.up || 0)); if (p) { g.f.lift = 0.22; home.dragTo(g.f, p.x + g.dx, p.z + g.dz); canvas.style.cursor = 'grabbing'; tellYard(home.trouble ? `${g.f.def.name}放这儿不行，${home.trouble}。` : ''); } }
     else if (g.kind === 'toy') tease(q.x, q.y);
     else if (g.kind === 'stroke') lifter.pull(g, q.x, q.y), rub(g, q, hypot(dx, dy), dx);
     else if (g.pan) pan(x0, y0, q.x, q.y);
@@ -565,7 +562,7 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
     sound.rustle(clamp(length / 22, 0.15, 1));
   }
   function endGrab(cancel) {
-    const g = grab; grab = null; canvas.style.cursor = ''; if (!g) return; if (g.tab !== undefined) all('#floors .over').forEach((q) => q.classList.remove('over'));
+    const g = grab; grab = null; canvas.style.cursor = ''; if (!g) return; if (g.peeked) tipOff(); if (g.tab !== undefined) all('#floors .over').forEach((q) => q.classList.remove('over'));
     if (g.fresh) return landed(g, cancel);
     if (g.kind === 'lift') return void lifter.drop(home, g, cancel);
     if (g.stroked && !cancel && !sim.guide()) lifter.teach();
@@ -583,21 +580,24 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
     });
   }
   const ringed = (x, y) => { const s = $('#spot'); if (s.hidden) return false; const r = s.getBoundingClientRect(); return hypot(x - r.left - r.width / 2, y - r.top - r.height / 2) < 36; };
+  // 点窝里的东西开面板：手指松开后面还跟着一下点击，正好落在刚开的面板边上，会把它又关掉，吞掉这一下
+  function lead(go) { const hush = (e) => { e.stopPropagation(); e.preventDefault(); }, off = () => removeEventListener('click', hush, true); addEventListener('click', hush, { capture: true, once: true }); setTimeout(off, 400); addEventListener('pointerdown', off, { capture: true, once: true }); go(); }
   function tap(g) {
     const { x, y } = g; if (g.pan) return;
     if (g.again !== null && !editing && !tool) return ui.toClose(g.again);
     if (g.refused && g.kind === 'stroke' && performance.now() - g.at > 380 && !tool) return;
-    if (editing) { if (deck.wide) { const f = home.itemAt(x, y); if (f) { home.setFloor(f.lv || 0); select(f); drawFloors(); } return; } if (g.kind !== 'item') { if (home.selected || picked || pending) select(null); } return; }
+    if (editing) { if (mover.on) return; if (deck.wide) { const f = home.itemAt(x, y); if (f) { home.setFloor(f.lv || 0); select(f); drawFloors(); } return; } if (g.kind !== 'item') { if (home.selected || picked || pending) select(null); } return; }
     const jar = !g.pet && home.pantry?.at(x, y); if (jar) return larder(jar);
     if (tool) return tool === 'toy' ? null : useTool(x, y);
-    if (home.parcelAt(x, y)) return ui.meetNext();
+    if (home.parcelAt(x, y)) return ui.meetNext(); if (!g.pet && ui.aim?.tip(x, y)) return lead(() => ui.aim.tap(x, y)); // 小木牌：看看加盖还差什么
     if (g.pet && ringed(x, y)) return tend('food'); // 教添粮的时候，碗上趴着一只也算点着了碗
     if (g.pet) { lastTap = { x, y, i: g.pet.index, at: performance.now() }; return card === g.pet ? closeCard() : openCard(g.pet); }
     const hoard = home.hoardAt(x, y); if (hoard) { closeCard(); return ui.note(home.hoardSay(hoard, PETS[home.data.pets[0]].name), 3600, 1); }
     const f = home.itemAt(x, y); home.ambient.touch(f, x, y); // 点着什么，什么就动一动
     if (f?.key === 'bowl') return tend('food');
     if (f?.key === 'bottle') return tend('water');
-    const keep = !f && home.keepAt(x, y); if (keep === 'gifts') return $('#gifts').click(); if (keep === 'card') return $('#today').click(); if (keep) return ui.note(`罐子里 ${save.seeds} 颗瓜子。`, 1800, 1);
+    const keep = !f && home.keepAt(x, y); if (keep === 'gifts') return lead(ui.go.gifts); if (keep === 'card') return lead(ui.go.today); if (keep) return ui.note(`罐子里 ${save.seeds} 颗瓜子。`, 1800, 1);
+    const real = !f && home.desk.at(x, y); if (real) { closeCard(); return lead(() => (ui.go[real] && real !== 'care' ? ui.go[real]() : ui.dock.open(real))); } // 桌上的真东西，快一步
     if (f?.group.userData.lid) { f.lidUp = !f.lidUp; sound.play('place', null, 0.35); return; }
     if (!card && upright() && far()) { const p = inside(home.onGround(x, y)); if (p && glance(p)) return; }
     closeCard();
@@ -618,10 +618,11 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
   }
   function tipOff() { hover = null; $('#tip').classList.remove('shown'); }
   function drawHover() {
-    if (!hover || grab || hover.done === hover.at) return; hover.done = hover.at;
-    const { x, y } = hover, p = editing || tool ? null : petAt(x, y), jar = p || editing ? null : home.pantry?.at(x, y), look = !p && !jar && !editing && !tool, heap = look && home.hoardAt(x, y), f = p || jar || heap ? null : home.itemAt(x, y), keep = look && !heap && !f && home.keepAt(x, y), tip = $('#tip');
-    const text = editing ? '' : p ? PETS[p.index].name + lifter.hint() : jar ? jarTip(jar) : heap ? '存粮，点一下数一数' : keep ? { jar: `攒下的瓜子，${save.seeds} 颗`, card: '今天的小事', gifts: '小收藏，点一下细看' }[keep] : tool ? '' : f && TIPS[f.key] ? `${f.def.name}，${f.lidUp ? (f.key === 'teapot' ? '点一下盖上壶盖' : '点一下盖上屋顶') : TIPS[f.key]}` : '';
-    canvas.style.cursor = editing ? (f ? 'grab' : '') : p ? 'grab' : text ? 'pointer' : tool ? 'crosshair' : '';
+    if (grab?.kind === 'orbit' && !grab.moved && !grab.pan && !grab.peeked && performance.now() - grab.at > 450) { grab.peeked = true; hover = { x: grab.x0, y: grab.y0, at: clock }; } // 手指按住不动，也看得到名字
+    if (!hover || (grab && !grab.peeked) || hover.done === hover.at) return; hover.done = hover.at;
+    const { x, y } = hover, p = editing || tool ? null : petAt(x, y), jar = p || editing ? null : home.pantry?.at(x, y), look = !p && !jar && !editing && !tool, heap = look && home.hoardAt(x, y), f = p || jar || heap ? null : home.itemAt(x, y), post = look && ui.aim?.tip(x, y), keep = look && !heap && !f && home.keepAt(x, y), real = look && !heap && !f && !keep && home.desk.at(x, y), tip = $('#tip');
+    const text = editing ? '' : post ? post : p ? PETS[p.index].name + lifter.hint() : jar ? jarTip(jar) : heap ? '存粮，点一下数一数' : keep ? { jar: `攒下的瓜子，${save.seeds} 颗`, card: '今天的小事', gifts: '小收藏，点一下细看' }[keep] : real ? NAMES[real] || '回忆' : tool ? '' : f && TIPS[f.key] ? `${f.def.name}，${f.lidUp ? (f.key === 'teapot' ? '点一下盖上壶盖' : '点一下盖上屋顶') : TIPS[f.key]}` : '';
+    canvas.style.cursor = editing ? (f && !mover.on ? 'grab' : '') : p ? 'grab' : text ? 'pointer' : tool ? 'crosshair' : '';
     tip.textContent = text; tip.classList.toggle('shown', !!text);
     if (text) tip.style.transform = `translate(${clamp(x + 16, 8, innerWidth - tip.offsetWidth - 8)}px,${clamp(y + 18, 8, innerHeight - tip.offsetHeight - 8)}px)`;
   }
@@ -629,11 +630,12 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
   function key(e) {
     const v = home.view, k = e.key;
     if (e.type === 'keyup') { if (k === ' ') keyStroke = false; return false; }
-    if (grab?.kind === 'lift' && k !== 'Escape' && !['1', '2', '3'].includes(k)) return !typing(e) && walk.press(e);
-    if (k === 'Escape') { if (grab?.kind === 'lift') endGrab(true); else if (editing) home.selected || picked || pending || deck.trial || deck.drilling ? (deck.follow(null), select(null)) : edit(false); else if (card) closeCard(); else if (fresh?.shown) closeFresh(); else if (tool) setTool(''); else return false; return true; }
+    if (grab?.kind === 'lift' && k !== 'Escape' && !['1', '2', '3', '4'].includes(k)) return !typing(e) && walk.press(e);
+    if (k === 'Escape' && (mover.moving || arranging)) return true; // 正搬着、正找地方
+    if (k === 'Escape') { if (grab?.kind === 'lift') endGrab(true); else if (editing) home.selected || picked || pending || deck.trial ? (deck.follow(null), select(null)) : deck.drilling ? deck.up() : edit(false); else if (card) closeCard(); else if (fresh?.shown) closeFresh(); else if (tool) setTool(''); else return false; return true; }
     const f = editing && home.selected, way = f && !typing(e) ? ARROW[e.code] : null;
     if (!way && walk.press(e)) return true;
-    if (e.target !== canvas && !way) return false;
+    if (e.target !== canvas && !way && !(['1', '2', '3', '4'].includes(k) && !typing(e))) return false; // 焦点在按钮上，楼层照样换
     if (f && (way || k.startsWith('Arrow'))) { // 选中的家具用方向键挪
       const old = { x: f.x, z: f.z, r: f.r }, a = Math.round(v.az / (Math.PI / 2)) * (Math.PI / 2), [r, u] = { ArrowLeft: [-0.5, 0], ArrowRight: [0.5, 0], ArrowUp: [0, -0.5], ArrowDown: [0, 0.5] }[way || k];
       home.dragTo(f, f.x + r * cos(a) + u * sin(a), f.z - r * sin(a) + u * cos(a)); const why = home.settle(f, old);
@@ -641,7 +643,7 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
     }
     if (f && (k === 'r' || k === 'R')) { turn(); return true; }
     if (k === 'ArrowLeft') orbit(16, 0); else if (k === 'ArrowRight') orbit(-16, 0); else if (k === 'ArrowUp') orbit(0, 14); else if (k === 'ArrowDown') orbit(0, -14);
-    else if (k === '+' || k === '=') zoom(1.12); else if (k === '-') zoom(1 / 1.12); else if (k === '0' && tower()) editing ? home.setFloor(v.lv || 0) : (closeCard(), home.lookAround()); else if (!$('#floors').hidden && ['1', '2', '3'].includes(k)) { if (!all(`[data-lv="${k - 1}"]`)[0].hidden) toFloor(k - 1); } else if (k === '0') Object.assign(v, { az: 0.42, el: 0.72, zoom: 1, x: 0, z: 0, follow: null });
+    else if (k === '+' || k === '=') zoom(1.12); else if (k === '-') zoom(1 / 1.12); else if (k === '0' && tower()) mover.peeking ? toFloor('all') : editing ? home.setFloor(v.lv || 0) : (closeCard(), home.lookAround()); else if (!$('#floors').hidden && ['1', '2', '3', '4'].includes(k)) { if (!all(`[data-lv="${k - 1}"]`)[0].hidden) toFloor(k - 1); } else if (k === '0') Object.assign(v, { az: 0.42, el: 0.72, zoom: 1, x: 0, z: 0, follow: null });
     else if (!editing && (k === '[' || k === ']')) { const n = home.pets.length, i = card ? home.pets.indexOf(card) : k === ']' ? -1 : 0; openCard(home.pets[(i + (k === ']' ? 1 : -1) + n) % n]); }
     else if (k === ' ' && card) keyStroke = true; else if (k === 'Enter' && card) ui.toClose(card.index);
     else return false;
@@ -653,10 +655,12 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
     if (!live || !home) return;
     const w = innerWidth, h = innerHeight, tall = w / h < 0.85, rect = (q) => $(q).getBoundingClientRect(), small = h < 550;
     let t = h * (small ? 0.05 : 0.04), b = h * (small ? 0.1 : 0.09), l = w * 0.04, r = l;
-    if (tall) { t = rect('header').bottom + 8; b = h - rect('#homeBar').top + 4; l = r = home.data.solo ? 6 : -w * 0.09; } // 竖屏窄，围栏两头让它出去一点，鼠鼠才看得清
-    if (tower()) { if (tall) { l = r = 0; b = h - rect('#floors').top - raised + 2; } else if (small) r = 62; }
-    if (editing) { t = tall ? rect('header').bottom : small ? 56 : 40; if (small && !tall) { t = 60; b = 8; l = 8; r = w - rect('.shelf').left + 6; } else { b = h - rect('.shelf').top + 74; if (tall) l = r = 8; } if (!$('#floors').hidden && small && !tall) r += 54; } // 不跟着提示文字的长短变，不然一松手整个窝会跳
-    else if (card || fresh?.shown) { const c = rect(card ? '#card' : '#fresh'); if (tall) b = h - c.top + 6; else l = c.right; }
+    // 量的是上下两行自己，铺开的布不算，不然一开一合窝会跳
+    if (tall) { t = rect('.pill').bottom + 38; b = h - rect('#where').top + 4; l = r = home.data.solo ? 6 : -w * 0.09; } // 竖屏窄，围栏两头让它出去一点，鼠鼠才看得清
+    else if (!editing) b = h - (w < 780 && !small ? min(rect('.barline').top, rect('#where').top) : rect('.barline').top) + 4; // 窄的宽屏，上一行叠在下一行上头
+    if (tower() && tall) l = r = 0;
+    if (editing) { t = tall ? rect('#yard').bottom + 6 : small ? 60 : 40; if (small) { b = h - rect('.barline').top + 4; l = 8; r = w - rect('.cloth').left + 6; } else { b = h - rect('#dock .wares').top + 96; if (tall) l = r = 8; } } // 从卡片往上量：提示写一行还是两行，窝都不动
+    else if (fresh?.shown) { const c = rect('#fresh'); if (tall) b = h - c.top + 6; else l = c.right; }
     home.pad = { t, r, b, l };
   }
 
@@ -677,7 +681,7 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
     home.still = home.room.looks.calm = ui.calm; home.frame(dt); if (home.grade.brewing) return; renderer.render(home.scene, home.camera); drawHover();
     if (card && clock > cardAt) { cardAt = clock + 0.4; drawCard(); }
     if (editing) hopTab(); else build(); if (clock > floorsAt) drawFloors();
-    if (filled && clock > filled && !home.pouring) { filled = 0; if (!editing) ui.note('粮添好了。', 2200, 1); }
+    if (filled && clock > filled && !home.pouring) { filled = 0; if (!editing && !ui.talking) ui.note('粮添好了。', 2200, 1); }
     tag(); bring(); knockers(); catchUp();
     if (watch && !editing) { // 刚摸过放回来的那只，先说它
       if (clock > watch.until) { watch = null; captionAt = clock + 5; } else if (clock > watch.at) { watch.at = clock + 0.4; captionAt = clock + 5; caption(says(watch.p)); }
@@ -706,31 +710,28 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
     if (p && p.free && !p.guest && p.gift && p.doing !== 'gift') { giftAt = clock + 25; p.interrupt(p.gift(), 'gift'); }
   }
 
-  all('[data-home]').forEach((b) => (b.onclick = () => ui.visitHome(b.dataset.home)));
-  all('[data-tool]').forEach((b) => (b.onclick = () => (b.dataset.tool === 'call' ? shout() : setTool(b.dataset.tool))));
   all('[data-lv]').forEach((b) => (b.onclick = () => toFloor(b.dataset.lv === 'all' ? 'all' : +b.dataset.lv)));
-  $('#arrange').onclick = () => edit(true); $('#done').onclick = () => edit(false);
-  $('#turn').onclick = turn; $('#stow').onclick = stow; $('#tidy').onclick = tidy;
-  $('#goods').addEventListener('scroll', fade, { passive: true });
-  $('#goods').addEventListener('wheel', (e) => { const n = $('#goods'); if (n.scrollWidth > n.clientWidth + 2 && abs(e.deltaY) > abs(e.deltaX)) { n.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 30 : 1); e.preventDefault(); } }, { passive: false });
+  $('#dock .cloth').addEventListener('scroll', () => editing && fade(), { passive: true, capture: true });
+  $('#dock .cloth').addEventListener('wheel', (e) => { const n = editing && e.target.closest('.wares'); if (n && n.scrollWidth > n.clientWidth + 2 && abs(e.deltaY) > abs(e.deltaX)) { n.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 30 : 1); e.preventDefault(); } }, { passive: false });
 
   return {
+    mover, // 换房子：peek(type) 看一眼，end() 不看了，moveIn(type, { bring }) 搬过去或搬回来
     unfold() { edit(true); if (editing) toFloor(sim.floors().shown); }, // 楼上收着的：开到布置里那一层，点一下就搭回来
-    open, openCard, closeCard, greet, count, tend, edit, setTool, frame, key, wheel, cancel,
+    open, openCard, closeCard, call, greet, tend, edit, setTool, shout, pickSnack, buySnack, frame, key, wheel, cancel,
     pointer: { down, move, up }, leave: tipOff,
-    get home() { return home; }, get editing() { return editing; }, get tool() { return tool; }, get card() { return card; }, get fresh() { return !!fresh; },
+    get home() { return home; }, get editing() { return editing; }, get tool() { return tool; }, get snack() { return snack; }, get card() { return card; }, get fresh() { return !!fresh; },
     get lifting() { return grab?.kind === 'lift'; },
     get grabbing() { return grab?.kind === 'stroke' || keyStroke; },
-    get busy() { return !!(home?.filming || editing || card || fresh || tool || grab || keyStroke || arranging || rising || home?.joining); }, // 手上正忙着
+    get busy() { return !!(home?.filming || editing || card || fresh || tool || grab || keyStroke || arranging || rising || home?.joining || ui.dock.tray); }, // 手上正忙着
     // 趁空把别的家先搭好、着色器先编好，挪过去的时候不用等。手机上只先备一家，内存省着用。返回 true：刚备了一家
     ahead() {
-      if (!live || home.filming || homes.size >= (lite ? 2 : 4)) return false; const key = sim.homes().find((k) => !homes.has(k)); if (!key) return false;
+      if (!live || home.filming || mover.on || homes.size >= (lite ? 2 : 4)) return false; const key = sim.homes().find((k) => !homes.has(k)); if (!key) return false;
       const h = make(key); homes.set(key, h); const order = [...homes].filter(([k]) => k !== home.key); homes.clear(); for (const [k, v] of order) homes.set(k, v); homes.set(home.key, home);
       try { renderer.compile(h.scene, h.camera); } catch (e) { console.error(e); } return true;
     },
     entered() { growAt = clock + 2.5; drawFloors(); },
     // 快要加楼层了，趁空先备好。返回 true：刚备了，别的下回再说
-    prepare(due) { const F = sim.floors(); if (home?.key !== 'rats' || (due && !F.due)) return false; return home.prime(due ? F.open : sim.residents('rats').length > 4 ? min(LV.length, home.lvs + 1) : 1); },
+    prepare(due) { const F = sim.floors(); if (home?.key !== 'rats' || mover.on || (due && !F.due)) return false; return home.prime(due ? F.open : sim.residents('rats').length > 4 ? min(LV.length, home.lvs + 1) : 1); },
     say(t) { if (live) { caption(t); captionAt = clock + 12; } else greeting = t; },
     // 摸完放回来：窝里给它安排一段，字幕照它真在做的写
     welcome(i, sec) {
@@ -738,7 +739,7 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
       home.afterPetting(i, sec, () => { if (live) { caption(`${PETS[i].name}回窝了，先抖了抖毛。`); captionAt = clock + 5; watch = { p, at: clock + 2.2, until: clock + 16 }; } });
       watch = { p, at: clock + 1.6, until: clock + 14 }; giftAt = clock + 9;
     },
-    start() { live = true; home.start(); title(); padAt = 0; owedAt = clock + 2; growAt = clock + 4; drawFloors(); }, stop() { cancel(); closeCard(); setTool(''); $('#tag').hidden = true; home.stop(); live = false; if (fresh?.shown) closeFresh(); },
+    start() { live = true; home.start(); title(); padAt = 0; owedAt = clock + 2; growAt = clock + 4; drawFloors(); }, stop() { if (editing) edit(false); mover.end(); cancel(); closeCard(); setTool(''); $('#tag').hidden = true; home.stop(); live = false; if (fresh?.shown) closeFresh(); },
     // 抱起来：镜头先凑过去
     // rect：特写里它的脑袋在哪儿、多大，照着推过去。返回推到以后脑袋真在的地方
     lean(i, secs, rect) {
@@ -755,6 +756,6 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
     // 放回来：从它身上慢慢拉远
     drift: (i, secs, rect) => home.zoomFrom(i, secs, rect)?.rect || null, hue,
     unlean() { home.view.follow = null; lastTap = null; if (kept) { Object.assign(home.view, kept); kept = null; } },
-    each(fn) { homes.forEach(fn); },
+    each(fn) { homes.forEach(fn); if (mover.own) fn(mover.own); },
   };
 }

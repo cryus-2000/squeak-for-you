@@ -17,10 +17,10 @@ function page(storage) {
   const make = (q) => Object.assign(any(), { querySelectorAll: () => [], querySelector: find, closest: () => null, textContent: '', append: (t) => q === '#note' && said.push(t) });
   function find(q) { if (q === 'dialog[open]') return null; if (!seen.has(q)) seen.set(q, make(q)); return seen.get(q); }
   const film = { on: false, playing: '', opening: () => true, open: async () => null, back: async () => null, brief: () => false, seen() {}, prepare() {}, list: () => [], tick() {} };
-  const home = Object.assign(any(), { home: Object.assign(any(), { key: 'rats', data: { solo: false, name: '鼠鼠家', pets: [0] }, pets: [] }) });
+  const home = Object.assign(any(), { card: null, fresh: false, editing: false, tool: '', snack: 'seed', home: Object.assign(any(), { key: 'rats', data: { solo: false, name: '鼠鼠家', pets: [0] }, pets: [] }) });
   const g = {
-    document: Object.assign(make(''), { createElement: () => make(''), hidden: false }), matchMedia: () => ({ matches: false, addEventListener() {} }), addEventListener() {}, innerWidth: 1280, innerHeight: 800, requestAnimationFrame: () => 0,
-    setTimeout: (f) => timers.push(f), clearTimeout() {}, getComputedStyle: any, hollow: (n) => (n === 'createScenes' ? () => film : n === 'createHomeView' ? () => home : any()),
+    document: Object.assign(make(''), { createElement: () => make(''), hidden: false }), matchMedia: () => ({ matches: false, addEventListener() {} }), innerWidth: 1280, innerHeight: 800, requestAnimationFrame: () => 0,
+    setTimeout: (f) => timers.push(f), clearTimeout() {}, getComputedStyle: any, addEventListener() {}, hollow: (n) => (n === 'createScenes' ? () => film : n === 'createHomeView' ? () => home : any()),
   };
   const was = Object.keys({ ...g, localStorage: 0 }).map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
   for (const k in g) Object.defineProperty(globalThis, k, { value: g[k], configurable: true, writable: true }); Object.defineProperty(globalThis, 'localStorage', { configurable: true, ...storage });

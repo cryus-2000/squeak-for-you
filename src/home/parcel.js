@@ -81,9 +81,9 @@ export const arrival = {
   nook(now) { return this.scan(now, 0) || this.scan(now, 1) || this.outside(); },
   // 窝里实在没空地：纸箱搁在矮围栏外面的桌上，正对着里头一小块落脚的地方，到时候自己蹦进来
   outside() {
-    const u = this.unit, [W, D] = this.size, tall = innerWidth / innerHeight < 0.85, r = this.pets.reduce((m, p) => max(m, p.r), 0.3 * u) + 0.1, gap = 0.16 + (PARCEL.size[1] / 2 + 0.12) * u; let best = null, bd = 1e9;
+    const u = this.unit, [x0, x1, z0, z1] = this.span(0), W = x1 - x0, D = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, tall = innerWidth / innerHeight < 0.85, r = this.pets.reduce((m, p) => max(m, p.r), 0.3 * u) + 0.1, gap = 0.16 + (PARCEL.size[1] / 2 + 0.12) * u; let best = null, bd = 1e9;
     for (const side of this.lvs > 1 ? [0] : [0, 1]) { // 有楼的时候右边是坡道
-      const L = (side ? D : W) / 2 - 1.1 * u, H = (side ? W : D) / 2, at = (s, d) => (side ? { x: H + d, z: s } : { x: s, z: H + d }), want = side ? 0.12 * D : -0.12 * W;
+      const L = (side ? D : W) / 2 - 1.1 * u, H = (side ? W : D) / 2, at = (s, d) => (side ? { x: cx + H + d, z: cz + s } : { x: cx + s, z: cz + H + d }), want = side ? 0.12 * D : -0.12 * W;
       for (let s = -L; s <= L; s += 0.25) for (let d = 1.3 * u; d < 3.4 * u; d += 0.25) {
         if (this.pantry?.near(at(s, gap).x, at(s, gap).z, 1.1 * u)) continue; // 别压着桌上的储物架
         const q = 0.35 * abs(s - want) + 1.2 * d + (side === +tall ? 0 : 4); if (q >= bd || ![[0, r], [0.5, r * 0.8], [-0.6, r * 0.8]].every(([o, c]) => { const p = at(s, -d + o * u); return this.nav.clearance(p.x, p.z) >= c; })) continue;
@@ -93,20 +93,20 @@ export const arrival = {
     return best;
   },
   scan(now, loose) {
-    const f = { key: 'parcel', x: 0, z: 0, r: 0, a: 0, def: PARCEL, loose }, u = this.unit, [W, D] = this.size, c = [], rest = this.deck(0, this.on(0), 0.25);
-    const az = this.facing(), sx = sin(az), sz = cos(az), deep = PARCEL.size[1] / 2, lane = loose ? [0.35, 0.9] : [0.35, 0.9, 1.5];
+    const f = { key: 'parcel', x: 0, z: 0, r: 0, a: 0, def: PARCEL, loose }, u = this.unit, [x0, x1, z0, z1] = this.span(0), c = [], rest = this.deck(0, this.on(0), 0.25);
+    const az = this.facing(), sx = sin(az), sz = cos(az), deep = PARCEL.size[1] / 2, lane = loose ? [0.35, 0.9] : [0.35, 0.9, 1.5], win = this.type !== 'wood' && !this.flat && innerWidth / innerHeight < 0.85 && this.plan.view.window; // 手机上只看得见房子的一截：尽量摆在一进来就看得见的那截
     for (let r = 0; r < 4; r++) {
       f.r = r; f.a = (r * PI) / 2; const a = this.footprint(f), face = sin(f.a) * sx + cos(f.a) * sz;
-      for (let x = -W / 2 + a.w; x <= W / 2 - a.w + 0.01; x += 0.25) for (let z = -D / 2 + a.d; z <= D / 2 - a.d + 0.01; z += 0.25) {
+      for (let x = x0 + a.w; x <= x1 - a.w + 0.01; x += 0.25) for (let z = z0 + a.d; z <= z1 - a.d + 0.01; z += 0.25) {
         f.x = x; f.z = z; if (rest.clearance(x, z) < min(a.w, a.d) * 0.8 || this.overlaps(f)) continue;
         if (!lane.every((d) => { const q = toWorld(f, u, 0, deep + d); return rest.clearance(q.x, q.z) >= 0.52 * u; })) continue;
-        const wall = min(W / 2 - a.w - abs(x), D / 2 - a.d - abs(z)), front = max(0, 1.6 * u - (W / 2 - a.w - x)) * max(0, sx) + max(0, 1.6 * u - (D / 2 - a.d - z)) * max(0, sz); // 贴着前面的围栏会被挡住
-        if (this.lvs > 1 && [0, deep + 0.5].some((d) => { const q = toWorld(f, u, 0, d); return this.inKeep(0, q.x, q.z, 0.8 * u); })) continue; // 别堵着楼梯口
+        const wall = min(x - a.w - x0, x1 - a.w - x, z - a.d - z0, z1 - a.d - z), front = max(0, 1.6 * u - (x1 - a.w - x)) * max(0, sx) + max(0, 1.6 * u - (z1 - a.d - z)) * max(0, sz); // 贴着前面的围栏会被挡住
+        if (!this.flat && [0, deep + 0.5].some((d) => { const q = toWorld(f, u, 0, d); return this.inKeep(0, q.x, q.z, 0.8 * u); })) continue; // 别堵着楼梯口
         // 它走出来以后，四周有几个能站鼠的位置、门前宽不宽
         const E = toWorld(f, u, 0, deep + 0.9), room = this.data.solo ? 0 : [0, 0.9, -0.9, 1.6, -1.6].filter((d) => rest.clearance(E.x + sin(f.a + d) * 2 * u, E.z + cos(f.a + d) * 2 * u) >= 0.55 * u).length + 2 * min(1.4, rest.clearance(E.x, E.z));
         // 别挨着人家吃饭喝水、进门的位置
         const busy = this.approaches.filter((q) => !q.lv && hypot(q.x - E.x, q.z - E.z) < 1.7 * u).length, blind = this.props(az, E, 2.2); // 门前朝你这边别竖着水壶、跑轮，走出来看不见脸
-        c.push([1.2 * blind + 0.9 * busy - 0.7 * room - 1.5 * face - 0.1 * (x * sx + z * sz) + 0.3 * wall + 1.5 * front, x, z, r]);
+        c.push([1.2 * blind + 0.9 * busy - 0.7 * room - 1.5 * face - 0.1 * (x * sx + z * sz) + 0.3 * wall + 1.5 * front + (win ? 1.2 * max(0, abs(x - win.x) - win.half + 1.3) : 0), x, z, r]);
       }
     }
     c.sort((p, q) => p[0] - q[0]); const began = performance.now();

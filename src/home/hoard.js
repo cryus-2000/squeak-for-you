@@ -5,7 +5,6 @@ import { BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, G
 import { CAP, CHEEK, GRAIN, KEEP, PIECES, RAT_CAP, checkHoard, fromBowl, letterOf, sayHoard, total } from '../sim/larder.js';
 import { PETS } from '../pets.js';
 import { flood, toWorld } from './nav.js';
-import { floorHeight } from './room.js';
 import { feedReach } from './feed.js';
 import { clamp, ease, pick, range, wrap } from './util.js';
 
@@ -185,7 +184,7 @@ export class Larder {
     const H = this.home, u = H.unit, f = this.host, d = H.getHoard?.(H.key); if (d && d !== this.data) this.data = d; // “从头开始”会换一本账
     for (const [w, p] of Object.entries(this.piles)) { p.set(this.text(w)); p.tick(dt); }
     if (f) { const [x, z] = ROOMS[f.key][this.solo ? 'ham' : 'rat'], q = toWorld(f, u, x, z), g = this.piles.in.group; g.position.set(q.x, f.group.position.y + 0.075 * u, q.z); g.rotation.y = f.a; g.visible = f.group.visible; } else this.piles.in.group.visible = false;
-    if (this.solo) { const g = this.piles.out.group; g.visible = !!this.heap; if (this.heap) g.position.set(this.heap.x, floorHeight(this.heap.x, this.heap.z) - 0.005, this.heap.z); }
+    if (this.solo) { const g = this.piles.out.group; g.visible = !!this.heap; if (this.heap) g.position.set(this.heap.x, H.earth(this.heap.x, this.heap.z) - 0.005, this.heap.z); }
     const food = H.care.food; if (food > this.fed + 0.12) this.keen = H.time + 70; this.fed = food; // 刚添了粮：赶紧搬
   }
   // 点中了哪一堆。屋里那堆要掀开屋顶才算
@@ -230,15 +229,24 @@ export const hoarder = {
   },
   // 碗边：低头挑一粒，坐起来塞进颊囊，脸一点点鼓起来
   *gather() {
-    const L = this.home.larder, s = pick(this.find('eat')); if (!s || !L) return yield* this.idle();
+    const L = this.home.larder, all = this.find('eat'), s = pick(all.filter((q) => this.roomy(q))) || pick(all); if (!s || !L) return yield* this.idle(); // 先挑整个身子摆得直的那边：碗和围栏中间窄的地方，得斜着蹭进去
     this.load ??= ''; this.status = '去碗边装粮'; if (!(yield* this.enter(s, 1.7))) return;
     while (this.home.pouring) { this.status = '等着开饭'; this.rig.setPose('sniff', 5); yield; }
     for (let n = min(L.room, CHEEK, 4 + Math.floor(random() * 3)) - this.load.length; n-- > 0 && this.home.care.food > KEEP;) {
-      this.status = '在碗里挑粮'; this.action.sniff = 1; this.rig.setPose('bowl', 8); this.reach(s, feedReach(s.f, s.s.reach) * this.home.unit); yield* this.wait(range(0.6, 0.95), (t) => { if (this.action.mouth) this.action.mouth.y = this.reachAt.y + 0.02 * sin(t * 9); });
-      this.home.haul ? this.home.haul(this.home.key, GRAIN) : this.home.use('food', GRAIN); this.action.sniff = undefined; yield* this.sitBack(); yield* this.stuff(fromBowl(), '往腮帮子里塞粮');
+      this.status = '在碗里挑粮'; this.action.sniff = 1; yield* this.dip(s, feedReach(s.f, s.s.reach) * this.home.unit); yield* this.wait(range(0.5, 0.8), (t) => { if (this.action.mouth) this.action.mouth.y = this.reachAt.y + 0.02 * sin(t * 9); });
+      this.home.haul ? this.home.haul(this.home.key, GRAIN) : this.home.use('food', GRAIN); this.action.sniff = undefined; yield* this.sitByBowl(); yield* this.stuff(fromBowl(), '往腮帮子里塞粮');
     }
-    this.release(); if (!this.load) return;
-    this.status = '拍了拍鼓鼓的脸'; this.rig.setPose('groom', 7); yield* this.wait(0.7); this.rig.setPose('stand', 7); yield* this.stash();
+    if (!this.load) { this.release(); return; }
+    this.status = '拍了拍鼓鼓的脸'; this.rig.setPose('groom', 7); yield* this.wait(0.7); yield* this.sitBack(); this.release(); this.rig.setPose('stand', 7); yield* this.stash(); // 脸还在碗上面就松手，身子会被碗一下弹开：先退一小步
+  },
+  // 站在这一格、脸对着碗，身后的屁股放得下吗
+  roomy({ f, s }) { const u = this.home.unit, P = toWorld(f, u, 0, 0), q = toWorld(f, u, ...s.from), l = hypot(q.x - P.x, q.z - P.z) || 1, d = 1.15 * u + this.front + 0.1 * this.k; return this.nav.clearance(P.x + ((q.x - P.x) / l) * d, P.z + ((q.z - P.z) / l) * d) > 0.7 * this.r; },
+  // 守在碗边坐起来：脚不挪，头先抬过碗沿，上半身再立起来。塞完一粒低头就能接着挑
+  *sitByBowl() {
+    const m = this.action.mouth; this.jam = 0; this.leanOn = false; this.action.paw = null;
+    if (m) { m.y += 0.24 * this.home.unit; yield* this.wait(0.16); }
+    this.action.over = 0; this.action.mouth = null; this.reachOut = false; this.backing = this.planted = true; // backing：身子还挨着自己这只碗，别把它往外推；planted：往后每挑一粒，身子都不再往前拱、也不转
+    this.rig.setPose('sit', 9); yield* this.wait(0.14);
   },
   // 两只前爪捧着往嘴里一推，粒子往腮边一滑就没了
   *stuff(l, say, T = 0.85) {
@@ -251,7 +259,7 @@ export const hoarder = {
   *stash() {
     const L = this.home.larder; if (!L || !this.load) { this.rig.cheekGoal = this.cheeks(); return; } let w = L.pick();
     if (!w) { this.status = '存粮放不下了，先自己吃'; this.rig.setPose('sit', 5); this.say('gnaw', 0.4); yield* this.wait(2.4); this.load = this.load.slice(1); this.mind(); this.need.food = min(1, this.need.food + 0.15); return; }
-    this.status = '鼓着腮帮子往家搬粮'; const n = this.load.length;
+    this.status = '鼓着腮帮子往家搬粮'; this.mark('pouch'); const n = this.load.length;
     let ok = yield* this.toHoard(w, 1.7); if (!ok) { const o = w === 'in' ? 'out' : 'in'; if (L.left(o) > 0) ok = yield* this.toHoard((w = o), 1.6); } if (!ok) { this.balked = this.home.time + 25; return yield* this.idle(); } // 家具挡着过不去，过会儿再说
     try {
       const u = this.home.unit; this.status = w === 'in' ? '在屋里把粮推出来' : '在墙根把粮推出来'; this.rig.setPose('bowl', 7); yield* this.wait(0.35);

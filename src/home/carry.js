@@ -2,9 +2,8 @@
 // hands 加在小窝上（托着谁、手在哪、放哪儿），handled 加在鼠身上（托着的时候什么样、放下以后做什么）。
 import { AdditiveBlending, Box3, CanvasTexture, DoubleSide, Mesh, MeshBasicMaterial, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
 import { POSES } from './rig.js';
-import { BACK, LV, X, ceiling, keepOf } from './levels.js';
+import { depthIn } from './plan.js';
 import { toWorld } from './nav.js';
-import { yOf } from './decks.js';
 import { Sling, reachOf } from './sling.js';
 import { clamp, ease, range, wrap } from './util.js';
 
@@ -37,7 +36,7 @@ export const hands = {
     if (this.noLift(p)) return false;
     const H = (this.hand = { p, px, py, touch, slip: { x: 0, y: 0 }, lv: p.lv, ring: new Vector3(), bob: { x: 0, z: 0, vx: 0, vz: 0 }, w: 0, reach: reachOf(p.pet), item: null, spot: null, drop: null, at: this.time, lead: 0, look: 0, targets: [], held: false, sleepy: p.asleep });
     const slot = p.slot, inside = p.inside; H.from = inside && slot; p.pickUp(p.aloft(H)); this.view.follow = null;
-    for (const f of this.items) { B.setFromObject(f.group); f.tall = B.max.y - yOf(f.lv); }
+    for (const f of this.items) { B.setFromObject(f.group); f.tall = B.max.y - this.yOf(f.lv); }
     H.targets = this.items.map((f) => ({ f, act: this.actOf(p, f) })).filter((t) => t.act).map((t) => ({ ...t, word: WORDS[t.act] || '去看看' }));
     for (const t of H.targets) this.kindle(t.f);
     H.sling = new Sling(p.pet); H.sling.group.visible = false; this.scene.add(H.sling.group); this.slings = [...(this.slings || []), H.sling];
@@ -64,13 +63,13 @@ export const hands = {
     const dx = H.px + H.slip.x - H.sx, dy = H.py + H.slip.y - H.sy, e = min(1 - exp(-dt * 17), (2200 * dt) / (hypot(dx, dy) || 1)); H.sx += dx * e; H.sy += dy * e; // 手甩得再快，它也只是快快地跟过去，不会一下子闪到那儿
     if ((H.look -= dt) < 0) { H.look = 0.07; this.overWhat(H); }
     const dir = V.copy(this.aim(H.sx, H.sy).ray.direction), along = (x, y, z) => (x - cam.x) * dir.x + (y - cam.y) * dir.y + (z - cam.z) * dir.z; let t, best = 1e9, lv = H.lv;
-    if (H.item) { const f = H.item, b = yOf(f.lv); lv = f.lv || 0; t = along(f.x, b + min(f.tall, 1.4) * 0.6 + H.reach * 0.5, f.z); }
+    if (H.item) { const f = H.item, b = this.yOf(f.lv); lv = f.lv || 0; t = along(f.x, b + min(f.tall, 1.4) * 0.6 + H.reach * 0.5, f.z); }
     else for (let l = this.lvs - 1; l >= 0; l--) {
-      if (this.onlyFloor(l)) continue; const [a, b, c, d] = this.span(l), y = yOf(l) + HOVER * u + H.reach, q = dir.y < -0.02 ? (y - cam.y) / dir.y : 200, x = clamp(cam.x + dir.x * q, a + 0.55 * k, b - 0.55 * k), z = clamp(cam.z + dir.z * q, c + 0.55 * k, d - 0.55 * k), s = along(x, y, z);
+      if (this.onlyFloor(l)) continue; const [a, b, c, d] = this.span(l), y = this.yOf(l) + HOVER * u + H.reach, q = dir.y < -0.02 ? (y - cam.y) / dir.y : 200, x = clamp(cam.x + dir.x * q, a + 0.55 * k, b - 0.55 * k), under = this.plan.floors[l].under, z = clamp(cam.z + dir.z * q, (under && x > under[0] ? under[1] : c) + 0.55 * k, d - 0.55 * k), s = along(x, y, z); // under：压在车底下的那片地不算
       const off = hypot(cam.x + dir.x * s - x, cam.y + dir.y * s - y, cam.z + dir.z * s - z) + (l === H.lv ? 0 : 0.25); if (off < best) { best = off; t = s; lv = l; H.want = { x, z }; }
     }
     H.lv = lv;
-    const at = (s, o) => { o.x = clamp(cam.x + dir.x * s, -this.size[0] / 2 + 0.45 * k, this.size[0] / 2 - 0.45 * k); o.z = max(cam.z + dir.z * s, BACK * (this.size[1] / 9.5) + 0.5 * k); o.y = cam.y + dir.y * s; const low = this.under(o.x, o.z, o.y - H.reach + 0.4) + (H.item ? 0.5 : 0.8) * u + H.reach; o.y = max(o.y, low); return o; };
+    const at = (s, o) => { const [a, b, c] = this.span(0); o.x = clamp(cam.x + dir.x * s, a + 0.45 * k, b - 0.45 * k); o.z = max(cam.z + dir.z * s, c + 0.5 * k); o.y = cam.y + dir.y * s; const low = this.under(o.x, o.z, o.y - H.reach + 0.4) + (H.item ? 0.5 : 0.8) * u + H.reach; o.y = max(o.y, low); return o; };
     // 先按胖一圈算，提前让；真要碰上了，一步都不能少
     const R = H.ring, clear = (s, m) => { const hit = (q) => this.bump(p, at(q, R), H.reach, m) || this.hid({ origin: cam, direction: dir }, q, lv); /* 楼板挡在前面就看不见它了，也往外让 */ if (!hit(s)) return s; for (let n = 0; n < 45 && hit((s -= 0.22)); n++); let a = s, b = s + 0.22; for (let n = 0; n < 4; n++) { const q = (a + b) / 2; if (hit(q)) b = q; else a = q; } return a; };
     H.t += (clear(t, 0.5) - H.t) * (1 - exp(-dt * 7)); const gap = H.t - clear(H.t, 0.02); H.t -= gap > 0.3 ? gap * (1 - exp(-dt * 34)) : gap; const jump = (H.t0 ?? H.t) - H.t; H.t0 = H.t; at(H.t, R); if (jump > 0.06) { H.bob.x -= dir.x * jump; H.bob.z -= dir.z * jump; } // 顺着视线让开的那一下，屏幕上看不出来，别把它晃着
@@ -85,22 +84,25 @@ export const hands = {
   },
   // (x, z) 这儿，y 往下数第一层地面有多高；栏杆也算
   under(x, z, y) {
-    if (this.lvs < 2) return 0; let h = 0;
-    for (let l = 1; l < this.lvs; l++) { const L = LV[l]; if (L.y > y || x < L.rect[0] - 0.1 || x > X + 0.1) continue; if (abs(z - L.front) < 0.14) h = L.y + 0.87; else if (z < L.front) h = yOf(l); } return h;
+    if (this.lvs < 2) return 0; let h = 0; const { LV, floors: F } = this.plan;
+    for (let l = 1; l < this.lvs; l++) { const L = LV[l]; if (L.y > y || x < L.rect[0] - 0.1 || x > L.rect[1] + 0.1) continue; const d = Array.isArray(F[l].area) ? L.front - z : depthIn(F[l].area, x, z); if (abs(d) < 0.14) h = L.y + 0.87; else if (d > 0) h = this.yOf(l); } return h;
   },
   // 悬在这儿会不会碰到什么。m：多留多少
   bump(p, R, reach, m) {
     const k = p.k, y0 = R.y - reach, r = 0.4 * k + m, hx = sin(p.h) * 0.55 * k, hz = cos(p.h) * 0.55 * k, lo = y0 - 0.06 - m * 0.3, hi = y0 + 0.8 * k + m * 0.3;
     const box = (x, z, a, w, d, b, t, top = hi) => { if (t < lo || b > top) return false; const c = cos(a), n = sin(a); for (const s of top > hi ? [0] : [-1, 0, 1]) { const dx = R.x + hx * s - x, dz = R.z + hz * s - z, q = top > hi ? 0.14 * k + m * 0.3 : r; if (hypot(max(0, abs(dx * c - dz * n) - w), max(0, abs(dx * n + dz * c) - d)) < q) return true; } return false; };
-    for (const f of this.items) { const b = yOf(f.lv), t = b + (f.tall ??= 1.5); if (t < lo || b > R.y + 0.2) continue; for (const [x, z, w, d, a = 0] of f.def.solids) { const q = toWorld(f, this.unit, x, z); if (box(q.x, q.z, f.a + a, w * this.unit, d * this.unit, b, t)) return true; } }
+    for (const f of this.items) { const b = this.yOf(f.lv), t = b + (f.tall ??= 1.5); if (t < lo || b > R.y + 0.2) continue; for (const [x, z, w, d, a = 0] of f.def.solids) { const q = toWorld(f, this.unit, x, z); if (box(q.x, q.z, f.a + a, w * this.unit, d * this.unit, b, t)) return true; } }
     if (this.lvs < 2) return false;
-    const top = this.lvs - 1;
+    const top = this.lvs - 1, P = this.plan, { LV } = P;
     for (let l = 1; l <= top; l++) {
-      const L = LV[l], x0 = L.rect[0] - 0.16, x1 = X + 0.16, z1 = L.front + 0.14; // 楼板连着前沿的栏杆
+      const L = LV[l], x0 = L.rect[0] - 0.16, x1 = L.rect[1] + 0.16, z1 = L.front + 0.14, BACK = L.rect[2], { area } = P.floors[l]; // 楼板连着前沿的栏杆
+      if (!Array.isArray(area)) { // 边是弯的：身子前中后三处，离板子的边有多远
+        const slab = L.y - 0.24 < hi && L.y + 0.04 > lo, rail = L.y < hi && L.y + 0.84 > lo; if (slab || rail) for (const s of [-1, 0, 1]) { const d = depthIn(area, R.x + hx * s, R.z + hz * s); if ((slab && d > -r - 0.16) || (rail && abs(d) < r + 0.1)) return true; } continue;
+      }
       if (box((x0 + x1) / 2, (BACK + z1) / 2, 0, (x1 - x0) / 2, (z1 - BACK) / 2, L.y - 0.24, L.y + 0.04, R.y + 0.12)) return true; if (box((x0 + x1) / 2, L.front, 0, (x1 - x0) / 2, 0.1, L.y, L.y + 0.84)) return true;
     }
-    for (const q of keepOf(1, this.lvs)) if (q.key === 'strip' || q.key === 'post') { const [a, b, c, d] = q.rect; if (box((a + b) / 2, (c + d) / 2, 0, (b - a) / 2, (d - c) / 2, 4, 8)) return true; }
-    if (R.z < LV[top].front + 0.55 + r) for (let l = top; l >= 0; l--) if (R.y > LV[l].y) return R.y + 0.12 + m * 0.3 > LV[l].y + ceiling(l, R.x, R.z - r, this.lvs) && R.y < LV[l].y + 9;
+    for (let l = 0; l <= top; l++) for (const q of P.zonesOf(l, this.lvs)) if (q.solid) { const { y } = LV[l]; if (q.rect) { const [a, b, c, d] = q.rect; if (box((a + b) / 2, (c + d) / 2, 0, (b - a) / 2, (d - c) / 2, y, y + 4)) return true; } else if (q.disc && y < hi && y + 4 > lo && [-1, 0, 1].some((s) => hypot(R.x + hx * s - q.disc[0], R.z + hz * s - q.disc[1]) < q.disc[2] + r)) return true; }
+    if (R.z < LV[top].front + 0.55 + r) for (let l = top; l >= 0; l--) if (R.y > LV[l].y) return R.y + 0.12 + m * 0.3 > LV[l].y + P.ceiling(l, R.x, R.z - r, this.lvs) && R.y < LV[l].y + 9;
     return false;
   },
 
@@ -144,15 +146,15 @@ export const hands = {
     if (!this.pool) { if (!H) return; const m = (this.pool = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ map: blob(), color: 0x3b1c0c, transparent: true, opacity: 0, depthWrite: false }))); m.rotation.x = -PI / 2; m.renderOrder = 2; this.scene.add(m); }
     const m = this.pool, s = H?.spot, k = H?.p.k || 1; let want = 0;
     if (H && s) {
-      if (!H.pooled) { H.pooled = true; m.position.set(s.x, 0, s.z); } const e = 1 - exp(-dt * 16), up = clamp((H.p.c.y - yOf(s.lv)) / (HOVER * this.unit), 0, 1.5);
-      m.position.x += (s.x - m.position.x) * e; m.position.z += (s.z - m.position.z) * e; m.position.y = yOf(s.lv) + 0.05; const h = H.p.h, w = (1.15 + 0.35 * up) * k; m.rotation.z = h; m.scale.set(w * 0.95, w * 1.55, 1); want = H.done ? 0 : (0.62 - 0.2 * up) * min(1, H.w * 1.4);
+      if (!H.pooled) { H.pooled = true; m.position.set(s.x, 0, s.z); } const e = 1 - exp(-dt * 16), up = clamp((H.p.c.y - this.yOf(s.lv)) / (HOVER * this.unit), 0, 1.5);
+      m.position.x += (s.x - m.position.x) * e; m.position.z += (s.z - m.position.z) * e; m.position.y = this.yOf(s.lv) + 0.05; const h = H.p.h, w = (1.15 + 0.35 * up) * k; m.rotation.z = h; m.scale.set(w * 0.95, w * 1.55, 1); want = H.done ? 0 : (0.62 - 0.2 * up) * min(1, H.w * 1.4);
     }
     m.material.opacity += (want - m.material.opacity) * (1 - exp(-dt * 12)); m.visible = m.material.opacity > 0.01;
     // 用完的布兜抽走
     for (const g of this.slings || []) if (g.gone) { g.dispose(); this.slings = this.slings.filter((q) => q !== g); }
   },
   // 给界面用：每件亮着的家具在屏幕哪儿、写什么字、是不是正指着
-  handSigns() { const H = this.hand; if (!H || H.drop || !H.held) return []; return H.targets.filter((t) => t.f.group.visible && !this.onlyFloor(t.f.lv || 0)).map((t) => { const { f } = t, [x, y] = this.screen(V.set(f.x, yOf(f.lv) + min(f.tall, 2.2) + 0.12, f.z)); return { x, y, key: this.items.indexOf(f), word: t.word, hot: H.item === f, full: this.fullUp(H.p, t) }; }); },
+  handSigns() { const H = this.hand; if (!H || H.drop || !H.held) return []; return H.targets.filter((t) => t.f.group.visible && !this.onlyFloor(t.f.lv || 0)).map((t) => { const { f } = t, [x, y] = this.screen(V.set(f.x, this.yOf(f.lv) + min(f.tall, 2.2) + 0.12, f.z)); return { x, y, key: this.items.indexOf(f), word: t.word, hot: H.item === f, full: this.fullUp(H.p, t) }; }); },
   fullUp(p, { f, act }) { const L = f.spots.filter((s) => s.act === act && this.usable(f, s)); return !!L.length && L.every((s) => (s.seats || [0]).every((_, i) => s.taken[i] && s.taken[i] !== p)); },
 };
 
@@ -184,13 +186,13 @@ export const handled = {
       if (kick > 0) kick -= dt; const q = kick > 0 ? (0.22 + 0.78 * need) * min(1, kick * 5) : 0; hang.kick += (q - hang.kick) * min(1, dt * 9); this.bendTo = 0.34 * hang.kick * sin(t0 * 8.5); this.unbend = 8;
       a.sniff = kick > 0 ? 1 : 0.5; a.fold = 0.42 * need * (kick > 0 ? 1 : 0.5); rig.lookYaw += (0.02 * need + 0.006) * sin(t0 * 2.3) * dt * 60 * 0.4;
       this.shutTo = sleepy ? 0.86 : calm > 0.6 && !H.item ? 0.3 + 0.25 * smooth(1.5, 4, t0) * (0.6 + 0.4 * sin(t0 * 0.7)) : 0; if (calm > 0.6 && !sleepy && t0 > 3 && t0 % 5.5 < 1) { a.boggle = true; this.shutTo = 0.1; }
-      this.lookAt = H.item ? { x: H.item.x, y: yOf(H.item.lv) + 0.5, z: H.item.z } : kick > 0 ? null : t0 % 7 < 3.2 ? home.eye() : null;
+      this.lookAt = H.item ? { x: H.item.x, y: home.yOf(H.item.lv) + 0.5, z: H.item.z } : kick > 0 ? null : t0 % 7 < 3.2 ? home.eye() : null;
       this.status = H.item ? (sleepy ? '迷迷糊糊地被你托着' : '伸着鼻子闻那边') : sleepy ? '睡眼惺忪地被你托着' : need > 0.6 ? '有点认生，在布兜里扭来扭去' : calm > 0.6 ? '趴在布兜里，脚丫都垂下来了' : '被你托着，四处张望';
     };
     try {
       rig.setPose(calm < 0.34 && !sleepy ? 'heldShy' : 'held', 7); this.say('rustle', 0.35); this.twitch = 0.4;
       // 布先从肚子底下抽过去兜好，再往上提；脚能多踩一会儿就多踩一会儿
-      const from = H.from, wheel = from?.s.wheel && toWorld(from.f, u, ...from.s.from), y = this.c.y, x = this.c.x, z = this.c.z, base = home.under(x, z, y + 0.3), y1 = max(base + HOVER * u, from ? yOf(from.f.lv) + (wheel ? 0 : min(from.f.tall, 1.75 * u)) + 0.14 : 0), T = 0.5 + 0.16 * max(0, y1 - y - 1);
+      const from = H.from, wheel = from?.s.wheel && toWorld(from.f, u, ...from.s.from), y = this.c.y, x = this.c.x, z = this.c.z, base = home.under(x, z, y + 0.3), y1 = max(base + HOVER * u, from ? home.yOf(from.f.lv) + (wheel ? 0 : min(from.f.tall, 1.75 * u)) + 0.14 : 0), T = 0.5 + 0.16 * max(0, y1 - y - 1);
       for (let t = 0; t < T + 0.12;) {
         const dt = yield; t += dt; H.w = min(1, t / 0.24); const e = ease(clamp((t - 0.1) / T, 0, 1)), g = wheel ? ease(clamp((t - 0.05) / (T * 0.6), 0, 1)) : 0, q = wheel ? ease(clamp((t - T * 0.45) / (T * 0.6), 0, 1)) : e;
         R.set(x + (wheel ? wheel.x - x : 0) * g, y + H.reach + (wheel ? 0.12 * g : 0) + (y1 - y) * q + 0.06 * k * sin(q * PI), z + (wheel ? wheel.z - z : 0) * g); swing(dt); hang.w = smooth(0.1, 0.45, (this.c.y - y) / k); a.air = smooth(0.09, 0.3, (this.c.y - y) / k); a.floor = a.air < 1 ? y - this.c.y : 0;
@@ -230,7 +232,7 @@ export const handled = {
   // 放在空地上：抖抖毛，看你一眼，接着做自己的事
   *putDown(H) {
     this.doing = 'home'; this.status = '抖了抖毛'; if (H.sleepy) { this.rig.setPose('crouch', 4); this.shutTo = 0.5; yield* this.wait(0.8); this.shutTo = undefined; return yield* this.stretch(); }
-    yield* this.wait(0.18); yield* this.shakeOff(0.75); this.tell('carry', {}); this.rig.setPose('sniff', 5); this.action.sniff = 1; if (this.bond >= 2) { this.status = '回头看你'; this.lookAt = this.home.eye(); } else this.status = '闻闻这是哪儿'; yield* this.wait(range(0.9, 1.6)); this.lookAt = null; this.action.sniff = undefined; this.rig.setPose('stand', 6); yield* this.wait(0.25);
+    yield* this.wait(0.18); yield* this.shakeOff(0.75); this.tell('carry', {}); this.rig.setPose('sniff', 5); this.action.sniff = 1; if (this.bond >= 2) { this.status = '回头看你'; this.lookAt = this.home.eye(); } else this.status = '闻闻这是哪儿'; yield* this.wait(range(0.9, 1.6)); this.lookAt = null; this.action.sniff = undefined; this.rig.setPose('stand', 6); yield* this.wait(0.25); this.soon(this.nature.react.put); // 放下以后头一件事，各有各的
   },
   // 送到家具跟前：从门口自己进去。只认这一件
   *sent(f, act, H) {

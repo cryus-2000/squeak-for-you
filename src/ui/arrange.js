@@ -1,6 +1,7 @@
 // “帮我摆”：给家里现有的家具找一套摆得下、路都通、看着也顺眼的位置
 import { DEFAULTS } from '../home/furniture.js';
 import { KITS } from '../home/levels.js';
+import { presetOf } from '../home/here.js';
 
 const { abs, max, min, random, round, PI, hypot } = Math;
 // 高的靠后墙和左墙，不挡视线；矮的放前面和中间
@@ -11,28 +12,28 @@ const ORDER = ['house', 'shelf', 'wheel', 'hammock', 'mushroom', 'teapot', 'box'
 const facing = (home) => (home.lvs > 1 ? 0.34 : 0.42 + (innerWidth / innerHeight < 0.85 ? 0.95 : 0));
 
 // 新买的一件在 lv 层没地方放：挪挪这层别的。成了返回那件家具，不成一切照旧
-export function squeeze(home, key, lv = 0) {
+export function squeeze(home, key, lv = 0, most) {
   const f = home.place({ key, x: 0, z: 0, r: 0, ...(lv ? { lv } : {}) });
-  if (fitIn(home, f, lv)) return f;
+  if (fitIn(home, f, lv, most)) return f;
   home.remove(f); return null;
 }
-// 给 f 在 lv 层腾个地方：先试着只挪一件，不行这层整个重摆。成了返回 true，不成一切照旧
-export function fitIn(home, f, lv = 0, budget = 900) {
-  const from = { x: f.x, z: f.z, r: f.r, lv: f.lv }, began = performance.now(); f.lv = lv || undefined; f.top = null;
-  const old = home.on(lv).filter((q) => q !== f).map((q) => [q, q.x, q.z, q.r]), area = (q) => { const a = home.footprint(q); return a.w * a.d; };
+// 给 f 在 lv 层腾个地方：先试着只挪一件，不行这层整个重摆。成了返回 true，不成一切照旧。most：最多找这么久（毫秒），她在等着
+export function fitIn(home, f, lv = 0, most = 1500) {
+  const from = { x: f.x, z: f.z, r: f.r, lv: f.lv }, began = performance.now(), until = began + most; f.lv = lv || undefined; f.top = null;
+  const old = home.loose(lv).filter((q) => q !== f).map((q) => [q, q.x, q.z, q.r]), area = (q) => { const a = home.footprint(q); return a.w * a.d; };
   const back = () => { for (const [q, x, z, r] of old) { Object.assign(q, { x, z, r }); home.sync(q); } };
   for (const [q] of [...old].sort((a, b) => area(a[0]) - area(b[0]))) {
-    if (performance.now() - began > budget) break;
-    if (arrange(home, { lv, stay: old.filter((o) => o[0] !== q).map((o) => o[0]), budget: 160, all: true })) return true;
+    if (performance.now() - began > most * 0.6) break;
+    if (arrange(home, { lv, stay: old.filter((o) => o[0] !== q).map((o) => o[0]), budget: 160, all: true, until })) return true;
     back();
   }
-  if (arrange(home, { lv, budget, all: true })) return true;
+  if (arrange(home, { lv, budget: most * 0.6, all: true, until })) return true;
   back(); Object.assign(f, from); home.sync(f); home.refresh(); return false;
 }
 
 // 楼梯口挡着，一层楼整个重摆来腾，一件都不收。成了返回 true，不成一切照旧
 export function clearDoor(home, budget = 900) {
-  const old = home.items.map((f) => [f, f.x, f.z, f.r]), shut = home.shut; home.shut = true;
+  const old = home.items.filter((f) => !f.fixed).map((f) => [f, f.x, f.z, f.r]), shut = home.shut; home.shut = true;
   try { if (arrange(home, { all: true, budget })) return true; } finally { home.shut = shut; }
   for (const [f, x, z, r] of old) { Object.assign(f, { x, z, r }); home.sync(f); } home.refresh(); return false;
 }
@@ -42,14 +43,14 @@ export function arrange(home, how = {}) {
   const was = home.lvs; if (home.shut) home.lvs = max(2, was);
   try { return lay(home, how); } finally { if (home.lvs !== was) { home.lvs = was; home.refresh(); } }
 }
-function lay(home, { fresh = true, budget = 650, stay = null, all: every = false, lv = 0 }) {
-  const all = [...home.on(lv)], others = home.items.filter((f) => !all.includes(f)), was = all.map((f) => [f.x, f.z, f.r]);
+function lay(home, { fresh = true, budget = 650, stay = null, all: every = false, lv = 0, until = Infinity }) { // until：到这一刻怎么都得停
+  const all = home.loose(lv), others = home.items.filter((f) => !all.includes(f)), was = all.map((f) => [f.x, f.z, f.r]);
   const [x0, x1, z0, z1] = home.rect(lv), W = x1 - x0, D = z1 - z0, mz = (z0 + z1) / 2, began = performance.now();
   const size = (f) => home.footprint(f), az = facing(home);
   let best = null;
 
   const spots = (f, wild) => {
-    const out = [], tall = TALL[f.key] || 0, mouth = f.key === 'wheel' && f.def.spots[0].from; // 跑轮敞着的那面要让人看得见
+    const out = [], down = home.on(lv).map((o) => [o, size(o)]), tall = TALL[f.key] || 0, mouth = f.key === 'wheel' && f.def.spots[0].from; // 跑轮敞着的那面要让人看得见
     for (let r = 0; r < 4; r++) {
       f.r = r;
       const a = size(f);
@@ -60,12 +61,13 @@ function lay(home, { fresh = true, budget = 650, stay = null, all: every = false
         let c = tall ? tall * (min(back, left) * 0.9 + behind * 0.6 + (mouth ? 22 * (1 - Math.cos(az - Math.atan2(...mouth) - (r * PI) / 2)) : r > 1 ? 4 : 0)) : 0;
         if (!tall) c += 0.35 * max(0, mz - z) + (f.key === 'bottle' ? behind * 3 + (r === 3 ? 0 : 0.8) : f.key === 'bowl' ? 0.25 * hypot(x - W * 0.15, z - D * 0.18) + (edge < 0.5 ? 1 : 0) : edge * 0.45 + (r > 1 ? 0.5 : 0));
         c += home.tight(f, x, z);
-        for (const o of home.on(lv)) { const b = size(o), gap = max(abs(x - o.x) - a.w - b.w, abs(z - o.z) - a.d - b.d); if (gap < -0.01) { c = 1e9; break; } c += gap < 1.2 ? (1.2 - gap) * 0.9 : 0; }
+        for (const [o, b] of down) { const gap = max(abs(x - o.x) - a.w - b.w, abs(z - o.z) - a.d - b.d); if (gap < -0.01) { c = 1e9; break; } c += gap < 1.2 ? (1.2 - gap) * 0.9 : 0; }
         if (c < 1e8) out.push([c + random() * wild, r, x, z]);
       }
     }
     return out.sort((p, q) => p[0] - q[0]);
   };
+  const late = () => { const t = performance.now(); return t > until || t - began > budget * (stay || best ? 2 : 5); }; // 机器慢、一种都还没摆成的时候多等一会儿，不然会说摆不下
   const put = (f, r, x, z) => { f.r = r; f.x = x; f.z = z; f.a = (r * PI) / 2; };
   const attempt = (wild, preset) => {
     home.items = [...others, ...(stay || [])];
@@ -81,25 +83,25 @@ function lay(home, { fresh = true, budget = 650, stay = null, all: every = false
     }
     const out = [];
     for (const f of left) {
-      const c = spots(f, wild);
+      const c = spots(f, wild), rest = home.deck(lv, home.on(lv), 0.25); // 先摆下的那些不动，它们那份地图只画一回
       home.items.push(f);
       let ok = false;
       for (let n = 0, step = 1; n < c.length && n < 160; n += step) {
         const [q, r, x, z] = c[n];
         put(f, r, x, z);
-        if (!home.problem(f)) { cost += q; ok = true; break; }
+        if (!home.problem(f, rest)) { cost += q; ok = true; break; }
+        if (late()) return null;
         if (n > 20) step = 5;
       }
       if (!ok) { home.items.pop(); out.push(f); if (f.def.keep || every) return null; }
-      if (performance.now() - began > budget * (stay || best ? 2 : 5)) return null; // 机器慢、一种都还没摆成的时候多等一会儿，不然会说摆不下
     }
-    return { cost: cost + out.length * 100, out, places: home.on(lv).map((f) => [f, f.x, f.z, f.r]) };
+    return { cost: cost + out.length * 100, out, places: home.loose(lv).map((f) => [f, f.x, f.z, f.r]) };
   };
 
   const fit = home.data.solo ? home.unit / 0.9 : 1;
-  const preset = lv ? KITS[lv] : DEFAULTS[home.data.solo ? 'hamster' : 'rats'].map((p) => ({ ...p, x: round(p.x * fit * 4) / 4, z: round(p.z * fit * 4) / 4 }));
+  const preset = presetOf(home, lv) || (lv ? KITS[lv] : DEFAULTS[home.data.solo ? 'hamster' : 'rats'].map((p) => ({ ...p, x: round(p.x * fit * 4) / 4, z: round(p.z * fit * 4) / 4 })));
   if (!fresh) best = attempt(0, preset);
-  for (let n = 0; n < 40 && performance.now() - began < budget * (stay || best || n > 5 ? 1 : 4); n++) {
+  for (let n = 0; n < 40 && performance.now() < until && performance.now() - began < budget * (stay || best || n > 5 ? 1 : 4); n++) {
     const t = attempt(1.2 + n * 0.25);
     if (t && (!best || t.cost < best.cost || (t.out.length < best.out.length))) best = t;
     if (best && !best.out.length && (n >= 5 || stay)) break;

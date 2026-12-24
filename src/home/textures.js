@@ -36,24 +36,6 @@ export function wood(base, line, repeat = [1, 1], planks = 1) {
   }, repeat);
 }
 
-// 木屑/纸屑垫料
-export function bedding(repeat, tones = ['#f4e3c1', '#ead2a5', '#fbf0d9', '#dcbf8d', '#f0dab2']) {
-  return canvas(1024, 1024, (g, w, h) => {
-    g.fillStyle = '#d5b888'; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 9000; i++) {
-      const x = rnd() * w, y = rnd() * h, l = 9 + rnd() * 24, t = 3 + rnd() * 6, a = rnd() * 6.3;
-      for (const ox of [0, x > w - 40 ? -w : x < 40 ? w : null]) for (const oy of [0, y > h - 40 ? -h : y < 40 ? h : null]) {
-        if (ox === null || oy === null) continue;
-        g.save(); g.translate(x + ox, y + oy); g.rotate(a);
-        g.fillStyle = 'rgba(110,70,30,.28)'; g.beginPath(); g.ellipse(1.5, 2.5, l / 2, t / 2, 0, 0, 7); g.fill();
-        g.fillStyle = tones[i % tones.length]; g.beginPath(); g.ellipse(0, 0, l / 2, t / 2, 0, 0, 7); g.fill();
-        g.strokeStyle = 'rgba(160,110,60,.25)'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(-l * 0.4, 0); g.lineTo(l * 0.4, 0); g.stroke();
-        g.restore();
-      }
-    }
-  }, repeat);
-}
-
 // 绒布：短短一层绒，摸过的地方深浅不一，没有线圈
 export function plush(base, repeat = [2, 2]) {
   return canvas(512, 512, (g, w, h) => {

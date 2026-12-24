@@ -21,7 +21,9 @@ const js = esbuild.buildSync({
   legalComments: 'none',
   loader: { '.webp': 'dataurl', '.mp3': 'dataurl', '.ogg': 'dataurl' },
 }).outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
-const css = esbuild.transformSync(read('src/style.css'), { loader: 'css', minify: !dev, charset: 'utf8' }).code;
+// 各处自己的样式放在 src/css/，按名字接在后面
+const more = fs.existsSync(path.join(__dirname, 'src/css')) ? fs.readdirSync(path.join(__dirname, 'src/css')).filter((f) => f.endsWith('.css')).sort().map((f) => read(`src/css/${f}`)).join('\n') : '';
+const css = esbuild.transformSync(`${read('src/style.css')}\n${more}`, { loader: 'css', minify: !dev, charset: 'utf8' }).code;
 const title = require('./src/title.cjs');
 const license = read('node_modules/three/LICENSE').replace(/--/g, '- -');
 

@@ -2,7 +2,6 @@
 // 谁都不用通知它：每帧看一眼 care，少了就慢慢少，忽然多了就演一遍添粮 / 换水。
 import { BufferGeometry, CapsuleGeometry, Color, Float32BufferAttribute, InstancedMesh, MeshPhysicalMaterial, MeshStandardMaterial, Object3D, Quaternion, SphereGeometry, TorusGeometry, Vector3 } from 'three';
 import { add, materials } from './furniture.js';
-import { yOf } from './decks.js';
 import { toWorld } from './nav.js';
 import { batch } from './util.js';
 
@@ -101,7 +100,7 @@ export const feeding = {
       list.push({ out: s, p: s, slot: [F.P, F.a + i], at: 0.78 + span * (0.35 + 0.6 * random()), hx: sin(a) * 0.2, hz: cos(a) * 0.2, hy: 0.3, spin: 14, roll: 0.62 });
     }
     // 罐子歪向空的那边：横着对镜头，不挡碗；旁边有高东西就换一头
-    const az = this.facing?.() ?? 0.4, tall = (s) => { const x = f.x + cos(az) * 0.7 * s, z = f.z - sin(az) * 0.7 * s; return this.items.some((o) => { if (o === f || (o.lv || 0) !== (f.lv || 0)) return false; const a = this.footprint(o); return abs(o.x - x) < a.w + 0.4 && abs(o.z - z) < a.d + 0.4; }) || abs(x) > this.size[0] / 2 - 0.3; }, side = tall(1) && !tall(-1) ? -1 : 1;
+    const az = this.facing?.() ?? 0.4, tall = (s) => { const x = f.x + cos(az) * 0.7 * s, z = f.z - sin(az) * 0.7 * s; return this.items.some((o) => { if (o === f || (o.lv || 0) !== (f.lv || 0)) return false; const a = this.footprint(o); return abs(o.x - x) < a.w + 0.4 && abs(o.z - z) < a.d + 0.4; }) || x < this.span(0)[0] + 0.3 || x > this.span(0)[1] - 0.3; }, side = tall(1) && !tall(-1) ? -1 : 1;
     const J = (this.jar = this.pantry?.lend(n / N) || null); if (J) J.rotation.y = az + (side < 0 ? PI : 0); // 就是桌上储物架里那只粮罐，倒完放回去
     F.pour = { t: J ? -0.3 : 0, n: goal, list, end: 0.78 + span, done: 0 };
     // 正埋头吃着的先退开一步，等倒完再凑上来
@@ -109,7 +108,7 @@ export const feeding = {
     this.supper(f); this.lookIn(f, F.pour.end + 1.7);
   },
   pourOn(f, F, dt) {
-    const J = F.pour, t = (J.t += dt), y0 = yOf(f.lv), u = this.unit; this.pouring = true;
+    const J = F.pour, t = (J.t += dt), y0 = this.yOf(f.lv), u = this.unit; this.pouring = true;
     if (!J.rang && t > 0.62) { J.rang = true; this.sound?.('pour', null, 0.85); }
     const show = smooth(t / 0.3) * (1 - smooth((t - J.end - 0.42) / 0.3)), tip = smooth((t - 0.28) / 0.55) * (1 - smooth((t - J.end) / 0.45)), up = 0.55 * (1 - show), j = this.jar;
     if (j) { j.visible = show > 0.01; j.position.set(f.x, y0 + (MOUTH + up) * u, f.z); j.scale.setScalar(max(0.001, u * j.userData.size * (0.35 + 0.65 * show))); const a = 1.98 * tip + (tip > 0.98 ? 0.05 * sin(t * 21) : 0); j.userData.turn.rotation.z = a; j.userData.level(smooth((t - 0.5) / 0.35) * tip, clamp((t - 0.78) / (J.end - 0.78), 0, 1)); }
