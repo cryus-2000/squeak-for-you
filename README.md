@@ -93,7 +93,7 @@
 - 小知识：二十四页。看见它们做了什么，对应的那页才上色，没翻开的写着什么时候能看到。翻开时会提一句，摸着的时候不提。
 - 怎么养：真的要养该知道的，还有游戏里省掉了什么。
 
-每章目录底下有“资料从哪来”。文字都在 `src/sim/guide.js`，改之前先对出处。
+每章目录底下有“参考文献”（GB/T 7714 的顺序编码）。文字都在 `src/sim/guide.js`，改之前先对出处。
 
 ## 新来的
 
@@ -121,7 +121,7 @@
 npm install
 npm run build   # 生成 index.html
 npm run dev     # 生成不压缩的 dev.html
-npm test        # 二十份测试：照看、瓜子、存档、小事、楼层、五种房子、摆家具、性格、存粮、过场
+npm test        # 二十五份测试：画质跟着机器走、影子省着画、照看、瓜子、存档、小事、楼层、五种房子、摆家具、性格、存粮、过场、上下跑轮、纸片
 ```
 
 代码、样式、贴图和短音效都打包进 `index.html`。发布时把 `index.html` 和 `audio/` 里的 `day.mp3`、`night.mp3`、`satie.mp3`、`CREDITS.md` 放在一起。少了哪段 mp3，页面照常玩，只是没有那段声音。直接双击 `index.html` 也能打开，窗外声和钢琴曲照样有。
@@ -131,10 +131,13 @@ npm test        # 二十份测试：照看、瓜子、存档、小事、楼层�
 | 位置 | 内容 |
 | --- | --- |
 | `src/main.js` | 渲染器、主循环、画质调节、切到后台和显卡重置的处理 |
+| `src/pace.js` | 画质走哪一档、没人动的时候少画几帧：只算账，几档的样子都写在 `LADDER` 里 |
+| `src/home/thrift.js` | 窝里省着画：不动的影子烤一张底、画的先后、着色器提前编。会动、会投影子的东西（小车那样的）标 `mesh.moves = true` |
+| `src/home/ray.js` | 一条线碰不碰得到模型，推镜头挑角度时用 |
 | `src/ui/` | 界面。`ui.js` 总管、开始界面和各个面板，`dock.js` 底下那两行和铺开的那块布，`open.js` 哪些入口现在该有，`notice.js` 顶上那条提示，`homeview.js` 和 `homebar.js` 窝里，`closeview.js` 抱出来，`lift.js` 托起来，`arrange.js` 帮我摆，`album.js` 图鉴，`thumbs.js` 商店小图，`scenes.js` 管过场什么时候放、怎么跳过，`cut.js` 接两个画面，`brush.js` 一笔一笔写的名字，`adopt.js` 再接一只，`dressing.js` 和 `scenery.js` 换样子，`houses.js` 货架里的房子，`moving.js` 换房子那一下，`goals.js` 今天的单子和小木牌，`keys.js` 键盘走动 |
 | `src/css/`、`src/ui/pic/` | 小事和房子两块的样式；房子和小空页用的小图。别的样式在 `src/style.css` |
 | `src/title.cjs` | 开始界面的标题字，一笔一笔画的，不用字体 |
-| `src/home/` | 窝：家具、走路和避让、鼠鼠的动作、互相之间的互动，`parcel.js` 是新成员的小纸箱，`house.js` 是楼板、楼梯、屋顶和看整栋的镜头，`film.js` 是过场的镜头和演法，`decks.js` 管几层楼怎么走、怎么摆，`ways.js` 管上下楼怎么让路，`carry.js` 是抱着去找家具，`hoard.js` 存粮，`pantry.js` 储物架，`desk.js` 桌上能点的本子和小盒，`plans/` 五种房子的尺寸、镜头和桌上东西的位置，`plan.js` 把它们算成窝里用的平面，`house-*.js` 是木屋以外四座的模型，`nature.js` 把性格演出来，`post.js` 桌上的小木牌，`prints.js` 小脚印，`here.js` 这会儿住的是哪种，`parlour.js` 是房子后面那间屋子 |
+| `src/home/` | 窝：家具、走路和避让、鼠鼠的动作、互相之间的互动，`parcel.js` 是新成员的小纸箱，`house.js` 是楼板、楼梯、屋顶和看整栋的镜头，`film.js` 是过场的镜头和演法，`decks.js` 管几层楼怎么走、怎么摆，`ways.js` 管上下楼怎么让路，`carry.js` 是抱着去找家具，`mount.js` 是上下跑轮的那几步，`hoard.js` 存粮，`pantry.js` 储物架，`desk.js` 桌上能点的本子和小盒，`plans/` 五种房子的尺寸、镜头和桌上东西的位置，`plan.js` 把它们算成窝里用的平面，`house-*.js` 是木屋以外四座的模型，`nature.js` 把性格演出来，`post.js` 桌上的小木牌，`prints.js` 小脚印，`here.js` 这会儿住的是哪种，`parlour.js` 是房子后面那间屋子，`paper.js` 管纸条怎么躺、怎么垂 |
 | `src/close/` | 抱出来的近景：毛、四肢、动作、背景 |
 | `src/sim/` | 数值、新来的、商品、日记和文案，不碰画面。`goals.js` 加盖的条件和小事，`houses.js` 每座房子各记各的，`nature.js` 每只的性格，`larder.js` 存粮 |
 | `src/pets.js` | 十二只鼠鼠的样子和脾气 |

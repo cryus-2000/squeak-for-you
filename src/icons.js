@@ -155,6 +155,8 @@ export const shade = (hamster) => svg(`<g stroke="none" fill="currentColor"><cir
 // 小窝里的工具、面板和特写新动作的图标
 Object.assign(ICONS, {
   wand: svg('<path d="M4 29 21 7" stroke-width="2.6"/><path d="M21 7q7 1 6 8" stroke-width="1.7"/><path d="M27 15q-5 3-3 9 5-2 3-9Z" fill="#e39a7c"/><path d="M27 15q-1 6 4 8 1-6-4-8Z" fill="#f3cf8f"/><path d="M27 15q-3 5 1 11 3-6-1-11Z" fill="#a5b985"/><circle cx="27" cy="14.5" r="2" fill="#f0bb54" stroke-width="1.5"/>'),
+  feather: svg('<path d="M7 27Q5 13 25 4q4 14-7 20-6 3-11 3Z" fill="#f0b98f"/><path d="M4 30 20 11" stroke-width="1.9"/><path d="m12 21 1-6m3 3 6-1" stroke-width="1.5"/>'),
+  glad: svg('<circle cx="7.5" cy="9" r="5" fill="#e3b083"/><circle cx="24.500" cy="9" r="5" fill="#e3b083"/><path d="M16 6q12 0 12 12 0 10-12 10T4 18Q4 6 16 6Z" fill="#f1cf9f"/><path d="M8.500 17q2.200-3 4.400 0m6.200 0q2.200-3 4.400 0"/><path d="M11.500 21.500q4.500 4.500 9 0"/><path d="M16 19.500v1.500" stroke-width="2.600"/>'),
   tissue: svg('<path d="M10 15Q8 6 13 3q3 3 6 0 5 4 3 12Z" fill="#fffaf0"/><path d="M14 13q-1-4 1-6m4 6q1-3 0-6" stroke-width="1.4"/><path d="M3 15h26v12q0 2-2 2H5q-2 0-2-2Z" fill="#e6a28a"/><path d="M8 15h16" stroke="#8f4f3c" stroke-width="3"/><path d="M8 22h4m4 0h4m4 0h1" stroke="#fff0da"/>'),
   note: svg('<path d="M6 4h20v21l-5 4H6Z" fill="#ffe9ad"/><path d="M26 25h-5v4" fill="#f0c978"/><path d="m10 11 2 2 3-4m3 2h4M10 19l2 2 3-4m3 2h4" stroke-width="1.9"/>'),
   book: svg('<path d="M7 3h17q2 0 2 2v22q0 2-2 2H7q-2 0-2-2V5q0-2 2-2Z" fill="#dc8f73"/><path d="M10 3v26" stroke-width="1.7"/><path d="M14 9h8v6h-8Z" fill="#fff3dc" stroke-width="1.6"/><path d="M21 29v-7l-2 1.500-2-1.500v7" fill="#a8b883" stroke-width="1.5"/>'),

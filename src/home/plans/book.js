@@ -47,9 +47,10 @@ export const PLAN = {
     wall(1, 2, MIDDLE.x, BACK, MIDDLE.hole[0]), wall(1, 2, MIDDLE.x, MIDDLE.hole[1], FRONT), wall(2, 4, UPPER.x, -3.45, UPPER.hole[0]), wall(2, 4, UPPER.x, UPPER.hole[1], FRONT),
     { key: 'strip', lv: 2, min: 4, solid: true, rect: [-5.52, UPPER.x, BACK, -3.45] }, { key: 'books', lv: 3, min: 4, solid: true, rect: [1.72, 3.28, BACK, -3.88] },
   ],
-  roofs: [{ min: 2, max: 2, shape: inside, y: 5.5 }, { min: 3, max: 3, shape: inside, y: 8.88 }, { min: 4, shape: inside, y: TOP }],
+  // 头一条：小院贴着书架的那一溜，小木屋的后檐会伸进一格的栏杆里，往前挪一点
+  roofs: [{ lv: [0], min: 2, shape: [-5.2, TERRACE[0], YARD[2], 1.05], y: 2.35 }, { min: 2, max: 2, shape: inside, y: 5.5 }, { min: 3, max: 3, shape: inside, y: 8.88 }, { min: 4, shape: inside, y: TOP }],
   ban: { bowl: food, bottle: food, peas: food, wheel: { 0: 'wheel', 2: 'wheel', 3: 'wheel' }, ...low },
-  need: { wheel: 3.65, shelf: 3.1, house: 1.75, box: 1.45, hammock: 2.3, bottle: 2.4, '*': 1.55 },
+  need: { wheel: 3.65, shelf: 3.1, house: 2.36, box: 1.45, hammock: 2.3, bottle: 2.4, '*': 1.55 },
   say: { wheel: '跑轮只有一格放得下', food: '吃的喝的都放在小院里', nest: '抽屉口要留着进出', keep: '过道要留着走路', low: '这里太矮了，放不下', shut: '这格还没搭上' },
   // 抽屉：小院自带的一张窝，左右各一个位子，都从中间的画册走上来，下去也走这儿
   fixtures: [{ kind: 'spot', key: 'drawer', name: '抽屉窝', lv: 0, min: 2, x: 0, z: 0, a: 0, spots: [{ act: 'strips', also: 'sleep', from: [LEAN.x, 6.15], seats: NESTS.map(([x, z], i) => [x, DRAWER.fill, z - 0.4, i ? PI / 2 : -PI / 2]), ways: NESTS.map(([cx, cz], i) => nestWay(cx, cz, i ? -1 : 1)) }] }],

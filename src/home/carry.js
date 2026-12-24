@@ -40,7 +40,7 @@ export const hands = {
     H.targets = this.items.map((f) => ({ f, act: this.actOf(p, f) })).filter((t) => t.act).map((t) => ({ ...t, word: WORDS[t.act] || '去看看' }));
     for (const t of H.targets) this.kindle(t.f);
     H.sling = new Sling(p.pet); H.sling.group.visible = false; this.scene.add(H.sling.group); this.slings = [...(this.slings || []), H.sling];
-    for (const q of this.pets) if (q !== p && !q.asleep && hypot(q.c.x - p.c.x, q.c.z - p.c.z) < 5) q.hear(p.c.x, p.c.z, 1.2, random() * 0.4, 2);
+    for (const q of this.pets) if (q !== p && !q.asleep && q.lv === p.lv && hypot(q.c.x - p.c.x, q.c.z - p.c.z) < 5) q.hear(p.c.x, p.c.z, 1.2, random() * 0.4, 2);
     return true;
   },
   moveHand(px, py) { const H = this.hand; if (!H || H.drop) return; const d = hypot(px - H.px, py - H.py); H.px = px; H.py = py; H.travel = (H.travel || 0) + d; const q = exp(-d / 80), y = H.touch ? -H.lead : 0; H.slip.x *= q; H.slip.y = y + (H.slip.y - y) * q; },
@@ -162,6 +162,7 @@ const smooth = (a, b, x) => ease(clamp((x - a) / (b - a), 0, 1));
 export const handled = {
   // 手里的事一下子放下，换成被托着。和 evict 一样收拾干净，只是身子留在原地
   pickUp(gen) {
+    if (this.mode === 'wheel' && this.speed > 0.1) this.home.coast(this.wheeling.spin, this.speed / this.cup.R); // 跑着就被托走了，轮子自己再转一会儿
     this.unfond(); this.busy = false; this.queue = null; this.script.return(); this.halt(); this.release(); this.inside = null; this.shed = this.graze = null; this.wheeling = this.cup = null; this.link = this.wake = this.bound = this.lean = this.gaze = this.earsTo = null; this.denned = false; this.held = this.errand = null; this.tidy(); this.action.air = 0;
     this.script = gen; this.doing = 'held'; this.status = '被你托起来了'; this.lived = 0; this.busy = true;
   },

@@ -144,7 +144,7 @@ const tests = {
   },
   '文案：干净，不带名字，不重样'() {
     const all = []; (function walk(v) { if (typeof v === 'string') all.push(v); else if (v && typeof v === 'object') Object.values(v).forEach(walk); })([G.GOAL_SAY, G.MORE_SAY, G.SIGN_SAY, G.DID, G.PRINT_SAY, G.NEWS, G.NEAR, copy.TASKS]);
-    for (const t of all) { assert(!/治愈|温馨|陪伴|每一天|！|手心|守护|美好|小确幸|萌|解锁|任务|目标|奖励|完成|\p{Extended_Pictographic}/u.test(t), t); for (const p of PETS.slice(0, 12)) assert(!t.includes(p.name), t); } const long = all.filter((t) => t.length > 8); assert.equal(new Set(long).size, long.length, long.find((t, i) => long.indexOf(t) !== i)); assert.deepEqual(Object.keys(G.SIGN_SAY).sort(), KEYS.flat().sort());
+    for (const t of all) { assert(!/治愈|温馨|陪伴|每一天|手心|守护|美好|小确幸|萌|解锁|任务|目标|奖励|完成|\p{Extended_Pictographic}/u.test(t), t); for (const p of PETS.slice(0, 12)) assert(!t.includes(p.name), t); } assert(all.filter((t) => t.includes('！')).length <= all.length * 0.1); const long = all.filter((t) => t.length > 8); assert.equal(new Set(long).size, long.length, long.find((t, i) => long.indexOf(t) !== i)); assert.deepEqual(Object.keys(G.SIGN_SAY).sort(), KEYS.flat().sort());
   },
 };
 module.exports = tests;

@@ -34,6 +34,7 @@ export const PLAN = {
   ],
   door: { x: -4.98, z: 4.05 },
   zones: [
+    { key: 'pot', lv: 0, solid: true, say: 'pot', disc: [-7, -4.25, 0.5] }, // 左后角那盆藤
     { key: 'door', lv: 0, min: 2, rect: [-7.5, -4.75, 3.4, 4.75] }, { key: 'strip', lv: 0, min: 2, rect: [-7.5, -6.1, -2.65, 3.4], solid: true }, { key: 'post', lv: 0, min: 2, rect: [1.3, 1.5, 0.45, 0.65], solid: true }, { key: 'post', lv: 0, min: 2, rect: [-4.7, -4.5, 0.45, 0.65], solid: true },
     { key: 'lane', lv: 0, min: 2, rect: [-6.1, -3.8, 1.9, 3.4] },
     { key: 'landing', lv: 1, min: 2, rect: [-7.5, -4.9, -4.75, -2.4] }, { key: 'strip', lv: 1, min: 3, rect: [-2.6, 2.7, -4.75, -3.45], solid: true }, { key: 'foot', lv: 1, min: 3, rect: [-3.9, -2.5, -4.75, -2.25] }, { key: 'post', lv: 1, min: 3, rect: [-0.5, -0.3, -0.55, -0.35], solid: true },
@@ -42,7 +43,7 @@ export const PLAN = {
   roofs: [{ y: (x, z, n) => springOf(n) + arch(x) }], // 一层的时候玻璃顶也在
   ban: { bowl: food, bottle: food, peas: food, wheel: { 1: 'wheel', 2: 'wheel' }, shelf: { 2: 'low' } },
   need: { shelf: 3.1, wheel: 3.7, hammock: 1.85 }, needIn: 0.12,
-  say: { wheel: '跑轮太重，只能放在花圃', food: '吃的喝的都放在花圃', keep: '坡道口要留着走路', low: '头顶太矮了，放不下', shut: '这层收起来了', fixed: '这是花房自带的，搬不走' },
+  say: { wheel: '跑轮太重，只能放在花圃', food: '吃的喝的都放在花圃', keep: '坡道口要留着走路', pot: '这儿有一盆藤', low: '头顶太矮了，放不下', shut: '这层收起来了', fixed: '这是花房自带的，搬不走' },
   fixtures: [{ kind: 'piece', key: 'plot', lv: 0, x: -1.25, z: 3.5, r: 2 }, { kind: 'piece', key: 'herbs', lv: 0, x: 4.5, z: 4, r: 2 }], // 尺寸和落点在 furniture.js 的 CATALOG，标 fixed，不卖、不收、不进存档
   kits: [
     [{ key: 'house', x: -4.25, z: -3.25, r: 0 }, { key: 'hammock', x: -0.25, z: -3.25, r: 0 }, { key: 'wheel', x: 5.25, z: -3.5, r: 0 }, { key: 'bowl', x: 3.75, z: -0.75, r: 0 }, { key: 'bottle', x: 2.5, z: -4, r: 0 }],

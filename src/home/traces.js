@@ -1,8 +1,9 @@
 // 过日子留下的痕迹：纸巾窝越铺越厚、树枝越啃越短、纸箱多了牙印、土盆刨得坑坑洼洼、豌豆捞一颗少一颗、谷穗吃秃、地上的瓜子壳。
 // 量记在那件家具身上（nest、worn，随布置一起存），地上的记在 marks 里。画面只照着这几个数画，所以刷新以后还是老样子。
-import { BufferGeometry, CatmullRomCurve3, Color, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, Path, PlaneGeometry, Quaternion, Shape, SphereGeometry, Vector2, Vector3 } from 'three';
+import { BufferGeometry, CatmullRomCurve3, Color, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, Path, Shape, SphereGeometry, Vector2, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { materials } from './furniture.js';
+import { NU, NV, PIECE, grid, heapOf, shade, tend } from './paper.js';
 import { batch } from './util.js';
 
 const { sin, cos, min, max, abs, hypot, PI, floor, round, exp, sqrt, sign } = Math;
@@ -12,51 +13,50 @@ const dice = (n) => { const q = sin(n * 127.1 + 11.7) * 43758.5453; return q - f
 export const NEST = 36, HUSKS = 28;
 // 用到头是多少下。树枝、豌豆、谷穗会换新的，纸箱的牙印一直在
 export const WORN = { chew: 36, box: 20, dig: 40, sand: 40, peas: 7, millet: 14 };
-const O = new Object3D(), C = new Color(), V = new Vector3(), Q = new Quaternion(), HIDE = new Matrix4().makeScale(0, 0, 0);
+const O = new Object3D(), C = new Color(), HIDE = new Matrix4().makeScale(0, 0, 0);
 let kit;
 function supplies() {
   if (kit) return kit; const M = materials(), std = (o) => new MeshStandardMaterial({ roughness: 1, ...o });
-  // 撕下来的一条纸巾：两头卷一点，中间拱着
-  const strip = new PlaneGeometry(0.78, 0.2, 12, 2); strip.rotateX(-PI / 2);
-  { const p = strip.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setXYZ(i, x * 0.94, 0.045 * sin(x * 10 + 0.6) + 0.05 * (x / 0.39) ** 2 + 0.03 * sin(z * 16 + x * 7), z * (1 + 0.25 * sin(x * 13)) + 0.05 * sin(x * 6)); } strip.computeVertexNormals(); }
   const husk = new SphereGeometry(1, 10, 5, 0, PI * 2, 0, PI / 2); husk.scale(0.036, 0.02, 0.078); // 半个瓜子壳
   const crumb = new SphereGeometry(1, 5, 3); crumb.scale(0.034, 0.014, 0.022);
-  return (kit = { M, strip, husk, crumb, tissue: std({ side: DoubleSide }), shell: std({ side: DoubleSide }), bit: std({}), pale: std({ color: 0xd9ac74, roughness: 0.9 }) });
+  const K = (kit = { M, husk, crumb, tissue: std({ side: DoubleSide, vertexColors: true }), shell: std({ side: DoubleSide }), bit: std({}), pale: std({ color: 0xd9ac74, roughness: 0.9 }) }); K.tissue.userData.thin = true; return K; // 纸是软的，尾巴不拿它当家具的面
 }
 const many = (geo, mat, n) => { const m = batch(new InstancedMesh(geo, mat, n)); m.receiveShadow = true; m.frustumCulled = false; m.raycast = () => {}; for (let i = 0; i < n; i++) { m.setMatrixAt(i, HIDE); m.setColorAt(i, C.set(0xffffff)); } return m; };
 const putAt = (m, i, x, y, z, rx, ry, rz, s = 1) => { O.position.set(x, y, z); O.rotation.set(rx, ry, rz, 'YXZ'); O.scale.setScalar(max(1e-4, s)); O.updateMatrix(); m.setMatrixAt(i, O.matrix); };
 const matrix = (x, y, z, a, b, c) => { O.position.set(x, y, z); O.rotation.set(a, b, c, 'XYZ'); O.scale.setScalar(1); O.updateMatrix(); return O.matrix; };
 const plain = (uv) => { for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.35, uv.getY(i) * 0.35); }; // 木纹按真实尺寸铺
 
-// —— 纸巾窝 ——  第 i 条放哪儿：[x, y, z, 前倾, 朝向, 侧倾, 大小, 贴着圈沿往外翻多少]。先铺底，再往四边堆，多了从门口、窗洞、窝边溢出来
+// —— 纸巾窝 ——  第 i 条想放哪儿。真正的高低、弯到什么样，是 paper.js 照着家具的面量出来的；放不下的会自己往旁边挪一点
+// x、z、ry 朝向、s 大小；heap、lift 四边慢慢堆高；slip 沿着圈滑一点再试；over 搭在窗台上。先铺底，再往四边堆，多了从门口、窗洞、窝边溢出来
 const LAY = {
   house(i) {
-    const a = dice(i), b = dice(i + 50), c = dice(i + 90), k = i % 4, n = floor(i / 4);
-    if (k === 1 && n < 8) return [(a - 0.5) * 0.86, 0.075 + 0.012 * n, 1.02 + 0.09 * n - 0.36 * (n > 4) + 0.1 * b, 0, a * 6, 0, 0.72]; // 门槛上露出来的
-    if (k === 3 && n < 7) { const s = n % 2 ? -1 : 1; return [s * (1.63 + 0.02 * n), 0.74 + 0.035 * (n >> 1), (a - 0.5) * 0.24, 0.35 * (b - 0.5), 0.35 * (c - 0.5), s * -(0.55 + 0.25 * b), 0.62]; } // 窗洞里搭出来的
-    const e = i * 2.4, r = 0.2 + 0.75 * a, x = sin(e) * 1.32 * r, z = cos(e) * 0.95 * r - 0.16, up = max(0, max(abs(x) / 1.4, abs(z) / 1.1) - 0.6);
-    return [x, 0.085 + 0.006 * i + up * (0.1 + 0.005 * i), z, up * -1.4 * sign(z), a * 6, up * 1.2 * sign(x), 0.85];
+    const a = dice(i), b = dice(i + 50), k = i % 4, n = floor(i / 4);
+    if (k === 1 && n < 8) return { x: (a - 0.5) * 0.36, z: 1.0 + 0.07 * n - 0.36 * (n > 4) + 0.1 * b, ry: PI / 2 + (dice(i + 20) - 0.5) * 1.5, s: 0.72, home: [0, 0.35, 0.8] }; // 门槛上露出来的
+    if (k === 3 && n < 7) return { over: n % 2 ? -1 : 1, z: (a - 0.5) * 0.15, n: n >> 1, s: 0.62 }; // 窗洞里搭出来的
+    const e = i * 2.4, r = 0.2 + 0.75 * a; return { x: sin(e) * 1.32 * r, z: cos(e) * 0.95 * r - 0.16, ry: a * 6, s: 0.85, heap: i / NEST, lift: (x, z) => 0.17 * smooth(clamp((max(abs(x) / 1.45, abs(z) / 1.15) - 0.5) * 2)) };
   },
   bed(i) {
     // 正面是进出的地方，留一个口子不堆
     const a = dice(i + 7), b = dice(i + 31), t = ((i * 0.618) % 1) * 2 - 1, g = PI + t * (PI - 0.75), k = i % 3;
-    if (k < 2) { const f = (k ? 1.9 : 1.35) + 0.35 * a + 0.1 * sin(i), r = 1.14 + 0.305 * cos(f), y = 0.24 + 0.305 * sin(f) - 0.012; return [sin(g) * r, y, cos(g) * r, 0, g + 0.5 * (b - 0.5), 0, 0.78, f - PI / 2]; } // 搭在圈沿上
-    const r = 0.62 + 0.26 * a; return [sin(g) * r, 0.17 + 0.004 * i, cos(g) * r, 0, a * 6, 0, 0.7]; // 窝里垫着的
+    if (k < 2) { const f = (k ? 1.8 : 1.35) + 0.35 * a + 0.1 * sin(i), r = 1.14 + 0.29 * cos(f); return { x: sin(g) * r, z: cos(g) * r, ry: g + (i % 4 ? 0.9 : 2.4) * (b - 0.5), s: 0.78, slip: 0.06 }; } // 搭在圈沿上
+    const r = 0.5 + 0.2 * a; return { x: sin(g) * r, z: cos(g) * r, ry: a * 6, s: 0.7 }; // 窝里垫着的
   },
 };
 const WHITE = [0xffffff, 0xfdf9f1, 0xf6f0e4, 0xffffff];
-LAY.pocket = LAY.mushroom = LAY.teapot = (i) => { const a = i * 2.4, r = 0.18 + 0.56 * ((i * 0.37) % 1), up = max(0, r - 0.5); return [cos(a) * r, 0.065 + 0.004 * i + up * 0.2, sin(a) * r * 0.8, up * -1.2 * sin(a), a * 1.7, up * 1.2 * cos(a), 0.72]; }; // 小的窝：只在里面垫一圈
+LAY.pocket = LAY.mushroom = LAY.teapot = (i) => { const a = i * 2.4, r = 0.18 + 0.56 * ((i * 0.37) % 1); return { x: cos(a) * r, z: sin(a) * r * 0.8, ry: a * 1.7, s: 0.72, heap: i / NEST, lift: (x, z) => 0.13 * smooth(clamp((hypot(x, z) - 0.5) * 2)) }; }; // 小的窝：只在里面垫一圈
 class Nest {
-  constructor(f, solo) { this.f = f; this.keep = f.key !== 'house' ? null : solo ? [0.62, -0.74, 0.62] : [0, -1.12, 0.34]; this.m = many(supplies().strip, kit.tissue, NEST); this.m.castShadow = true; f.group.add(this.m); this.pop = []; this.n = 0; }
+  constructor(f, solo) {
+    this.heap = heapOf(f, solo, LAY[f.key], f.key !== 'house' ? null : solo ? [0.62, -0.74, 0.62] : [0, -1.12, 0.34]); // 存粮的那个角不铺，不然粮就埋住了
+    supplies(); const g = grid(NU, NV, NEST), c = new Float32Array(NEST * PIECE * 3); for (let i = 0; i < NEST; i++) { C.set(WHITE[i % 4]); for (let q = 0; q < PIECE; q++) C.toArray(c, (i * PIECE + q) * 3); } g.setAttribute('color', new Float32BufferAttribute(c, 3)); g.setDrawRange(0, 0);
+    this.m = new Mesh(g, kit.tissue); this.m.castShadow = this.m.receiveShadow = true; this.m.frustumCulled = false; this.m.raycast = () => {}; f.group.add(this.m); this.pop = []; this.n = 0;
+  }
   one(i, e = 1) { // e：刚搁下的那条，从高一点的地方落稳
-    let [x, y, z, rx, ry, rz, s, lean = 0] = LAY[this.f.key](i); const h = 0.35 * (1 - e), k = s * (0.5 + 0.5 * e);
-    if (this.keep && z < 0.4) { const [a, b, r] = this.keep, d = hypot(x - a, z - b); if (d < r) { const t = d > 0.02 ? Math.atan2(z - b, x - a) : 2; x = clamp(a + cos(t) * r, -1.25, 1.25); z = clamp(b + sin(t) * r, -1.05, 1); if (hypot(x - a, z - b) < r * 0.9) { x = a - r; z = b + 0.35 * dice(i); } } } // 存粮的那个角不铺，不然粮就埋住了
-    if (lean) { O.position.set(x, y + h, z); O.quaternion.setFromAxisAngle(V.set(0, 1, 0), ry); O.quaternion.multiply(Q.setFromAxisAngle(V.set(1, 0, 0), -lean)); O.scale.setScalar(k); O.updateMatrix(); this.m.setMatrixAt(i, O.matrix); } else putAt(this.m, i, x, y + h, z, rx, ry, rz, k);
-    this.m.setColorAt(i, C.set(WHITE[i % 4]));
+    const A = this.heap.piece(i), p = this.m.geometry.attributes.position.array, o = i * PIECE * 3, mid = ((PIECE - 1) / 2) * 3, x = A[mid], z = A[mid + 2], h = 0.35 * (1 - e), k = 0.5 + 0.5 * e;
+    for (let q = 0; q < PIECE * 3; q += 3) { p[o + q] = x + (A[q] - x) * k; p[o + q + 1] = A[q + 1] + h; p[o + q + 2] = z + (A[q + 2] - z) * k; } shade(p, this.m.geometry.attributes.normal.array, NU, NV, i);
   }
   set(n) { this.n = clamp(n, 0, NEST); for (let i = 0; i < this.n; i++) this.one(i); this.done(); return this; }
   add() { const i = this.n < NEST ? this.n++ : floor(Math.random() * NEST); this.pop.push([i, 0]); this.one(i, 0); this.done(); } // 满了就把旧的翻一翻
-  done() { this.m.count = this.n; this.m.instanceMatrix.needsUpdate = this.m.instanceColor.needsUpdate = true; }
+  done() { const g = this.m.geometry; g.setDrawRange(0, this.n * NU * NV * 6); g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true; }
   step(dt) { if (!this.pop.length) return; for (const p of this.pop) { p[1] = min(1, p[1] + dt * 1.8); this.one(p[0], 1 - (1 - p[1]) ** 2); } this.pop = this.pop.filter((p) => p[1] < 1); this.done(); }
 }
 
@@ -196,6 +196,7 @@ export class Traces {
   }
   step(dt) {
     for (const f of this.home.items) { f.pile?.step(dt); f.trace?.step?.(dt); }
+    tend(this.home, dt); // 地上的纸条
     if ((this.look -= dt) < 0) { this.look = 2; this.note(); this.dirty = true; } // 家具会挪，隔两秒重新看一眼压没压着
     if (this.dirty || (this.home.lvs > 1 && this.home.room.house?.busy)) this.sweep();
   }

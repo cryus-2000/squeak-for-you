@@ -299,7 +299,7 @@ const tests = {
   },
   '文案干净'() {
     const all = []; (function walk(v) { if (typeof v === 'string') all.push(v); else if (v && typeof v === 'object') Object.values(v).forEach(walk); })({ copy, GIFTS: goods.GIFTS, pages: { ...pages, SOURCES: [] }, SAY: levels.SAY });
-    for (const t of all) assert(!/治愈|温馨|陪伴|每一天|！|袖口|手心|守护|美好|小确幸|萌|\p{Extended_Pictographic}/u.test(t), t);
+    for (const t of all) assert(!/治愈|温馨|陪伴|每一天|袖口|手心|守护|美好|小确幸|萌|\p{Extended_Pictographic}/u.test(t), t); const loud = all.filter((t) => t.includes('！')); assert(loud.length <= all.length * 0.1, `“！”太多：${loud.length} / ${all.length}`); for (const t of loud) assert(!/！.*！/.test(t), t); // 感叹号留给真高兴的时候
     const lines = all.filter((t) => t.length > 8); assert.equal(new Set(lines).size, lines.length, lines.find((t, i) => lines.indexOf(t) !== i)); copy.OWN.forEach((o, i) => { for (const [k, v] of Object.entries(o)) { assert(copy.LINES[k], k); for (const l of v) assert((Array.isArray(l) ? l[1] : l).includes(PETS[i].name), l); } });
     assert.equal(copy.OWN.length, 12); assert.equal(copy.CLOSE.length, 12); assert.equal(copy.LIKES.length, 12); return `${lines.length} 句`;
   },
@@ -411,7 +411,7 @@ const tests = {
   '隔天回来不会回回只说碗空了'() {
     const kind = (t) => Object.keys(copy.VISIT).find((k) => copy.VISIT[k].some((l) => new RegExp('^' + l.replace(/\{\w\}/g, '.{1,3}')).test(t))), at = (h) => { const n = {}; for (let k = 0; k < 200; k++) { const w = make({ ...FULL, homes: { rats: { food: 1, water: 1, clean: 1 } } }, { seed: k + 1, at: T0 }); w.sim.visit(); w.t += h * HOUR; const q = kind(w.sim.visit()); n[q] = (n[q] || 0) + 1; } return n; };
     for (const h of [20, 24, 30, 50]) { const n = at(h); assert(n.day > 60 && n.day < 140, JSON.stringify(n)); assert.equal(n.day + (n.food || 0) + (n.water || 0), 200); } for (const h of [72, 240]) assert.deepEqual(at(h), { days: 200 }); assert(!at(12).day);
-    const w = make({ ...FULL }); w.t += 72 * HOUR; assert.equal(w.sim.hello().line, '隔了 3 天，它们都在。'); const v = make({ ...FULL }); v.t += 24 * HOUR; assert.match(v.sim.hello().line, /粮碗/);
+    const w = make({ ...FULL }); w.t += 72 * HOUR; assert.equal(w.sim.hello().line, '隔了 3 天，它们都好好的。'); const v = make({ ...FULL }); v.t += 24 * HOUR; assert.match(v.sim.hello().line, /粮碗/);
   },
   '重看引导时碗是满的，就不说快空了'() {
     const s = make(null).sim; assert.match(s.guide().text, /快空了/); s.refill('rats', 'food'); s.restartGuide(); assert.equal(s.guide().id, 'refill'); assert.doesNotMatch(s.guide().text, /空/);
@@ -505,8 +505,16 @@ const tests = {
     const s = make(null).sim, b = s.book(); assert.deepEqual(b.pets[9], { i: 9, here: false, text: '还没来' }); assert.equal(b.pets.length, 12); assert.equal(b.pets[5].type, '暹罗'); assert.equal(b.pets[5].weight, '还没称过'); assert.equal(b.pets[5].likes.length, 5); assert(b.habits.filter((h) => h.later).every((h) => h.who === 'hamster')); clean(s);
     const all = () => { const q = s.book(); return JSON.stringify([q.pets.map((p) => p.facts), q.care]); }; assert.match(all(), /咱家黑豆是绝育过的公鼠/); assert.match(all(), /也不能跟大鼠住/);
     while (s.next()) { s.state.steps = 200; s.welcome(); clean(s); } assert.match(all(), /所以年糕那一身白底下/); assert.match(all(), /咱家黑豆和芋圆是绝育过的公鼠/); assert.match(all(), /所以布丁、汤圆、团子各住各的/); assert(!/\{(males|hams)\}/.test(all())); assert(s.book().habits.every((h) => !h.later));
-    s.weigh(5); assert.match(s.book().pets[5].weight, /^\d+ 克$/); assert.equal(pages.CARE[0].key, 'together'); assert(s.book().sources.every((q) => q.name && /^https:/.test(q.url)));
+    s.weigh(5); assert.match(s.book().pets[5].weight, /^\d+ 克$/); assert.equal(pages.CARE[0].key, 'together'); s.book().sources.forEach((q, i) => { assert.equal(q.n, i + 1); assert(q.text && q.link && q.note, q.url); assert.match(q.url, /^https:\/\//); assert(!/undefined|\.\.|, ,/.test(q.text), q.text); });
     assert.equal(pages.FACTS.length, 12); for (const c of pages.CARE) for (const t of c.text) assert(t.length <= 70, t); for (const h of pages.HABITS) assert(h.text.length <= 70 && h.when.length <= 20, h.key);
+  },
+  '参考文献：论文在前，著者、刊名、年份齐，网页不重复'() {
+    const S = pages.SOURCES, papers = S.filter((q) => q.doi), web = S.filter((q) => !q.doi); assert.deepEqual(S, [...papers, ...web]); assert(papers.length >= 17); const urls = S.map((q) => pages.cite(q).url); assert.equal(new Set(urls).size, urls.length);
+    for (const q of papers) { assert.match(q.by, /^[A-Z-]{2,}( [A-Z](-[A-Z])?)+(, |$)/, q.doi); assert(q.by.split(', ').length <= 4 && (q.by.split(', ').length < 4 || q.by.endsWith(', et al')), q.by); assert(q.journal && q.title && q.at, q.doi); assert(Number.isInteger(q.year) && q.year > 1900 && q.year <= 2026, q.doi); assert.match(q.doi, /^10\.\d{4,}\/\S+$/); }
+    for (const q of web) { assert(q.by && q.title, q.url); for (const d of [q.date, q.seen]) assert(d === undefined || /^\d{4}-\d\d-\d\d$/.test(d), q.url); }
+    const at = (doi) => { const c = pages.cite(S.find((q) => q.doi === doi)); return c.text + c.link; };
+    assert.equal(at('10.1126/science.aax4705'), 'REINHOLD A S, SANGUINETTI-SCHECK J I, HARTMANN K, et al. Behavioral and neural correlates of hide-and-seek in rats[J]. Science, 2019, 365(6458): 1180-1183. DOI: 10.1126/science.aax4705'); assert.match(at('10.3791/4288'), /Experiments, 2013\(71\)\. DOI/);
+    assert.match(pages.cite(web.find((q) => /msdvetmanual.*hamsters$/.test(q.url))).text, /^MSD Veterinary Manual\. Hamsters\[EB\/OL\]\. \(2026-09-04\)\[2026-12-24\]\. $/); return `${papers.length} 篇论文，${web.length} 个网页`;
   },
   '图鉴：存档坏了逐页回落'() {
     const ok = { day: '2026-03-01', pet: 3, at: 1 }; assert.deepEqual(readSave({ ...FULL, book: { play: ok, ghost: ok, toString: ok } }).book, { play: ok });

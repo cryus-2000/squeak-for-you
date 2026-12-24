@@ -3,6 +3,7 @@
 import { Critter } from './critter.js';
 import { flood, rectDistance, toWorld } from './nav.js';
 import { makeFurniture, PARCEL } from './furniture.js';
+import { lay } from './paper.js';
 import { clamp, ease, range, wrap } from './util.js';
 
 const { hypot, sin, cos, min, max, abs, random, PI } = Math;
@@ -69,7 +70,7 @@ export const arrival = {
     f.group = makeFurniture('parcel', this.unit); f.group.rotation.order = 'YXZ'; f.spots = f.def.spots; f.t = 0; f.stir = 0; f.next = 0.8; f.drop = 1; f.nosy = this.time + range(3, 6);
     this.scene.add(f.group); this.box = f; this.sync(f); this.refresh();
     for (const p of this.pets) if (!p.lv && !p.inside && !p.busy && p.circles().some((c) => hypot(...this.nav.push(c.x, c.z, c.r * 0.8)) > 0.3)) p.evict();
-    for (const L of [this.treats, this.papers]) for (const t of L) if (!t.lv) { const n = this.nav.push(t.x, t.z, 0.3); t.mesh.position.x = t.x += n[0]; t.mesh.position.z = t.z += n[1]; }
+    for (const L of [this.treats, this.papers]) for (const t of L) if (!t.lv) { const n = this.nav.push(t.x, t.z, 0.3); t.mesh.position.x = t.x += n[0]; t.mesh.position.z = t.z += n[1]; } for (const t of this.papers) if (!t.lv) lay(this, t);
     return f;
   },
   dropBox() {
@@ -205,7 +206,7 @@ export const newcomer = {
   // 纸箱在围栏外面：蹲一下，从箱子里直接蹦过矮围栏
   *leapIn(f, quick) {
     const home = this.home, L = f.land, a = this.action, u = home.unit; this.status = '扒着箱沿往窝里看'; this.lookAt = { x: L.x, y: 0, z: L.z }; this.rig.setPose('sniff', 6);
-    for (let t = 0, ask = 0; t < 8 && !home.clearOf(this, L.x, L.z); t += yield) if (t >= ask) { ask = t + 2.4; for (const o of home.pets) if (o !== this && o.circles().some((c) => hypot(c.x - L.x, c.z - L.z) < c.r + this.r)) o.giveWay(f); }
+    for (let t = 0, ask = 0; t < 8 && !home.clearOf(this, L.x, L.z); t += yield) if (t >= ask) { ask = t + 2.4; for (const o of home.pets) if (o !== this && o.stands(this.lv) && o.circles().some((c) => hypot(c.x - L.x, c.z - L.z) < c.r + this.r)) o.giveWay(f); }
     this.lookAt = null; a.sniff = undefined; this.status = '一下蹦进窝里'; yield* this.wait(0.3);
     yield* this.hop(L.x, 0, L.z, f.a, 2.25 * u ** 0.5); this.c.y = 0; this.busy = false; this.inside = null; this.say('rustle', 0.4); this.rig.setPose('crouch', 12); yield* this.wait(quick ? 0.2 : 0.35);
     this.status = '抖了抖毛'; this.rig.setPose('stand', 8); yield* this.shakeOff(quick ? 0.6 : 0.9);

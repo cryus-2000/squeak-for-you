@@ -65,12 +65,13 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
   const shelve = () => notice.poke(), hush = shelve; // 片子要开始了、开始布置了、摆好了，各看一眼：不能说的收起来，能说的接着说
 
   // 小窝在另一个页面里也开着，而且那边更新：这边不再存，回到这页时重新打开
-  function outdated() { if (!stale) { stale = true; notice.push({ kind: 'broken', text: '小窝在另一个页面里开着，那边更新。', act: '接上', go: () => location.reload() }); } }
+  function outdated() { if (!stale) { stale = true; notice.push({ kind: 'broken', text: '小窝在另一个页面也开着，点“接上”换到最新的。', act: '接上', go: () => location.reload() }); } }
   const rejoin = () => { if (stale) location.reload(); };
   addEventListener('storage', (e) => { if ((e.key === WHO_KEY || e.key === null) && isStale()) outdated(); });
   addEventListener('focus', rejoin); document.addEventListener('pointerdown', rejoin, true);
 
-  const persist = () => { const ok = writeSave(save); if (ok === 'stale') return outdated(); if (!ok && !warned) { warned = true; const t = '这台浏览器存不了东西，这次的进度只能留到关掉页面。'; if (ready) broken(t); else early.push(() => broken(t)); } };
+  let gather = () => {}; // 存之前，窝里把每只的四根小条抄进存档
+  const persist = () => { gather(); const ok = writeSave(save); if (ok === 'stale') return outdated(); if (!ok && !warned) { warned = true; const t = '这台浏览器存不了东西，关掉页面，这次的进度就没了。'; if (ready) broken(t); else early.push(() => broken(t)); } };
   const broken = (text) => notice.push({ kind: 'broken', text, act: '知道了', go: () => {} });
   let aim = null; // 盼头那一套：今天的单子、木牌、小脚印、做到了的提示，见 goals.js
   const early = []; // sim 一造出来就可能说话，这时候界面还没好
@@ -103,7 +104,7 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
 
   const sound = createSound({
     settings: { get mute() { return save.mute; }, get music() { return save.music; }, get night() { return isNight(); } }, pet: (i) => PETS[i],
-    onBlocked() { ui.audible = false; switches(); note('浏览器没让出声，去设置里点一下“叫声和响动”试试。'); }, onChirp() {},
+    onBlocked() { ui.audible = false; switches(); note('浏览器还没让出声，去设置里点一下“叫声和响动”试试。'); }, onChirp() {},
   });
 
   // 底下的大按钮摸谁：开着谁的卡片就是谁；大鼠家是上回摸的那只大鼠（没有就是最熟的），仓鼠家就是它自己
@@ -134,7 +135,7 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
   };
   const dock = createDock({ root, stage: canvas, changed: () => ui.guide() });
   const home = createHomeView({ renderer, canvas, lite, sim, sound, ui });
-  const close = createCloseView({ renderer, canvas, lite, sim, sound, ui });
+  gather = home.remember; const close = createCloseView({ renderer, canvas, lite, sim, sound, ui });
   const cut = createCut({ canvas, lite }), scenes = createScenes({ ui, sim, sound, cut, canvas, home }); ui.scenes = scenes; ui.cut = cut; filming = () => scenes.on;
   aim = createGoalsUI({ ui, sim, sound, home: () => home.home, arrange: async ({ tab = 'furniture', ware, home: key } = {}) => { if (view === 'close') await toHome(); if (key && key !== home.home?.key) await hop(key); if (view === 'home' && !moving && (!key || home.home.key === key)) home.edit(true, tab, ware); }, gifts: () => go.gifts(), open: (at) => { go.today(); if (at) $(`#todayBox ${at}`)?.scrollIntoView({ block: 'center' }); } }); ui.aim = aim;
   const album = createAlbum({ ui, sim, sound }); ui.album = album;
@@ -233,13 +234,13 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
   const dayName = (d) => { const a = new Date(), b = new Date(`${d}T12:00:00`), n = round((new Date(a.getFullYear(), a.getMonth(), a.getDate(), 12) - b) / 864e5); return n === 0 ? '今天' : n === 1 ? '昨天' : `${b.getMonth() + 1} 月 ${b.getDate()} 日`; };
   function drawDiary() {
     const by = new Map(); for (const q of sim.diary()) by.set(q.day, [...(by.get(q.day) || []), q]);
-    $('#diaryBox .body').innerHTML = by.size ? [...by].reverse().map(([d, list]) => `<section class="day"><h3>${dayName(d)}</h3>${list.map((q) => `<p><time>${q.time}</time><span>${esc(q.text)}</span><i>${q.pets.slice(0, 2).map(face).join('')}</i></p>`).join('')}</section>`).join('') : '<p class="empty">还没写。待一会儿，它们干了什么会记在这儿。</p>';
+    $('#diaryBox .body').innerHTML = by.size ? [...by].reverse().map(([d, list]) => `<section class="day"><h3>${dayName(d)}</h3>${list.map((q) => `<p><time>${q.time}</time><span>${esc(q.text)}</span><i>${q.pets.slice(0, 2).map(face).join('')}</i></p>`).join('')}</section>`).join('') : '<p class="empty">还没写呢。待一会儿，它们干了什么都会记在这儿。</p>';
   }
   const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
   function drawGifts(sel) {
     const list = sim.gifts(), found = list.filter((g) => g.found), cur = list.find((g) => g.key === sel) || null, box = $('#giftsBox .body');
-    const line = cur ? (cur.found ? `<b>${cur.name}</b>${cur.count > 1 ? `，攒了 ${cur.count} 份` : ''}。${cur.text}<small>头一回是${PETS[cur.pet].name}送的，${dayName(cur.day)}</small>` : '还没见过。跟它们再熟一点，会有谁叼来的。') : found.length ? '点一样看看是谁送的。' : '还是空的。熟了以后，它们会叼东西来给你。';
+    const line = cur ? (cur.found ? `<b>${cur.name}</b>${cur.count > 1 ? `，攒了 ${cur.count} 份` : ''}。${cur.text}<small>头一回是${PETS[cur.pet].name}送的，${dayName(cur.day)}</small>` : '还没见过呢。跟它们再熟一点，会有谁叼来的。') : found.length ? '点一样，看看是谁送的。' : '还空着呢。熟了以后，它们会叼东西来给你。';
     keepFocus(box, () => {
       box.innerHTML = `<p class="told" role="status">${line}</p><div class="tray">${list.map((g) => `<button data-k="${g.key}" aria-pressed="${g.key === sel}" aria-label="${g.name}">${g.found ? ui.thumbs.img('gift', g.key) : '<span class="blank">?</span>'}${g.count > 1 ? `<small>${g.count}</small>` : ''}</button>`).join('')}</div><p class="playHelp">${found.length} / ${list.length}<br>${TIN}</p>`;
       box.querySelectorAll('.tray button').forEach((b) => (b.onclick = () => drawGifts(b.dataset.k)));
@@ -261,8 +262,8 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
         <div class="row"><b>叫声和响动</b><button data-set class="switch" data-k="mute" role="switch" aria-checked="${on}" aria-label="叫声和响动"></button></div>
         <div class="row"><b>过场动画</b><div class="seg" role="group" aria-label="过场动画">${[['full', '完整'], ['brief', '简短']].map(([k, t]) => `<button data-film data-k="film-${k}" aria-pressed="${save.film.mode === k}">${t}</button>`).join('')}</div></div>
         <details><summary>怎么玩</summary><div class="howto">
-          <p><b>摸</b>按住一只来回划。想摸得细，点右下角的“摸摸”，或者双击任意一只，抱到跟前来。</p><p><b>托起来</b>按住一只不动，等小圈画满，它就进了小布兜。拖到亮着的家具那儿松手，它自己会去用；放在空地上，它就接着玩。</p><p><b>叫过来</b>点一下某一只，底下就能叫它过来。点“它那页”，看它的脾气、喜好和跟你熟不熟。</p><p><b>看</b>空地上拖着转，两指捏合或滚轮拉近，两指一起拖或右键拖着平移。</p>
-          ${sim.floors().built > 1 ? '<p><b>楼层</b>点下面的楼层按钮看哪一层，再点一下看回整栋。布置里能把家具拖到楼层按钮上搬上搬下，也能收起一层。</p>' : ''}${sim.adoption() || save.own.length ? '<p><b>再接一只</b>点下面那个家的名字，里头有只小纸箱。自己挑花色、耳朵、毛和脾气，给它取个名字，最多接三只。名字在图鉴里能改。</p>' : ''}<p><b>照看</b>点粮碗添粮，点水壶换水。也可以点“照看”，换垫料也在那儿。</p><p><b>图鉴</b>在“回忆”里，日记也在。看见它们做了什么，对应的一页就会翻开。桌上要是摆着本子、盒子和小篮子，点它们也行。</p><p><b>新来的</b>摸摸、添粮、陪着玩，都会让下一位早点到。门口的小纸箱动了，点一下打开。</p>${touchy ? '' : `<p><b>键盘</b>W A S D 挪着看，按住 Shift 快一点，Q、E 和方向键转，加减号缩放，0 回正，方括号键换一只，${sim.floors().built > 1 ? `${Array.from({ length: sim.floors().built }, (_, i) => i + 1).join('、')} 看哪一层，` : ''}空格摸，回车抱到跟前，Z X C V 是下面那几格，H 去谁家，T 今天的小事，Esc 放下手里的东西。布置时选中一件，W A S D 或方向键挪它，R 转一转。抱到跟前以后，A、D 转着看它。</p>`}<button data-k="guide">再看一遍引导</button></div></details>
+          <p><b>摸</b>按住一只来回划。想抱过来慢慢摸，点右下角的“摸摸”，或者双击任意一只。</p><p><b>托起来</b>按住一只不动，等小圈画满，它就进了小布兜。拖到亮着的家具那儿松手，它自己会去用；放在空地上，它就接着玩。</p><p><b>叫过来</b>点一下某一只，底下就能叫它过来。点“它那页”，能看它的脾气、喜好，还有跟你熟不熟。</p><p><b>看</b>空地上拖着转，两指捏合或滚轮拉近，两指一起拖或右键拖着平移。</p>
+          ${sim.floors().built > 1 ? '<p><b>楼层</b>点下面的楼层按钮看哪一层，再点一下看回整栋。在“布置”里，把家具拖到楼层按钮上就能搬上搬下，也能收起一层。</p>' : ''}${sim.adoption() || save.own.length ? '<p><b>再接一只</b>点下面那个家的名字，里头有只小纸箱。自己挑花色、耳朵、毛和脾气，给它取个名字，最多接三只。名字在图鉴里能改。</p>' : ''}<p><b>照看</b>点粮碗添粮，点水壶换水。也可以点“照看”，换垫料也在那儿。</p><p><b>图鉴</b>在“回忆”里，日记也在。看见它们做了什么，对应的一页就会翻开。桌上要是摆着本子、盒子和小篮子，点它们也行。</p><p><b>新来的</b>摸摸、添粮、陪着玩，都会让下一位早点到。门口的小纸箱动了，点一下打开。</p>${touchy ? '' : `<p><b>键盘</b>W A S D 挪着看，按住 Shift 快一点，Q、E 和方向键转，加减号缩放，0 回正，方括号键换一只，${sim.floors().built > 1 ? `${Array.from({ length: sim.floors().built }, (_, i) => i + 1).join('、')} 看哪一层，` : ''}空格摸，回车抱到跟前，Z X C V 是下面那几格，H 去谁家，T 今天的小事，Esc 放下手里的东西。布置时选中一件，W A S D 或方向键挪它，R 转一转。抱到跟前以后，A、D 转着看它。</p>`}<button data-k="guide">再看一遍引导</button></div></details>
         <details><summary>声音是哪儿来的</summary><div class="credits"><p>全是真实录音，裁短、调过响度。</p>
           <p>“<a href="https://freesound.org/people/Sabacky/sounds/824747/" target="_blank" rel="noopener">Wood Shavings Crackling and Handling</a>”，Sabacky，<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>：钻垫料、刨垫料、倒粮、扯纸巾。有裁切。</p>
           <p>“<a href="https://freesound.org/people/youandbiscuitme/sounds/258249/" target="_blank" rel="noopener">wooden object set on table 6</a>”，youandbiscuitme，<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>：放家具、小秤、瓜子入账。有裁切和变速。</p>
@@ -276,7 +277,7 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
       const step = (n) => () => { wipe = n; drawSettings(); const f = box.querySelector(n ? '.wipe [data-k="no"]' : '[data-k="again"]'); f.focus({ preventScroll: true }); f.scrollIntoView({ block: 'nearest' }); };
       const on2 = (k, f) => { const b = box.querySelector(`[data-k="${k}"]`); if (b) b.onclick = f; };
       on2('again', step(1)); on2('no', step(0)); on2('next', step(2));
-      on2('yes', () => { sim.restart(); location.reload(); });
+      on2('yes', () => { gather = () => {}; sim.restart(); location.reload(); });
     });
   }
   // 从头开始：先说清楚会没了什么，再问一遍
@@ -316,6 +317,7 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
   }
   // 颊囊里的存货、吃没吃饱，两个画面要对得上
   function larder(out) {
+    if (!out) home.remember();
     home.each((h) => h.pets.forEach((p) => {
       const i = p.index, b = sim.belly(i); if (PETS[i].hamster) { const L = sim.hoard(PETS[i].home), n = L.cheek.length; if (out) close.closeup.pouch(i, min(1, n / CHEEK)); else { L.cheek += 's'.repeat(max(0, round(close.closeup.pouch(i) * CHEEK) - n)); p.load = L.cheek; p.rig.cheekGoal = p.cheeks(); } }
       if (!out && b > 0) p.need.food = max(p.need.food, min(1, 0.4 + b * 0.75));
@@ -379,7 +381,7 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
     if (!gated || !$('#enter')) return;
     gated = false; ready = true; ui.touchedAt = performance.now(); root.classList.remove('gate'); gate.classList.add('gone'); gate.inert = true; setTimeout(() => gate.remove(), 700);
     const hi = sim.visit(), first = scenes.opening(), film = first ? scenes.open() : (home.home.showcase(false), scenes.seen('open'), scenes.back()); home.say(hi); early.splice(0).forEach((f) => f());
-    if (!save.told.moved) notice.push({ kind: 'fresh', text: '日记、图鉴都收进“回忆”了。', act: '打开', go: () => dock.open('memory'), seen: () => { save.told.moved = true; persist(); } });
+    if (!save.told.moved) notice.push({ kind: 'fresh', text: '日记和图鉴都收进“回忆”里了。', act: '打开', go: () => dock.open('memory'), seen: () => { save.told.moved = true; persist(); } });
     film.then(() => { home.say(hi); home.entered(); landed = performance.now() + (first ? 500 : 0); ui.guide(); setTimeout(ui.guide, 550); }); ui.refresh();
     if (save.owe) { save.owe = false; note(TALL, 6500); }
     if (Object.keys(save.gifts).length > known) { newGift = true; badges(); }

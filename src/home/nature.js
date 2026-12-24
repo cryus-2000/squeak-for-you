@@ -117,7 +117,7 @@ export const natured = {
   },
   *sign_rush() {
     this.status = '竖起耳朵'; this.halt(); this.rig.setPose('sniff', 10); this.twitch = 0.6; yield* this.wait(0.45); const s = !this.lv && pick(this.hasHere('eat'));
-    if (!s) { this.status = '好像闻到吃的了'; yield* this.lap([this.nearNook()], 2.7, 'rush', 2); yield* this.scrape(1.6); return; }
+    if (!s) { this.status = '闻到吃的了'; yield* this.lap([this.nearNook()], 2.7, 'rush', 2); yield* this.scrape(1.6); return; }
     const p = toWorld(s.f, this.home.unit, ...s.s.from), far = off(p, this.c); if (far < 2.6) { this.status = '先退开几步'; yield* this.lap([this.best((q) => off(q, p), 8)], 2.4); } // 本来就在碗边，助跑一下
     this.status = '往粮碗那边冲'; yield* this.lap([p], 2.8, 'rush', 2, this.home.time + 6); this.status = '往碗里凑'; if (!(yield* this.bite(1.9))) return;
     this.status = '先吃一口再说'; this.hold(treatMesh('corn', 0.8 * this.k)); this.rig.setPose('sit', 7); yield* this.munch(range(2.2, 3), 0.28); this.tell('eat', { item: 'bowl' });
@@ -193,7 +193,7 @@ export const natured = {
   },
   *pat(T) { this.rig.setPose('bowl', 6); this.say('rustle', 0.45); const w = 0.1 * this.k, at = (d, y) => { const f = this.nose - 0.12 * this.k; return { x: this.c.x + sin(this.h) * f + cos(this.h) * w * d, y: this.c.y + y, z: this.c.z + cos(this.h) * f - sin(this.h) * w * d }; }; yield* this.wait(T, (t) => { const q = sin(t * 9); this.paws(at(-1, 0.03 + 0.12 * this.k * max(0, q)), at(1, 0.03 + 0.12 * this.k * max(0, -q))); this.rig.lookPitch -= 0.01; this.rig.bob = -0.012 * this.k * abs(q); }); this.action.paw = null; this.rig.bob = 0; },
   *sign_sway() {
-    this.status = '晃着头估远近'; this.mark('sway'); yield* this.swayHere(3.2); const p = this.best((q) => -abs(off(q, this.c) - 2.4), 8); this.status = '看准了，慢慢走过去'; if (p) yield* this.goTo(p.x, p.z, { speed: 0.95, tries: 2 }); this.status = '再晃一晃'; yield* this.swayHere(2.2); yield* this.sniffAt(null, 1);
+    this.status = '晃着头看远近'; this.mark('sway'); yield* this.swayHere(3.2); const p = this.best((q) => -abs(off(q, this.c) - 2.4), 8); this.status = '看准了，慢慢走过去'; if (p) yield* this.goTo(p.x, p.z, { speed: 0.95, tries: 2 }); this.status = '再晃一晃'; yield* this.swayHere(2.2); yield* this.sniffAt(null, 1);
   },
   *sign_sniffyou(x, z) {
     const p = x === undefined ? this.home.frontSpot(this) : { x, z }; if (!p) return yield* this.sign_sway(); const e = this.home.eye(), x0 = this.c.x, z0 = this.c.z, mid = this.best((q) => -hypot(q.x - (x0 + p.x) / 2, q.z - (z0 + p.z) / 2), 10);

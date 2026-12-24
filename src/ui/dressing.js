@@ -53,7 +53,7 @@ export function createDressing({ ui, sim, sound, host }) {
   // 没有的：挂着给看，说清楚怎么才有
   function offer(c, what, go) {
     const p = poor(c); host.ask(c.locked ? null : { n: c.cost, short: p, go });
-    host.say(c.locked ? `${what}，${c.why}。` : p ? `${what}要 ${c.cost} 颗瓜子，还差 ${p} 颗。${c.why ? `${c.why}。` : '摸摸它们就有了。'}` : `${what}${c.text ? `。${c.text}` : '，'}${c.cost ? `${c.cost} 颗瓜子。${c.why ? `${c.why}。` : ''}` : '送给你的。'}`);
+    host.say(c.locked ? `${what}，${c.why}。` : p ? `${what}要 ${c.cost} 颗瓜子，还差 ${p} 颗。${c.why ? `${c.why}。` : '去摸摸它们就有啦。'}` : `${what}${c.text ? `。${c.text}` : '，'}${c.cost ? `${c.cost} 颗瓜子。${c.why ? `${c.why}。` : ''}` : '送给你的。'}`);
   }
   const pop = (f) => { if (ui.calm || !f) return; const g = f.group, k = g.scale.x, t0 = performance.now(); (function go() { if (f.group !== g) return; const t = (performance.now() - t0) / 340; if (t >= 1) return void g.scale.setScalar(k); g.scale.set(k * (1 + 0.06 * Math.sin(t * 6.28) * (1 - t)), k * (1 - 0.09 * Math.sin(t * 6.28) * (1 - t)), k * (1 + 0.06 * Math.sin(t * 6.28) * (1 - t))); requestAnimationFrame(go); })(); };
   // 有新鲜的：说一句，配上在旁边看着的那只的脸

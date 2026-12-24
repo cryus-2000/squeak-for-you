@@ -155,7 +155,7 @@ export function createCloseView({ renderer, canvas, lite, sim, sound, ui }) {
   const room = () => { $('#where').style.setProperty('--taken', `${$('#dock .barline').offsetWidth}px`); fade(); };
 
   // —— 垫子 ——
-  const LITTER = '垫子上攒了不少渣，点一下那些渣，抖抖垫子。';
+  const LITTER = '垫子上攒了不少渣，点一下渣就能抖干净。';
   let told = false;
   function shake() {
     if (!closeup.shake()) return;
@@ -169,7 +169,7 @@ export function createCloseView({ renderer, canvas, lite, sim, sound, ui }) {
   }
   dock.define('romp', { label: '一起玩', from: 'romp', cls: 'romp', draw() {
     const i = save.which, n = sim.belly(i), p = PETS[i].name, L = ROWS.map(([k, name]) => [name, PLAYS.filter((q) => q.row === k && fits(i, q))]), most = max(...L.map((q) => q[1].length)); // 三行对齐：都按最多的那行分
-    return `<p class="hint" role="status">${asleep ? '轻轻摸一下就醒了。' : n > 0.92 ? `${p}肚子圆滚滚的，吃饱了。` : n > 0.4 ? `${p}吃了个半饱。` : '喂完去称一称，真的会重。'}</p>` + L.map(([name, list]) => `<div class="line3" style="--n:${most}"><h3>${name}</h3>${list.map((q) => Tile({ id: q.key, icon: q.icon, label: q.key === 'sleep' && asleep ? '叫醒' : q.name, ...plate(q) })).join('')}</div>`).join('');
+    return `<p class="hint" role="status">${asleep ? '轻轻摸一下就醒了。' : n > 0.92 ? `${p}肚子圆滚滚的，吃饱了。` : n > 0.4 ? `${p}吃了个半饱。` : '喂完去称一称，真的会变重哦。'}</p>` + L.map(([name, list]) => `<div class="line3" style="--n:${most}"><h3>${name}</h3>${list.map((q) => Tile({ id: q.key, icon: q.icon, label: q.key === 'sleep' && asleep ? '叫醒' : q.name, ...plate(q) })).join('')}</div>`).join('');
   }, act(k) { closeup.pointer.cancel(); play(k); } });
 
   function play(kind) {
@@ -221,15 +221,15 @@ export function createCloseView({ renderer, canvas, lite, sim, sound, ui }) {
   // 趁还没进来先把身子做好、着色器编好，点“摸摸”的时候不用等
   let warmed = 0;
   function warm() {
-    if (live || warmed > 1) return false;
+    if (live || warmed > 4) return false; // 一样一样备，免得窝里一顿一顿的
     const { toneMapping, shadowMap: { enabled }, outputColorSpace } = renderer;
     renderer.toneMapping = NoToneMapping; renderer.shadowMap.enabled = false; renderer.outputColorSpace = SRGBColorSpace;
-    try { if (!warmed) { closeup.setPet(save.which); closeup.setDecor(scenery.dress(ui.isNight()).decor); } closeup.warm(warmed > 0); } finally { renderer.toneMapping = toneMapping; renderer.shadowMap.enabled = enabled; renderer.outputColorSpace = outputColorSpace; }
-    return ++warmed < 2;
+    try { [() => closeup.setPet(save.which), () => closeup.setDecor(scenery.dress(ui.isNight()).decor), () => closeup.warm(false), () => closeup.ready(PETS[save.which].hamster ? 0 : PETS.findIndex((p) => p.hamster)), () => closeup.warm()][warmed](); } finally { renderer.toneMapping = toneMapping; renderer.shadowMap.enabled = enabled; renderer.outputColorSpace = outputColorSpace; }
+    return ++warmed < 5;
   }
 
   return {
-    closeup, redraw, choose, apply, play, probe: closeup.probe, refit: () => { room(); reveal(); },
+    closeup, redraw, choose, apply, play, probe: closeup.probe, refit: () => { if (live) { room(); reveal(); } }, // 还没进来的先不量：start 里会量，量一回就要把整个界面排一遍
     // land：从窝里推过来的，镜头再轻轻落一下
     start(i, land) { live = true; sat = {}; closeup.jar.hide(false); closeup.crumbs.load(save.crumbs); closeup.jar.set(save.seeds, true); choose(i); apply(0); look(); closeup.start(land); title(); requestAnimationFrame(() => reveal()); },
     // 脑袋在屏幕上的方框。窝里的镜头推过来之前先问好落在哪儿

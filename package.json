@@ -3,6 +3,6 @@
   "private": true,
   "version": "2.1.0",
   "description": "莉莉的小老鼠：几只小老鼠住在网页里，来添把粮，摸一摸",
-  "scripts": { "build": "node build.cjs", "dev": "node build.cjs --dev", "test": "node test/sim.test.cjs && node test/open.test.cjs && node test/notice.test.cjs && node test/start.test.cjs && node test/film.test.cjs && node test/close.test.cjs && node test/hoard.test.cjs && node test/looks.test.cjs && node test/scene.test.cjs && node test/pals.test.cjs && node test/nature.test.cjs && node test/sky.test.cjs && node test/goals.test.cjs && node test/plans.test.cjs && node test/homes.test.cjs && node test/house.test.cjs && node test/levels.test.cjs && node test/nest.test.cjs && node test/own.test.cjs && node test/whole.test.cjs" },
+  "scripts": { "build": "node build.cjs", "dev": "node build.cjs --dev", "test": "node test/sim.test.cjs && node test/open.test.cjs && node test/notice.test.cjs && node test/start.test.cjs && node test/film.test.cjs && node test/close.test.cjs && node test/hoard.test.cjs && node test/looks.test.cjs && node test/scene.test.cjs && node test/pals.test.cjs && node test/nature.test.cjs && node test/sky.test.cjs && node test/goals.test.cjs && node test/plans.test.cjs && node test/homes.test.cjs && node test/house.test.cjs && node test/levels.test.cjs && node test/nest.test.cjs && node test/own.test.cjs && node test/whole.test.cjs && node test/feel.test.cjs && node test/pace.test.cjs && node test/thrift.test.cjs && node test/wheel.test.cjs && node test/paper.test.cjs" },
   "devDependencies": { "esbuild": "^0.25.0", "three": "0.180.0" }
 }

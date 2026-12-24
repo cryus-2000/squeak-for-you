@@ -22,6 +22,7 @@ import { EAVE, LV, RAMPS } from './levels.js'; // 木屋的：加楼那段（flo
 import { haze, ridgeOf } from './house.js';
 import { houseView } from './view.js';
 import { ribbed } from './plans/green.js';
+import { blocked } from './ray.js';
 import { dense, soften } from './decks.js';
 import { brew, clamp, ease, range, wrap } from './util.js';
 
@@ -156,7 +157,7 @@ export const cinema = {
   sight(q, pts, lv = 0, but, mates) {
     const e = this.eyeOf(q), [X0, X1, Z0, Z1] = this.span(0), { LV } = this.plan, u = this.unit; if ((e.x < X0 || e.z < Z0) && e.y < 3) return 0; let n = 0; const rail = lv ? this.yOf(lv) + 0.8 : this.plan.fence ?? RAIL, front = lv ? LV[lv].front : Z1, wood = this.type === 'wood' && this.lvs > 1 && e.x > 7.3 ? this.timber() : null; // 从右边看进去，楼梯和柱子会挡在前面
     for (const [x, y, z] of pts) {
-      const dx = x - e.x, dy = y - e.y, dz = z - e.z, l = hypot(dx, dy, dz), o = new Vector3(e.x, e.y, e.z), dir = new Vector3(dx / l, dy / l, dz / l); if (this.hid({ origin: o, direction: dir }, l, lv)) continue; if (wood) { probe.set(o, dir); probe.far = l - 0.15; if (probe.intersectObjects(wood, false).length) continue; }
+      const dx = x - e.x, dy = y - e.y, dz = z - e.z, l = hypot(dx, dy, dz), o = new Vector3(e.x, e.y, e.z), dir = new Vector3(dx / l, dy / l, dz / l); if (this.hid({ origin: o, direction: dir }, l, lv)) continue; if (wood && blocked(wood, o, dir, l - 0.15)) continue;
       if (this.type === 'green' && ribbed(this.lvs, e, [dx, dy, dz])) continue;
       const hit = this.items.some((f) => { if (f === but) return false; const Y = this.yOf(f.lv), [ax, az] = this.local(f, e.x, e.z), [bx, bz] = this.local(f, x, z), h = cast(shapeOf(f), ax, (e.y - Y) / u, az, bx - ax, (y - e.y) / u, bz - az); return h && h.t < 0.97; }); if (hit) continue;
       if (mates?.some((o) => o.circles().some((b) => { const X = b.x - e.x, Y = this.yOf(o.lv) + b.r * 0.9 - e.y, Z = b.z - e.z, k = X * dir.x + Y * dir.y + Z * dir.z; return k > 0 && k < l && hypot(X - k * dir.x, Y - k * dir.y, Z - k * dir.z) < b.r; }))) continue;

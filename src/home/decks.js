@@ -25,7 +25,9 @@ function panels(L) {
   for (const q of L) P(...q);
   return solid(T);
 }
-export const shell = (P, n) => (of(P).shells[n] ||= panels(P.panels(n)));
+// 柱子（zones 里的 post）每种房子都一样挡，不用各自再列一遍
+const posts = (P, n) => P.zones.filter((q) => q.key === 'post' && n >= (q.min || 1)).map(({ lv, disc, rect }) => { const [a, b, z, t] = rect ? [rect[0], rect[1], (rect[2] + rect[3]) / 2, rect[3] - rect[2]] : [disc[0] - disc[2], disc[0] + disc[2], disc[1], disc[2] * 2], y = P.floors[lv].y; return [[a, y, z], [b, y, z], -0.1, (P.floors[lv + 1]?.y ?? y + 3) - y - 0.1, t]; });
+export const shell = (P, n) => (of(P).shells[n] ||= panels([...P.panels(n), ...posts(P, n)]));
 
 const FLAT = { az: 0.42, el: 0.72, zoom: 1, x: 0, z: 0, y: null, mode: null, lv: null, follow: null };
 // 扒着往外看的那道横木：离栏杆线多远、多高、多厚。房子没写就照木屋的
@@ -465,7 +467,7 @@ export const climber = {
     if (this.busy || this.fond || this.doing === 'stroked' || (this.doing === 'aside' && this.lived < 4) || (this.next === 'aside' && this.queue)) return;
     if (this.bound !== null && !this.link && !this.cast) return void (this.yielding || (this.giving ||= { who, lane: at ? [at] : who.onward() })); // 自己也在赶路：让开以后接着走
     if (at) return this.interrupt(this.aside({ rect: { x: at.x, z: at.z, a: 0, w: 0.5, d: 0.5 } }), 'aside');
-    const g = who.shown[4], P = home.plan, q = P.zonesOf(this.lv, home.lvs).find((z) => !z.solid && P.inZone(z, g.x, g.z, 1.5)), k = q && { rect: P.zoneBox(q) };
+    const g = who.shown[4], P = home.plan, q = P.zonesOf(this.lv, home.lvs).find((z) => !z.solid && z.key !== 'tip' && P.inZone(z, g.x, g.z, 1.5)), k = q && { rect: P.zoneBox(q) };
     this.interrupt(this.aside({ rect: k ? { x: (k.rect[0] + k.rect[1]) / 2, z: (k.rect[2] + k.rect[3]) / 2, a: 0, w: (k.rect[1] - k.rect[0]) / 2, d: (k.rect[3] - k.rect[2]) / 2 } : { x: g.x + sin(who.h) * 0.6, z: g.z + cos(who.h) * 0.6, a: 0, w: 0.4, d: 0.4 } }), 'aside');
   },
   // 去那层看看：刚搭好的时候

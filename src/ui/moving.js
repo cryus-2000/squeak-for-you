@@ -2,6 +2,7 @@
 // homes 是小窝画面里存着的那几个家，make(key, over) 按存档搭一个（over 盖掉几样），use(h) 换成它；这几样由 homeview.js 给
 // 看一眼的时候，自己的家原样停在一边（own），一样都没拆：不看了马上换回来，它们待在哪儿、在做什么都没变
 import { settle } from '../home/here.js';
+import { forge } from '../home/thrift.js';
 import { planOf } from '../home/plans/index.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -25,12 +26,12 @@ export function createMoving({ ui, sim, canvas, renderer, homes, make, use, busy
     for (const p of h.pets) if (was.has(p.index)) Object.assign(p.need, was.get(p.index)); return h;
   }
   const put = (h) => { homes.delete('rats'); homes.set('rats', h); };
-  const warm = (h) => { try { renderer.compile(h.scene, h.camera); } catch (e) { console.error(e); } };
+  const warm = (h) => { try { forge(renderer, h.scene, h.camera); } catch (e) { console.error(e); } };
   // 天黑下来再换。等的时候又挑了别的、又不看了，这一回就算了（why 是空的，不用说）
   async function change(fn) {
     const me = ++turn; let why = busy(); queued = true; for (let k = 0; why && k < 12 && me === turn; k++) { await wait(250); why = busy(); } if (me !== turn) return { ok: false, why: '' }; queued = false; if (why) return { ok: false, why }; // 有鼠正往上爬这种一会儿就完的，等一等；三秒还没完就说一声
     const d = (dark ||= fade(true)); await d.finished.catch(() => {}); if (me !== turn) return { ok: false, why: '' };
-    let r; try { const no = busy(); r = no ? { ok: false, why: no } : fn(); } catch (e) { console.error(e); r = { ok: false, why: '没换成，还是原来那儿。' }; } moving = false; tabs();
+    let r; try { const no = busy(); r = no ? { ok: false, why: no } : fn(); } catch (e) { console.error(e); r = { ok: false, why: '这回没换成，还住在原来那儿。' }; } moving = false; tabs();
     for (let n = 0; n < 40 && me === turn && homes.get('rats')?.grade?.brewing; n++) await wait(40); // 新的那座还没画出来，先别亮
     if (me === turn) requestAnimationFrame(() => me === turn && light()); return r;
   }

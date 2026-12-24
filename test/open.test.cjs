@@ -38,5 +38,10 @@ const T = {
     console.log('   头一天：', JSON.stringify([f.lack, f.fix]));
   },
   '屏幕算哪一类'() { for (const [w, h, t] of [[360, 640, 'tall'], [390, 844, 'tall'], [844, 390, 'low'], [1024, 768, 'wide'], [1440, 900, 'wide roomy'], [1440, 560, 'wide'], [768, 1024, 'tall'], [320, 568, 'tall']]) assert.equal(sizeOf(w, h), t, `${w}x${h}`); },
+  '开始界面的大标题没被藏起来'() {
+    const css = require('fs').readFileSync(process.env.CSS || require('path').join(__dirname, '../src/style.css'), 'utf8').replace(/\/\*[^]*?\*\//g, ''), split = (s) => s.split(/,(?![^(]*\))/).map((q) => q.trim());
+    let n = 0; for (const [, sel, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) if (/display:\s*none/.test(body)) for (const one of split(sel)) for (const q of one.match(/:is\(([^)]*)\)/) ? split(one.match(/:is\(([^)]*)\)/)[1]) : [one]) { n++; assert(!/(^|#loft(\.\w+)?\s+)h1$/.test(q), `这条把所有 h1 都藏了：${one}`); }
+    assert(n > 20);
+  },
 };
 for (const [k, f] of Object.entries(T)) { f(); console.log('ok 入口：' + k); }

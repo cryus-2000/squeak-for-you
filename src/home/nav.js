@@ -24,7 +24,7 @@ export class Nav {
   // 不算弯边
   apart(x, z) {
     let c = Math.min(this.size[0] / 2 - Math.abs(x - this.at[0]), this.size[1] / 2 - Math.abs(z - this.at[1]));
-    for (const s of this.solids) c = Math.min(c, rectDistance(s, x, z));
+    for (const s of this.solids) { const t = c + s.w + s.d + (s.r || 0) + 1e-9, dx = x - s.x, dz = z - s.z; if (t > 0 && dx * dx + dz * dz < t * t) c = Math.min(c, rectDistance(s, x, z)); } // 隔得远的不细量
     return c;
   }
   // 把圆推出家具和围栏，返回位移。skip：身子还在这件里头，整块不算，只挡它的两边墙
@@ -33,8 +33,8 @@ export class Nav {
     const n0 = this.solids.length, all = skip && this.walls ? n0 + this.walls.length : n0;
     for (let i = 0; i < all; i++) {
       const s = i < n0 ? this.solids[i] : this.walls[i - n0]; r = r0 + (s.r || 0); if (skip && (s.f === skip) === i < n0) continue;
-      const c = Math.cos(s.a), n = Math.sin(s.a), dx = x + ox - s.x, dz = z + oz - s.z;
-      const lx = dx * c - dz * n, lz = dx * n + dz * c;
+      const dx = x + ox - s.x, dz = z + oz - s.z, far = s.w + s.d + r + 1e-9; if (dx * dx + dz * dz > far * far) continue;
+      const c = Math.cos(s.a), n = Math.sin(s.a), lx = dx * c - dz * n, lz = dx * n + dz * c;
       const qx = Math.max(-s.w, Math.min(s.w, lx)), qz = Math.max(-s.d, Math.min(s.d, lz));
       let ex = lx - qx, ez = lz - qz, d = Math.hypot(ex, ez), m;
       if (d >= r) continue;
@@ -44,7 +44,7 @@ export class Nav {
       ox += ex * c + ez * n; oz += -ex * n + ez * c;
     }
     r = r0;
-    if (this.edge) for (let n = 0, h = {}; n < 3; n++) { const d = this.edge(x + ox, z + oz, h); if (d >= r - 1e-4) break; const ex = x + ox - h.x, ez = z + oz - h.z, l = Math.hypot(ex, ez) || 1, s = d < 0 ? -1 : 1, m = r - d; ox += (ex / l) * s * m; oz += (ez / l) * s * m; }
+    if (this.edge && !(this.edge.low?.(x + ox, z + oz) >= r)) for (let n = 0, h = {}; n < 3; n++) { const d = this.edge(x + ox, z + oz, h); if (d >= r - 1e-4) break; const ex = x + ox - h.x, ez = z + oz - h.z, l = Math.hypot(ex, ez) || 1, s = d < 0 ? -1 : 1, m = r - d; ox += (ex / l) * s * m; oz += (ez / l) * s * m; }
     const hx = this.size[0] / 2 - r, hz = this.size[1] / 2 - r, [ax, az] = this.at;
     ox += Math.max(ax - hx, Math.min(ax + hx, x + ox)) - x - ox; oz += Math.max(az - hz, Math.min(az + hz, z + oz)) - z - oz;
     return [ox, oz];

@@ -51,11 +51,13 @@ function panels(n) {
   const T = [], y = floors.map((f) => f.y);
   for (const f of floors.slice(0, n)) for (const { line: L } of f.rails) for (let i = 1; i < L.length; i += 2) { const a = L[i - 1], b = L[Math.min(L.length - 1, i + 1)]; T.push([[a[0], f.y, a[1]], [b[0], f.y, b[1]], -0.2, 0.84, 0.12]); }
   for (const l of links) if (n >= (l.min ?? 2) && l.ramp) { const P = l.ramp.path, o = l.w / 2 + 0.1; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], q = hypot(b[0] - a[0], b[2] - a[2]), nx = (-(b[2] - a[2]) / q) * o, nz = ((b[0] - a[0]) / q) * o; for (const e of [-1, 1]) T.push([[a[0] + nx * e, a[1], a[2] + nz * e], [b[0] + nx * e, b[1], b[2] + nz * e], -0.06, 0.84, 0.12]); T.push([a, b, -0.058, 0.058, l.w + 0.16]); } }
-  // 树干一圈 28 块。有洞的那几块断开，洞上面照样挡
-  for (let i = 0; i < 28; i++) for (const [lo, hi, lv] of [[0, Y1 - 0.1, 0], [Y1 - 0.1, Y2 - 0.02, 1], [Y2, Y2 + 2.4, 2]]) {
-    const m = (lo + hi) / 2, r = trunkR(lv ? m : 0.9) - (lv === 1 ? 0.12 : 0.17), a0 = (i / 28) * 2 * PI, a1 = ((i + 1) / 28) * 2 * PI, am = (a0 + a1) / 2, hole = HOLES[lv].find((h) => abs(Math.atan2(sin(am - h.a), cos(am - h.a))) * r < (h.w || h.r) + 0.12 && (lv < 2 || n > 3)), [ax, az] = at(a0, r), [bx, bz] = at(a1, r), put = (p, q) => q - p > 0.05 && T.push([[ax, lo, az], [bx, lo, bz], p, q, lv === 1 ? 0.24 : 0.3]);
+  // 树干一圈 56 块。有洞的那几块断开，洞上面照样挡；切得细，门框边上才不漏
+  for (let i = 0; i < 56; i++) for (const [lo, hi, lv] of [[0, Y1 - 0.1, 0], [Y1 - 0.1, Y2 - 0.02, 1], [Y2, Y2 + 2.4, 2]]) {
+    const m = (lo + hi) / 2, r = trunkR(lv ? m : 0.9) - (lv === 1 ? 0.12 : 0.17), a0 = (i / 56) * 2 * PI, a1 = ((i + 1) / 56) * 2 * PI, am = (a0 + a1) / 2, hole = HOLES[lv].find((h) => abs(Math.atan2(sin(am - h.a), cos(am - h.a))) * r < (h.w || h.r) + 0.04 && (lv < 2 || n > 3)), [ax, az] = at(a0, r), [bx, bz] = at(a1, r), put = (p, q) => q - p > 0.05 && T.push([[ax, lo, az], [bx, lo, bz], p, q, lv === 1 ? 0.24 : 0.3]);
     if (!hole) put(0, hi - lo); else if (hole.h) put(hole.h - 0.1, hi - lo); else { put(0, hole.sill ?? hole.y - hole.r + 0.06); put(hole.y + hole.r - 0.06, hi - lo); }
   }
+  // 树根：一条条往外伸，越往外越矮
+  for (const a of ROOTS) for (const [r0, r1, h, t] of [[1.9, 2.5, 0.44, 0.8], [2.5, 2.68, 0.24, 0.6], [2.68, 2.84, 0.11, 0.4]]) { const [ax, az] = at(a, r0), [bx, bz] = at(a, r1); T.push([[ax, 0, az], [bx, 0, bz], -0.1, h, t]); }
   if (n > 1) T.push(...strips(floors[1].area, Y1, 1, 7.5, -5.5, 1.8, SLAB)); if (n > 2) T.push(...strips(floors[2].area, Y2, -8.3, -1.7, -5.7, 1, SLAB));
   if (n > 3) {
     for (let i = 1; i < deck.length; i++) { const a = deck[i - 1], b = deck[i]; T.push([a, b, -0.12, 0, 1.1]); for (const e of [-0.6, 0.6]) T.push([[a[0], a[1], a[2] + e], [b[0], b[1], b[2] + e], 0, 0.8, 0.06]); }
@@ -78,7 +80,7 @@ export const PLAN = {
   zones: [
     { key: 'den', lv: 0, min: 1, disc: [...at(DEN.a, 3.45), 1] }, { key: 'door', lv: 0, min: 2, disc: [4.75, 3.55, 0.8] }, { key: 'ramp', lv: 0, min: 2, path: { link: 0, r: 0.72, y: [0, 1.7] } }, { key: 'arrival', lv: 1, min: 2, disc: [6.6, -4, 0.95] },
     { key: 'foot', lv: 1, min: 4, disc: [2.35, -2.75, 1.15] }, { key: 'foot2', lv: 1, min: 4, path: { link: 1, r: 0.72, y: [Y1, Y1 + 1.7] } }, { key: 'top', lv: 2, min: 4, disc: [-3.3, -2.9, 1.25] },
-    trunk(0, 2.3), ...ROOTS.map((a) => ({ key: 'root', lv: 0, min: 1, solid: true, disc: [...at(a, 2.38), 0.24], say: 'trunk' })), ...[-1, 1].map((s) => ({ key: 'jamb', lv: 0, min: 1, solid: true, disc: [...at(DEN.a + (s * DEN.w) / 2.3, 2.62), 0.16], say: 'trunk' })), // jamb：树洞门框的两条腿
+    trunk(0, 2.3), ...ROOTS.map((a) => ({ key: 'root', lv: 0, min: 1, solid: true, disc: [...at(a, 2.38), 0.24], say: 'trunk' })), ...[...ROOTS.map((a) => [a, 2.56, 0.4]), ...PORTS.map((q) => [q.a, 2.3, 0.32])].map(([a, r, w]) => ({ key: 'tip', lv: 0, min: 1, disc: [...at(a, r), w], say: 'trunk', linger: true })), ...[-1, 1].map((s) => ({ key: 'jamb', lv: 0, min: 1, solid: true, disc: [...at(DEN.a + (s * DEN.w) / 2.3, 2.62), 0.16], say: 'trunk' })), // tip：根梢和小圆洞的木框，老鼠跨得过去，家具的脚不行；jamb：树洞门框的两条腿
     trunk(1, 1.86), trunk(2, 1.78),
     ...POSTS.map(([x, z, r]) => ({ key: 'post', lv: 0, min: 2, solid: true, disc: [x, z, r + 0.03], say: 'trunk' })),
     { key: 'branch', lv: 0, min: 2, solid: true, path: { link: 0, r: 0.6, y: [0.3, 1.6] } }, { key: 'spiral', lv: 1, min: 4, solid: true, path: { link: 1, r: 0.62, y: [Y1 + 0.35, Y1 + 1.7] } },

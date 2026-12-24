@@ -9,6 +9,7 @@ import { MOST, allowed, rectOf } from './home/levels.js';
 import { depthIn } from './home/plan.js';
 import { readHouses } from './sim/houses.js';
 import { readGoals } from './sim/goals.js';
+import { readFeel } from './sim/feel.js';
 
 export const DECOR = [
   { key: 'blanket', name: '绿绒毯', original: '白毯子', cost: 3 },
@@ -178,6 +179,8 @@ export function readSave(raw) {
     return { xp: num(p.xp, 0, 1e6, known), used, counts, gift: day(p.gift), weighed: int(p.weighed, 0, 2000, 0) };
   });
 
+  t.feel = readFeel(e.feel, (i) => real(i) && come(i)); // 每只这会儿饿不饿、渴不渴、困不困、高不高兴，见 sim/feel.js
+
   // 熟到头的那一下凑近，每只一次。从前就满了的不补
   t.kissed = Number.isInteger(e.kissed) ? e.kissed & KNOWN : bits(t.pets.flatMap((p, i) => (p.xp >= STEPS[5] ? [i] : [])));
 
@@ -215,6 +218,7 @@ export function loadSave() {
   try { raw = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch {}
   try { raw = mend(raw, JSON.parse(localStorage.getItem(OWN_KEY))); } catch {}
   try { raw = retell(raw, JSON.parse(localStorage.getItem(TOLD_KEY))); } catch {}
+  try { raw = refeel(raw, JSON.parse(localStorage.getItem(FEEL_KEY))); } catch {}
   try { raw = mendHouses(raw, JSON.parse(localStorage.getItem(HOUSE_KEY))); } catch {}
   return readSave(raw);
 }
@@ -223,7 +227,7 @@ export function loadSave() {
 // 旧版页面（浏览器缓存里的）读写一回，会把它不认识的都去掉：自己接的、款式、布置、新家具、存粮。所以另存一份，回到新版时补上。
 // 新版每次都写 own（哪怕是空的），没有这一项就是旧版写的。脚印只涨不减：比备份还少，说明在旧版里从头开始过，不补
 export const OWN_KEY = SAVE_KEY + ':own';
-const LATER = ['tips', 'film', 'marks', 'jar', 'hoard', 'crumbs', 'look', 'scene', 'wear', 'adopt', 'book', 'goals'];
+const LATER = ['tips', 'film', 'marks', 'jar', 'hoard', 'crumbs', 'look', 'scene', 'wear', 'adopt', 'book', 'goals', 'feel'];
 // “说过的”自己存一份：线上那版页面也写 own，还会把上面那份备份重写一遍，只有它不认识的键才留得住
 export const TOLD_KEY = SAVE_KEY + ':told';
 // 备份比这份存档旧，才拿来补。脚印、来过的、摸过的只会多不会少：哪样比备份少，就是在旧版里从头开始过，不补（从头玩久了，光看脚印会认错）
@@ -233,6 +237,10 @@ export function retell(raw, b) {
   return { ...e, told: k.told };
 }
 export const retold = (s) => JSON.stringify({ steps: s.steps, here: s.here, pats: s.pats, told: s.told });
+// 四根小条也自己存一份，道理一样：线上那版写 own，却不认得 feel
+export const FEEL_KEY = SAVE_KEY + ':feel';
+export const refeel = (raw, b) => { const e = obj(raw), k = obj(b); return own(e, 'feel') !== undefined || !k.feel || !grown(e, k) ? raw : { ...e, feel: k.feel }; };
+export const refelt = (s) => (s.steps > 0 ? JSON.stringify({ steps: s.steps, here: s.here, pats: s.pats, feel: s.feel }) : null);
 export function mend(raw, b) {
   const e = obj(raw), k = obj(b); if (own(e, 'own') !== undefined || !Array.isArray(k.own) || !grown(e, k)) return raw;
   const t = { ...e }; for (const f of LATER) if (own(e, f) === undefined && own(k, f) !== undefined) t[f] = k[f];
@@ -271,7 +279,7 @@ export function writeSave(state) {
     const text = JSON.stringify(state);
     if (text === wrote && who() === me) return true;
     localStorage.setItem(SAVE_KEY, text); localStorage.setItem(WHO_KEY, me); wrote = text;
-    for (const [key, f] of [[OWN_KEY, backup], [HOUSE_KEY, houseBackup], [TOLD_KEY, retold]]) try { const b = f(state); if (b) localStorage.setItem(key, b); else localStorage.removeItem(key); } catch {} // 备份存不下，不算没存好；一份存不下，别的照存
+    for (const [key, f] of [[OWN_KEY, backup], [HOUSE_KEY, houseBackup], [TOLD_KEY, retold], [FEEL_KEY, refelt]]) try { const b = f(state); if (b) localStorage.setItem(key, b); else localStorage.removeItem(key); } catch {} // 备份存不下，不算没存好；一份存不下，别的照存
     return true;
   } catch { return false; }
 }

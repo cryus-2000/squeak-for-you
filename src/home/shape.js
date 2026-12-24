@@ -4,8 +4,9 @@ import { Matrix4, Vector3 } from 'three';
 const { abs, min, max } = Math, cache = new Map(), V = new Vector3(), out = { t: 1, x: 0, y: 0, z: 0 };
 
 // 会动的、透明的、软的不算；它们各有各的办法。跑轮的圈和背板转起来还是那个样子，照算，只把一根根踏条略过
+export const shapeId = (f) => f.key + '/' + (f.wears ?? f.s ?? ''); // 同一种家具换了样子，外形也另算
 export function shapeOf(f) {
-  const id = f.key + '/' + (f.wears ?? f.s ?? ''); let s = cache.get(id); if (s) return s;
+  const id = shapeId(f); let s = cache.get(id); if (s) return s;
   const u = f.group.userData, skip = new Set([u.nest, u.cloth, ...(u.peas || []), ...(u.flaps || []), u.front]), pos = [], up = new Matrix4();
   const walk = (o, m) => {
     if (skip.has(o) || (o.parent && o.parent === u.spin && /Box/.test(o.name || o.geometry.type))) return;
@@ -22,18 +23,26 @@ export function solid(pos) {
     if (id.length <= 8) return { b, id }; let a = 0; for (let q = 1; q < 3; q++) if (b[q + 3] - b[q] > b[a + 3] - b[a]) a = q;
     id.sort((p, q) => mid(p, a) - mid(q, a)); const h = id.length >> 1; return { b, l: make(id.slice(0, h)), r: make(id.slice(h)) };
   };
-  return { T, root: T.length ? make(Array.from({ length: T.length / 9 }, (_, i) => i)) : null };
+  if (!T.length) return { T, N: 0 };
+  // 树摊平成几个数组，走起来不用追着对象跑：box 六个数一盒；kid 是左边那支（右边在 more），叶子 kid 为 -1，三角从 from 数到 to
+  const box = [], kid = [], more = [], from = [], to = [], tri = [];
+  const lay = (n) => { const i = kid.length; box.push(...n.b); kid.push(-1); more.push(0); from.push(0); to.push(0); if (n.l) { kid[i] = lay(n.l); more[i] = lay(n.r); } else { from[i] = tri.length; tri.push(...n.id); to[i] = tri.length; } return i; };
+  lay(make(Array.from({ length: T.length / 9 }, (_, i) => i)));
+  return { T, N: kid.length, box: Float32Array.from(box), kid: Int32Array.from(kid), more: Int32Array.from(more), from: Int32Array.from(from), to: Int32Array.from(to), tri: Int32Array.from(tri) };
 }
 // 从 o 往 d 走一段（d 的长度就是要走的路），先碰到哪个面；带回走了几成和朝向自己的法线
-const stack = [];
-export function cast({ T, root }, ox, oy, oz, dx, dy, dz) {
-  if (!root) return null; let best = 1, hit = -1; stack.length = 0; stack.push(root);
-  const gap = (o, d, a, b) => { if (abs(d) < 1e-9) { if (o < a || o > b) lo = 9; return; } let x = (a - o) / d, y = (b - o) / d; if (x > y) { const t = x; x = y; y = t; } if (x > lo) lo = x; if (y < hi) hi = y; }; let lo, hi;
-  while (stack.length) {
-    const n = stack.pop(), b = n.b; lo = 0; hi = best; gap(ox, dx, b[0], b[3]); gap(oy, dy, b[1], b[4]); gap(oz, dz, b[2], b[5]); if (lo > hi) continue;
-    if (n.l) { stack.push(n.l, n.r); continue; }
-    for (const i of n.id) {
-      const q = i * 9, ax = T[q], ay = T[q + 1], az = T[q + 2], ex = T[q + 3] - ax, ey = T[q + 4] - ay, ez = T[q + 5] - az, fx = T[q + 6] - ax, fy = T[q + 7] - ay, fz = T[q + 8] - az;
+const stack = new Int32Array(256);
+export function cast({ T, N, box, kid, more, from, to, tri }, ox, oy, oz, dx, dy, dz) {
+  if (!N) return null; let best = 1, hit = -1, top = 1; stack[0] = 0;
+  const fx0 = abs(dx) < 1e-9, fy0 = abs(dy) < 1e-9, fz0 = abs(dz) < 1e-9;
+  while (top) {
+    const n = stack[--top], b = n * 6; let lo = 0, hi = best, x, y;
+    if (fx0) { if (ox < box[b] || ox > box[b + 3]) continue; } else { x = (box[b] - ox) / dx; y = (box[b + 3] - ox) / dx; if (x > y) { const t = x; x = y; y = t; } if (x > lo) lo = x; if (y < hi) hi = y; if (lo > hi) continue; }
+    if (fy0) { if (oy < box[b + 1] || oy > box[b + 4]) continue; } else { x = (box[b + 1] - oy) / dy; y = (box[b + 4] - oy) / dy; if (x > y) { const t = x; x = y; y = t; } if (x > lo) lo = x; if (y < hi) hi = y; if (lo > hi) continue; }
+    if (fz0) { if (oz < box[b + 2] || oz > box[b + 5]) continue; } else { x = (box[b + 2] - oz) / dz; y = (box[b + 5] - oz) / dz; if (x > y) { const t = x; x = y; y = t; } if (x > lo) lo = x; if (y < hi) hi = y; if (lo > hi) continue; }
+    if (kid[n] >= 0) { stack[top++] = kid[n]; stack[top++] = more[n]; continue; }
+    for (let j = from[n], e = to[n]; j < e; j++) {
+      const q = tri[j] * 9, ax = T[q], ay = T[q + 1], az = T[q + 2], ex = T[q + 3] - ax, ey = T[q + 4] - ay, ez = T[q + 5] - az, fx = T[q + 6] - ax, fy = T[q + 7] - ay, fz = T[q + 8] - az;
       const px = dy * fz - dz * fy, py = dz * fx - dx * fz, pz = dx * fy - dy * fx, det = ex * px + ey * py + ez * pz; if (abs(det) < 1e-14) continue;
       const tx = ox - ax, ty = oy - ay, tz = oz - az, u = (tx * px + ty * py + tz * pz) / det; if (u < 0 || u > 1) continue;
       const qx = ty * ez - tz * ey, qy = tz * ex - tx * ez, qz = tx * ey - ty * ex, v = (dx * qx + dy * qy + dz * qz) / det; if (v < 0 || u + v > 1) continue;

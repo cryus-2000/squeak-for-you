@@ -45,6 +45,27 @@ const tests = {
   async '树屋的食物架：树再矮，左边也不出画'() {
     const M = await X, was = [innerWidth, innerHeight]; try { for (const [w, e] of [[1440, 900], [1024, 768], [844, 390], [390, 844], [360, 640]]) for (const n of [1, 2, 3, 4]) { Object.assign(globalThis, { innerWidth: w, innerHeight: e }); const { h } = nest(M, 'tree', 3, 'rats', n), A = h.anchor('shelf'), q = M.Pantry.prototype.lens.call({ home: h }, w / e < 0.85 ? 'window' : 'house', w / e < 0.85 ? { t: 96, r: 0, b: 132, l: 0 } : { t: e * 0.04, r: w * 0.04, b: 102, l: w * 0.04 }); assert(q.edges(A.x, A.z, A.a, A.k)[0] > 0, `${w}x${e} ${n} 层 ${q.edges(A.x, A.z, A.a, A.k)[0]}`); } } finally { Object.assign(globalThis, { innerWidth: was[0], innerHeight: was[1] }); }
   },
+  async '订了吊床、人还在别的楼层或坡上：布一动不动，也不算躺着'() {
+    const M = await X; let n = 0; for (const t of M.TYPES) { const { h } = nest(M, t), up = h.items.filter((q) => q.group.userData.cloth); for (const f of up) for (const p of h.pets) {
+      const was = { lv: p.lv, link: p.link, slot: p.slot, busy: p.busy, inside: p.inside, shed: p.shed }, U = f.group.userData, low = () => { const P = U.cloth.geometry.attributes.position; let m = 0; for (let i = 0; i < P.count; i++) m = Math.max(m, Math.abs(P.getY(i) - U.rest[i])); return m; };
+      const others = h.pets; h.pets = [p]; f.sagging = 0; for (let i = 0; i < U.rest.length; i++) { U.cloth.geometry.attributes.position.setY(i, U.rest[i]); }
+      for (const [lv, link] of [[f.lv || 0, { L: h.links[0] }], [(f.lv || 0) + 1, null]]) { Object.assign(p, { lv, link, slot: { f }, busy: true, inside: null, shed: null }); assert(!p.lies(f), t); const a = low(); for (let i = 0; i < 20; i++) h.drape(f, 1 / 30); assert(Math.abs(low() - a) < 1e-6, t + ' 布动了 ' + low()); }
+      Object.assign(p, { lv: f.lv || 0, link: null }); assert(p.lies(f)); Object.assign(p, was); h.pets = others; n++;
+    } } assert(n > 9, '没有查到吊床');
+  },
+  async '正从吊床、窝里往下跳就被叫走：落到地上，不停在半空'() {
+    const M = await X; for (const t of M.TYPES) { const { h } = nest(M, t); for (const p of h.pets) { p.put(p.c.x, p.c.z, p.h); p.lineUp(); for (const L of [p.ground, p.shown]) L.forEach((v, i) => v.copy(p.ground[i]).setY(p.y0 + 0.45)); Object.assign(p, { mode: 'track', busy: false, inside: null }); p.halt(); assert(Math.abs(p.c.y - p.y0) < 1e-6, t + ' 停在 ' + (p.c.y - p.y0)); } }
+  },
+  async '零食掉在哪儿都够得着：坡道底下、家具当中的，挪到走得到的地方'() {
+    const M = await X; for (const t of M.TYPES) { const { h } = nest(M, t); for (let lv = 0; lv < h.lvs; lv++) { const nav = h.navs[lv], g = h.girth(), can = []; h.dropSpot(0, 0, 0.3, lv); for (let j = 0; j < nav.nz; j++) for (let i = 0; i < nav.nx; i++) if (nav.d[j * nav.nx + i] >= g && nav.main(nav.X(i), nav.Z(j))) can.push([nav.X(i), nav.Z(j)]); for (let x = -8; x <= 8; x += 0.5) for (let z = -5; z <= 5; z += 0.5) {
+      const q = h.dropSpot(x, z, 0.3, lv); let d = 9; for (const [X, Z] of can) d = Math.min(d, Math.hypot(X - q.x, Z - q.z)); assert(d < 1.1, `${t} lv${lv} ${x},${z} 离走得到的地方 ${d}`);
+    } } }
+  },
+  async '树根的根梢：家具的脚踩不上去，老鼠照样走得过去'() {
+    const M = await X, { h } = nest(M, 'tree'), P = h.plan; let n = 0; const T = P.zonesOf(0, h.lvs).filter((q) => q.key === 'tip'); assert.equal(T.length, 9);
+    for (const { disc: [x, z] } of T) { const out = [x + (x + 0.5) * 0.08, z + (z + 2.7) * 0.08]; const no = P.trouble('box', 0, null, h.lvs, [{ x: out[0], z: out[1], w: 0.05, d: 0.05, a: 0 }]); assert([P.say.trunk, P.floors[0].out].includes(no), no); n += no === P.say.trunk; assert(!P.solidsOf(0, h.lvs).some((s) => s.x === x && s.z === z)); }
+    assert(n > 3);
+  },
   async '不铺垫料的家不卖垫料，收拾说成打扫；仓鼠家照旧'() {
     const { createSim, store } = await X, full = { version: 1, guide: 99, here: 4095, steps: 400, pats: 4095, seeds: 900, floors: { want: 0, seen: 3 }, pets: Array.from({ length: 12 }, () => ({ xp: 300, used: {}, counts: {} })) };
     for (const t of ['wood', 'book', 'green', 'tree', 'van']) {

@@ -312,7 +312,7 @@ export function paperStrip(unit = 1) {
   const q = new PlaneGeometry(0.75, 0.13, 14, 1); q.rotateX(-PI / 2); const p = q.attributes.position, a = rnd() * 6, b = rnd() * 0.12;
   for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setY(i, 0.03 + 0.05 * Math.sin(x * 9 + a) + 0.03); p.setZ(i, p.getZ(i) + b * Math.sin(x * 5 + a)); }
   q.computeVertexNormals();
-  const m = new Mesh(q, paperStrip.mats[Math.floor(rnd() * 3)]); m.scale.setScalar(unit); m.castShadow = m.receiveShadow = true;
+  const m = new Mesh(q, paperStrip.mats[Math.floor(rnd() * 3)]); m.scale.setScalar(unit); m.castShadow = m.receiveShadow = true; m.userData.strip = { a, b }; // 躺在哪儿、叼着怎么垂，见 paper.js
   return m;
 }
 paperStrip.mats = [0xffffff, 0xfbf8f2, 0xf7f3ec].map((c) => new MeshStandardMaterial({ color: new Color(c), roughness: 0.95, side: DoubleSide }));

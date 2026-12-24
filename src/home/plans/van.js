@@ -51,7 +51,7 @@ export const PLAN = {
   ],
   roofs: [{ lv: [0], shape: [-99, AWNING.x[1], -99, AWNING.z[1]], y: AWNING.y[0] - 0.1 }, { lv: [1], y: (x, z, n) => (n > 2 && x > -1.3 && x < 1.3 && z < -3.45 ? LID.y[0] : 4.35) }, { lv: [2], y: (x) => LID.y[0] + max(0, min(1, (x - LID.x[0]) / (LID.x[1] - LID.x[0]))) * (LID.y[1] - LID.y[0]) }],
   ban: { bowl: food, bottle: food, peas: food, wheel, shelf: { 1: 'low', 2: 'low' } },
-  need: { shelf: 3.1 },
+  need: { shelf: 3.1, house: 2.6 }, // 小木屋在顶篷里只塞得下一头顶着布帘的几处，屋檐屋脊都会戳出去
   say: { wheel: '跑轮太重，只能放院子里', food: '吃的喝的都放在院子里', keep: '上下车的地方要留着走路', low: '这里太矮了，放不下', shut: '这里还没打开', van: '这儿停着车', kitchen: '这儿是灶台', cab: '驾驶座要空着' },
   fixtures: [ // 坐到前面往外看。at 站哪儿，yaw 朝哪边，edge、bar 爪子搭在多远多高
     { kind: 'seat', key: 'driver', name: '驾驶座', lv: 1, min: 2, act: 'drive', at: [5.05, -0.9], yaw: PI / 2, edge: 5.88, stop: 0.16, bar: 0.79, paws: 0.3, look: [14, 2.9, -0.6], status: '握着方向盘看路' },

@@ -560,6 +560,8 @@ export function createPet(i, hamster = false) {
       ve = 0.003 * Math.sin(Te * 9) + xe * 0.018 * Math.sin(33 * Te),
       W = (0.5 + 0.5 * Math.cos(Te * 1.45 - 3.3)) ** 645,
       de = ae.brux,
+      boggle = hamster ? 0 : 0.7 * de, // 磨牙时眼睛一鼓一鼓，大鼠才这样；仓鼠一直眯着
+      peep = hamster ? 0 : 0.46 * ae.peep,
       I = ae.feed,
       ee = ae.cleanTime,
       K = ae.wash,
@@ -645,7 +647,7 @@ export function createPet(i, hamster = false) {
             1,
             0.061 +
               (P === 2 ? 0.105 : 0) +
-              (0.825 * ae.rub + 0.14 * ae.chin + 0.97 * K + 0.06 * Math.sin(Te * 2.6)) * (1 - ae.boggling) +
+              (0.825 * ae.rub + 0.14 * ae.chin + 0.97 * K + 0.06 * Math.sin(Te * 2.6)) * (1 - peep) +
               ae.nuzzle * 0.42 +
               act.squint,
           ) * (1 - act.wide),
@@ -653,10 +655,10 @@ export function createPet(i, hamster = false) {
       // 眯起来时亮光跟着收掉，不然压扁成一道一道的白杠
       const shut = smoothstep(Fe, 0.28, 0.62);
       (glints.scale.set(1 - 0.75 * shut, 1, 1), (glints.visible = shut < 0.98), (iris.roughness = 0.13 + 0.42 * shut), (inner.roughness = 0.22 + 0.4 * shut));
-      (Ae.scale.set(1 + 0.102 * de, Math.max(0.017, 1 - Fe) * (1 + 0.14 * de), Math.max(0.04, 1 - Fe * 0.96)),
+      (Ae.scale.set(1 + 0.102 * boggle, Math.max(0.017, 1 - Fe) * (1 + 0.14 * boggle), Math.max(0.04, 1 - Fe * 0.96)),
         (Ae.visible = Fe < 0.926),
         (Ie.visible = Fe > 0.72),
-        (Ae.position.z = 0.01 + 0.033 * de),
+        (Ae.position.z = 0.01 + 0.033 * boggle),
         (Ae.position.y = -0.016 * Fe),
         (le.rotation.y = 0.11 * _e.x + 0.035 * Math.sin(Te * 2) + 0.2 * act.look));
       let Ne = h[ce].pivot,

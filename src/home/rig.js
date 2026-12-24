@@ -281,7 +281,7 @@ export class Rig {
     const body = new Mesh(g, hook(new MeshStandardMaterial({ vertexColors: true, roughness: pet.bald ? 0.55 : 0.92, shadowSide: DoubleSide }), this.uniforms, bodyVert, attr));
     body.customDepthMaterial = hook(new MeshDepthMaterial({ depthPacking: RGBADepthPacking }), this.uniforms, bodyVert, attr);
     body.castShadow = body.receiveShadow = true;
-    this.body = body;
+    this.body = body; body.rig = this; // 影子问它动了没有，见 thrift.js
     const hairMat = hook(
       new MeshStandardMaterial({ vertexColors: false, roughness: pet.satin ? 0.42 : 0.86, side: DoubleSide }), this.uniforms,
       (s) => s
@@ -366,7 +366,7 @@ export class Rig {
     nose.position.set(0, sp.nose.y, sp.nose.z - 0.008);
     head.add(nose);
     const parts = { value: [still, ...this.eyes, ...this.ears, nose].map((o) => o.matrix || o) }, bits = new Mesh(rivets(list), rivet(new MeshPhysicalMaterial({ vertexColors: true, clearcoat: 1, clearcoatRoughness: 0.04 }), 'head', parts, HEAD_V, HEAD_F));
-    bits.material.userData.pet = 1; bits.customDepthMaterial = rivet(new MeshDepthMaterial({ depthPacking: RGBADepthPacking }), 'headDepth', parts, HEAD_S); bits.castShadow = true; for (const l of [earGeo, ...lobes, ...list.map((q) => q[0])]) l.dispose();
+    bits.material.userData.pet = 1; bits.customDepthMaterial = rivet(new MeshDepthMaterial({ depthPacking: RGBADepthPacking }), 'headDepth', parts, HEAD_S); bits.castShadow = bits.limb = true; for (const l of [earGeo, ...lobes, ...list.map((q) => q[0])]) l.dispose();
     for (const m of [bits, hairs]) { m.boundingSphere = new Sphere(v(0, sp.spineY, sp.joints[4]), 0.95); m.raycast = () => {}; head.add(m); }
     this.nose = nose;
     // 尾巴
@@ -376,7 +376,7 @@ export class Rig {
     const tg = new BufferGeometry();
     tg.setIndex(ti); tg.setAttribute('position', new Float32BufferAttribute(tp, 3)); tg.setAttribute('normal', new Float32BufferAttribute(tp.slice(), 3));
     this.tail = new Mesh(tg, new MeshStandardMaterial({ color: pet.tail || pet.skin, roughness: 0.7 }));
-    this.tail.castShadow = this.tail.receiveShadow = true; this.tail.boundingSphere = new Sphere(v(), ((sp.tail.length * (pet.tailScale || 1)) * 0.7 + 0.1) * this.k);
+    this.tail.castShadow = this.tail.receiveShadow = this.tail.limb = true; this.tail.boundingSphere = new Sphere(v(), ((sp.tail.length * (pet.tailScale || 1)) * 0.7 + 0.1) * this.k);
     this.group.add(this.tail);
     this.tailPts = Array.from({ length: tn }, () => v());
     this.tailReady = false;
@@ -401,7 +401,7 @@ export class Rig {
   // action 里可以给：mouth 嘴要碰到的点、paw [左,右] 前爪要搭的点（dir、up 掌心怎么贴）、hind [左,右] 后脚踩定的地方、steep 头最多能仰多高、earTo 耳朵朝向的声音、sniff 0..1、fold 耳朵后抿、kick 蹬腿、air 腾空、belt 脚下在动的面
   update(dt, ground, action = {}) {
     const { sp, k, pose, goal } = this, e = 1 - Math.exp(-dt * (this.poseSpeed || 6));
-    this.time += dt;
+    this.time += dt; this.boxed = false;
     const T = this.time * (this.pet.tempo || 1), soft = this.soft; soft.update(dt, ground, action); // 慢半拍跟上来的那些
     pose.hip = lerp(pose.hip, goal.hip, e); pose.head = lerp(pose.head, goal.head, e);
     pose.headYaw = lerp(pose.headYaw || 0, (goal.headYaw || 0) * this.mirror, e);
@@ -493,7 +493,8 @@ export class Rig {
       const vel = tmpB.copy(foot.vel); if (action.belt) vel.set(hx * this.pace, 0, hz * this.pace);
       const ph = (((this.gait + ORDER[leg]) % 1) + 1) % 1, stray = foot.at.distanceTo(home);
       if (stray > 0.9 * k) foot.at.copy(home);
-      if (stepping && !set) {
+      const laid = action.place?.(leg, foot, home, dt); // 上下跑轮：每只脚自己挑地方踩，见 mount.js
+      if (laid) { /* 已经放好了 */ } else if (stepping && !set) {
         foot.t = 1;
         if (ph < swing) {
           if (!foot.swinging) { foot.swinging = true; foot.from.copy(foot.at); foot.t0 = ph; }
@@ -514,7 +515,7 @@ export class Rig {
         } else if (stray > 0.1 * k && !this.feet.some((o) => o.t < 1)) { foot.t = 0; foot.from.copy(foot.at); }
         else if (stray <= 0.1 * k) foot.at.y = lerp(foot.at.y, home.y, Math.min(1, dt * 12));
       }
-      foot.yaw = foot.swinging || foot.t < 1 || !stepping ? angleLerp(foot.yaw, yaw, Math.min(1, dt * 14)) : foot.yaw;
+      foot.yaw = foot.swinging || foot.t < 1 || !stepping || laid === 1 ? angleLerp(foot.yaw, yaw, Math.min(1, dt * 14)) : foot.yaw;
       const target = foot.at.clone();
       const footF = v(Math.sin(foot.yaw), 0, Math.cos(foot.yaw)), footU = v(0, 1, 0);
       const pull = (w, x, y, z, pf, pu) => { if (w > 0.002) { target.lerp(this.headPoint(x, y, z, tmpC), w); footF.lerp(pf, w).normalize(); footU.lerp(pu, w).normalize(); } };
@@ -668,26 +669,26 @@ export class Rig {
       if (p.y < fy) p.y = fy;
       action.tailPush?.(p, r, q); tmpA.subVectors(p, q); const l = tmpA.length(); if (l > L * 1.25) p.copy(q).addScaledVector(tmpA, (L * 1.25) / l);
     }
-    const pos = this.tail.geometry.attributes.position, nor = this.tail.geometry.attributes.normal;
+    const pos = this.tail.geometry.attributes.position, nor = this.tail.geometry.attributes.normal, A = pos.array, N = nor.array;
     for (let i = 0; i < n; i++) {
       tmpA.subVectors(P[Math.min(n - 1, i + 1)], P[Math.max(0, i - 1)]).normalize();
       tmpB.crossVectors(tmpA, Math.abs(tmpA.y) > 0.95 ? this.right[0] : tmpC.set(0, 1, 0)).normalize();
       tmpC.crossVectors(tmpB, tmpA);
       const r = i === n - 1 ? 0.002 : sp.tail.r * k * (1 - 0.8 * (i / (n - 1)));
       for (let c = 0; c < 8; c++) {
-        const a = (c / 8) * TAU, x = Math.cos(a), y = Math.sin(a), o = i * 8 + c;
+        const a = (c / 8) * TAU, x = Math.cos(a), y = Math.sin(a), o = (i * 8 + c) * 3;
         const nx = tmpB.x * x + tmpC.x * y, ny = tmpB.y * x + tmpC.y * y, nz = tmpB.z * x + tmpC.z * y;
-        nor.setXYZ(o, nx, ny, nz); pos.setXYZ(o, P[i].x + nx * r, P[i].y + ny * r, P[i].z + nz * r);
+        N[o] = nx; N[o + 1] = ny; N[o + 2] = nz; A[o] = P[i].x + nx * r; A[o + 1] = P[i].y + ny * r; A[o + 2] = P[i].z + nz * r;
       }
     }
     pos.needsUpdate = nor.needsUpdate = true; this.tail.boundingSphere.center.copy(P[n >> 1]); this.ball.center.copy(this.joint[2]);
   }
   // 在画面里有多大（一个身位占多少像素）：离得远时毛少画些、画粗些，看着一样密。毛的先后本来就是打乱的，取前面一截正好匀
-  detail(px) {
-    if (!this.hair) return; const n = Math.min(this.strands, Math.round(STRANDS * clamp((px / 170) ** 1.25, 0.14, 1))); this.hair.geometry.instanceCount = n; this.uniforms.thick.value = Math.sqrt(this.strands / n);
+  detail(px, fur = 1) {
+    if (!this.hair) return; const n = Math.min(this.strands, Math.round(STRANDS * fur * clamp((px / 170) ** 1.25, 0.14, 1))); this.hair.geometry.instanceCount = n; this.uniforms.thick.value = Math.sqrt(this.strands / n);
   }
   // 整个身子平移一点（被挤开时当场就让开，不等下一帧）；脚掌留在原地
-  slide(x, z) {
+  slide(x, z) { this.boxed = false;
     for (const i of [0, 1, 2, 3, 4, 5, 8, 11, 14]) { const e = this.bones[i].elements; e[12] += x; e[14] += z; }
     for (const j of this.joint) { j.x += x; j.z += z; }
     const h = this.headGroup.matrix.elements; h[12] += x; h[14] += z; this.headGroup.matrixWorldNeedsUpdate = true;

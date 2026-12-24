@@ -31,7 +31,7 @@ export const playActs = {
   // 地毯是平的，走过去就趴下，不占门口也不用爬
   *lounge() {
     const s = pick(this.find('lounge')); if (!s) return yield* this.explore();
-    s.s.taken[s.i] = this; this.slot = s; this.status = '往地毯上去'; const u = this.home.unit, f = s.f;
+    s.s.taken[s.i] = this; this.slot = s; this.status = '往地毯那边走'; const u = this.home.unit, f = s.f;
     if (!(yield* this.goTo(f.x, f.z, { speed: 1.3, lv: f.lv || 0 })) || f.gone) { this.release(); return; }
     this.perched = false; this.status = '踩踩地毯'; this.rig.setPose('dig', 5); yield* this.wait(range(0.7, 1.3));
     this.status = '摊在地毯上'; this.rig.setPose('flop', 2.5); this.shutTo = 0.5; yield* this.wait(range(6, 14)); this.shutTo = undefined; this.need.energy = min(1, this.need.energy + 0.05);

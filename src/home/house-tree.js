@@ -138,7 +138,7 @@ export function createTree(scene, room, { plan, lite } = {}) {
     for (const [P, r] of CROWN) cutAt(add(g, limb(P, (t) => lerp(r, 0.09, t ** 0.62), 26, 12), bark), 3); // 树冠的大枝
     // 几朵层层叠叠的小蘑菇，长在树根上
     for (const [a, y, r] of [[2.82, 1.95, 0.24], [2.76, 2.2, 0.18], [2.88, 0.62, 0.3], [3.05, 1.1, 0.26], [3.14, 1.42, 0.18]]) { const q = cutAt(add(g, new SphereGeometry(r, 16, 8, 0, TAU, 0, PI / 2), coral, ...at(a, girth(a, y) + 0.02, y)), 0); q.scale.y = 0.42; const c = cutAt(add(g, new SphereGeometry(r * 0.93, 14, 6, 0, TAU, PI / 2, PI / 2), cream, ...at(a, girth(a, y) + 0.02, y)), 0); c.scale.y = 0.24; }
-    const h = new Group(); lamps(h, [[2.7, 9.2, 8.35, -2.75, 0.27], [-4.6, 9.5, 8.5, -1.98, 0.3], [6.4, 9.8, 8.6, -2.7, 0.24], [-6.8, 10, 8.75, -1.72, 0.22], [TRUNK.x, 3, 2.62, TRUNK.z + 0.2, 0.16]]); h.traverse((m) => cutAt(m, 3)); g.add(h);
+    const h = new Group(); lamps(h, [[2.7, 9.2, 8.35, -2.75, 0.27], [-4.6, 9.5, 8.85, -1.98, 0.3], [6.4, 9.8, 8.6, -2.7, 0.24], [-6.8, 10, 8.75, -1.72, 0.22], [TRUNK.x, 3, 2.62, TRUNK.z + 0.2, 0.16]]); h.traverse((m) => cutAt(m, 3)); g.add(h);
     for (const [x, y, z, r, w] of TUFTS) { const c = new IcosahedronGeometry(1, lite ? 2 : 3), p = c.attributes.position; for (let i = 0; i < p.count; i++) { const a = 1 + 0.07 * sin(p.getX(i) * 5 + x) * cos(p.getZ(i) * 5) + 0.05 * sin(p.getY(i) * 7); p.setXYZ(i, p.getX(i) * r * 0.8 * a, p.getY(i) * w * 0.76 * a, p.getZ(i) * r * 0.74 * a); } c.computeVertexNormals(); cutAt(add(g, c, moss, x, y, z), 3); }
     cutAt(line(g, Array.from({ length: 81 }, (_, i) => wire(i / 80)), 0.012, rope, 2), 3);
     return weld(g);
@@ -281,7 +281,7 @@ export function createTree(scene, room, { plan, lite } = {}) {
     mount: (k = n) => ({ n: k, parts: Object.assign(parts.map((p) => p.g), { [k]: root }), string: null, hang: [], extra() {}, lights(d, plain) { dress = { ...d, tint: plain ? null : d.tint }; for (const m of shades()) { m.geometry.dispose(); m.geometry = shadeOf(); } bulbs.geometry.dispose(); bulbs.geometry = d.bulb(); glow(true); }, bulbsAt: () => seat.map((p) => [...p]), ripple() { lit = 0; glowTo = 1; } }),
     // 树还矮的时候镜头凑得近，储物架往里挪一点，不出画
     anchors: (lvs) => { const A = ANCHORS[innerWidth / innerHeight < 0.85 ? 'tall' : 'wide'], x = A.shelf.near?.[lvs]; return x ? { ...A, shelf: { ...A.shelf, x, ...(A.shelf.snug ? { snug: { ...SNUG, x: A.shelf.tight[lvs], k: 0.75 } } : {}) } } : A; },
-    ground: { height: floorHeight, litter: 'bed', tray: false },
+    ground: { height: floorHeight, litter: 'bed', tray: false, foot: (x, z) => hypot(x - TRUNK.x, z - TRUNK.z) < girth(atan2(z - TRUNK.z, x - TRUNK.x), 0) + 0.08 /* 树根伸到这儿了：纸条不往上放 */ },
     dispose() { clear(); if (room.floor && flatGeo) { room.floor.geometry = flatGeo; bedGeo?.dispose(); room.door = null; room.sweep?.(); } if (old) { room.sun.position.copy(old.sun); room.sun.target.position.copy(old.aim); for (const k of ['left', 'right', 'top', 'bottom', 'near', 'far']) room.sun.shadow.camera[k] = old.cam[k]; room.sun.shadow.camera.updateProjectionMatrix(); scene.fog = old.fog; } for (const g of [still, stage]) g.traverse((q) => { q.geometry?.dispose(); if (q.isInstancedMesh) q.dispose(); }); shade.geometry.dispose(); for (const m of own) { m.map?.dispose(); m.dispose(); } for (const p of lights) p.dispose(); scene.remove(root); if (room.branch) room.branch.visible = true; },
   };
   const fogDay = new Color('#b98a5c'), fogNight = new Color('#2a1c13');

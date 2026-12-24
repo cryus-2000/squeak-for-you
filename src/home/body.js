@@ -42,12 +42,19 @@ export function onSkin(rig, z, a, lift = 0, out = {}) {
 const L = [0, 0, 0], Q = [0, 0, 0];
 const inv = (e, x, y, z, k2, o) => { x -= e[12]; y -= e[13]; z -= e[14]; o[0] = (x * e[0] + y * e[1] + z * e[2]) / k2; o[1] = (x * e[4] + y * e[5] + z * e[6]) / k2; o[2] = (x * e[8] + y * e[9] + z * e[10]) / k2; };
 
+// 这一点肯定碰不着这只吗：身子最外头那一圈框，往外再放宽 pad。框跟着姿势走，动过才重算（rig.boxed）
+const reach = (sp) => (sp.girthy ||= Math.max(...table(sp).rows.map((r) => max(r[0], abs(r[1]) + r[2] - sp.spineY, r[2])), sp.joints[0] - table(sp).z0, table(sp).z1 - sp.joints[4]) * 1.2 + 0.05);
+export function clearOf(rig, x, y, z, pad) {
+  const B = (rig.hull ||= new Float64Array(6)); if (!rig.boxed) { rig.boxed = true; const e = reach(rig.sp) * rig.k; B[0] = B[1] = B[2] = 1e9; B[3] = B[4] = B[5] = -1e9; for (const j of rig.joint) { B[0] = min(B[0], j.x - e); B[1] = min(B[1], j.y - e); B[2] = min(B[2], j.z - e); B[3] = max(B[3], j.x + e); B[4] = max(B[4], j.y + e); B[5] = max(B[5], j.z + e); } }
+  return x < B[0] - pad || x > B[3] + pad || z < B[2] - pad || z > B[5] + pad || y < B[1] - pad || y > B[4] + pad;
+}
 // 点陷进身体多深（世界单位，负数 = 在外面）；hit 里带回向外的方向
 export function depth(rig, x, y, z, hit) {
   const { sp, bones } = rig, J = sp.joints, k2 = rig.k * rig.k, t = table(sp); let best = -9;
   for (let j = 0; j < 4; j++) {
-    inv(bones[j].elements, x, y, z, k2, L);
+    const a = bones[j].elements, X = x - a[12], Y = y - a[13], Z = z - a[14]; L[2] = (X * a[8] + Y * a[9] + Z * a[10]) / k2; // 先看落在哪一节，不在这一节的不往下算
     if (j > 0 && L[2] < J[j] - 0.12) continue; if (j < 3 && L[2] > J[j + 1] + 0.12) continue;
+    L[0] = (X * a[0] + Y * a[1] + Z * a[2]) / k2; L[1] = (X * a[4] + Y * a[5] + Z * a[6]) / k2;
     const w = smooth(0.08, 0.92, (L[2] - J[j]) / (J[j + 1] - J[j]));
     inv(bones[j + 1].elements, x, y, z, k2, Q);
     const lx = L[0] * (1 - w) + Q[0] * w, ly = L[1] * (1 - w) + Q[1] * w, lz = L[2] * (1 - w) + Q[2] * w;
@@ -70,7 +77,7 @@ const H = {};
 export function overlap(a, b, pa, pb, margin = 0) {
   let d = 0, x = 0, z = 0, px = 0, pz = 0;
   for (const [p, other, s] of [[pa, b, 1], [pb, a, -1]]) for (let i = 0; i < p.length; i += 3) {
-    const q = depth(other, p[i], p[i + 1], p[i + 2], H) + margin;
+    if (clearOf(other, p[i], p[i + 1], p[i + 2], margin)) continue; const q = depth(other, p[i], p[i + 1], p[i + 2], H) + margin;
     if (q > d) { d = q; x = H.x * s; z = H.z * s; px = p[i]; pz = p[i + 2]; }
   }
   if (!d) return null;

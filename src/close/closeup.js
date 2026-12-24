@@ -64,7 +64,7 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
 
   const state = {
     hover: v3(), hit: v3(), slide: v3(), depth: 0, side: 1, rub: 0, chin: 0, nuzzle: 0, brux: 0,
-    boggling: 0, feed: 0, wave: 0, wash: 0, sleep: 0, chirp: 0, grip: 0, food: 0, returnAmount: 1,
+    peep: 0, feed: 0, wave: 0, wash: 0, sleep: 0, chirp: 0, grip: 0, food: 0, returnAmount: 1,
     act: 0, actKind: '', actTime: 0, grams: null, pouch: [0, 0], scratch: 0, hello: 0, helloTime: 0,
   };
   let aspect = W / H, turn = 0, angle = -0.805, character = 0, pointer = null, pose = {};
@@ -122,7 +122,7 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
     camera.updateMatrixWorld();
     shelve();
     if (!active) return;
-    renderer.setPixelRatio(Math.min(lite ? 2 : 1.55, devicePixelRatio, Math.sqrt(235e4 / (W * H))) * quality);
+    renderer.setPixelRatio(Math.min((lite ? 2 : 1.55) * (renderer.near || 1), devicePixelRatio, Math.sqrt((235e4 * (renderer.near || 1) ** 2) / (W * H))) * quality);
     renderer.setSize(W, H, false);
   }
 
@@ -363,7 +363,7 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
       const f = (l - d) / 157;
       return f > 0 && f < 1 ? Math.sin(f * Math.PI) ** 1.45 : 0;
     }));
-    n.boggling = smoothstep(l, -12, 58) * (1 - smoothstep(l, 929, 1200));
+    n.peep = smoothstep(l, 0, 380) * (1 - smoothstep(l, 880, 1600)); // 磨牙时眯着的眼睛慢慢睁开一点，再慢慢眯回去
     n.chirp = Math.max(0, now < chirpAt ? 0 : 1 - (now - chirpAt) / 198);
     n.eatTime = (now - eatAt) / 1e3;
     n.waveTime = (now - waveAt) / 1e3;
@@ -650,6 +650,7 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
     },
     pointer: { down, move, up, cancel },
     key,
+    ready: (i) => { body(i); }, // 只把身子做好，着色器另外编
     // 空闲时提前把两副身子做好、着色器编译好，之后切换不卡
     warm(both = true) {
       if (!pet) setPet(character);

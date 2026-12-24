@@ -9,6 +9,7 @@ import {
   ACESFilmicToneMapping, AddEquation, CustomBlending, CustomToneMapping, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, PlaneGeometry, ShaderChunk, ShaderLib, ShaderMaterial, Vector3,
 } from 'three';
 import { BACK, EAVE, PITCH, SLAB, X } from './levels.js';
+import { forge } from './thrift.js';
 import { brew } from './util.js';
 
 const { min, max, abs, hypot, atan2, exp, PI } = Math, mix = (a, b, t) => a + (b - a) * t;
@@ -130,7 +131,7 @@ export class Grade {
   }
   // 头一回先把着色器全发出去一起编，比画到哪个等哪个快。这台电脑头一次打开，光编这些就要好几秒：等的时候不画，页面就不会僵着
   brew() {
-    const h = this.home; if (this.warm || !h.live) return; this.warm = true; if (!cold) return void h.renderer.compile(h.scene, h.camera);
+    const h = this.home; if (this.warm || !h.live) return; this.warm = true; if (!cold) return void forge(h.renderer, h.scene, h.camera);
     const done = () => { this.brewing = false; }; cold = false; this.brewing = true; brew(h.renderer, h.scene, h.camera).then(done, done); setTimeout(done, 20000);
   }
   // 每帧在 room.update 之后、画之前叫一次。d 0 白天 1 夜里

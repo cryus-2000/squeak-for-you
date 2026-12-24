@@ -71,7 +71,7 @@ export class Ambient {
   }
   // 踢起几片垫料。只在铺着垫料的一楼
   scuff(p, dir, k = 1) {
-    const H = this.home, R = H.room, u = p.rig.joint[0], x = u.x, z = u.z; if (H.footing(p.lv, x, z) !== 'bed' || R.door?.(x, z)) return; const s = random() < 0.5 ? 1 : -1, f = p.fwd || { x: 0, z: 1 };
+    const H = this.home, R = H.room, u = p.rig.joint[0], x = u.x, z = u.z; if (p.link || H.footing(p.lv, x, z) !== 'bed' || R.door?.(x, z)) return; const s = random() < 0.5 ? 1 : -1, f = p.fwd || { x: 0, z: 1 };
     H.dust(x + f.z * 0.17 * s * p.k, 0.05, z - f.x * 0.17 * s * p.k, f.x * dir, f.z * dir, R.litter.tone, 0.62 * p.k * k);
   }
 
@@ -100,7 +100,7 @@ export class Ambient {
   // —— 看着每只鼠 ——  它做了什么，周围就有什么反应
   watch(p, dt) {
     let m = this.mem.get(p); if (!m) this.mem.set(p, (m = { f: null, air: 0, zz: p.asleep, slow: 0, foot: 0, cool: 0, shake: 0, dream: range(4, 14), turn: false }));
-    if (!p.rig.group.visible) return; const a = p.action, f = p.inside?.f || null, held = !!a.hang, c = p.shown[2], y = p.y0;
+    if (!p.rig.group.visible) return; const a = p.action, f = p.inside?.f || null, held = !!a.hang, c = p.shown[2], y = p.link ? p.c.y : p.y0; // 爬坡的脚下是坡道，不是这层的地面
     if (f !== m.f) { // 进去、出来
       const g = f || m.f; if (!g.gone && m.f !== undefined) { this.kick(g, 0.9, f ? 1 : 0.6, c.x - g.x, c.z - g.z); this.ruffle(g, f ? 5 : 3); if (f && g.def?.spots.some((s) => s.act === 'sleep')) this.puff(c.x, c.y + 0.1, c.z, 3, 0.8); } m.f = f;
     }
@@ -115,7 +115,7 @@ export class Ambient {
     if ((m.shake -= dt) < 0) {
       m.shake = 0.15; const s = p.slot?.f; if (s && p.reachOut && a.mouth && BUSY[p.doing]) { const [k, gap] = BUSY[p.doing]; this.kick(s, k * range(0.5, 1), 0.3, s.x - c.x + range(-0.3, 0.3), s.z - c.z + range(-0.3, 0.3)); m.shake = gap * range(0.7, 1.4); }
       else if (p.mode === 'wheel' && s && p.speed > p.k) { this.kick(s, 0.3 * min(1, p.speed / 3), 0.25); m.shake = 0.24; } else if (f && !p.asleep && p.rig.goalName === 'dig') { this.kick(f, 0.4, 0.4); this.ruffle(f, 1); m.shake = 0.3; }
-      else if (v > 0.7 && !p.inside) for (const q of this.soft) if ((q.lv || 0) === p.lv && hypot(q.x - p.shown[4].x, q.z - p.shown[4].z) < 0.75 * this.home.unit + 0.3 * p.k) { this.kick(q, 0.35 * min(1.4, v), 0, p.fwd.x, p.fwd.z); m.shake = 0.35; } // 从花草旁边蹭过去
+      else if (v > 0.7 && !p.inside) for (const q of this.soft) if (!p.link && (q.lv || 0) === p.lv && hypot(q.x - p.shown[4].x, q.z - p.shown[4].z) < 0.75 * this.home.unit + 0.3 * p.k) { this.kick(q, 0.35 * min(1.4, v), 0, p.fwd.x, p.fwd.z); m.shake = 0.35; } // 从花草旁边蹭过去
     }
   }
 

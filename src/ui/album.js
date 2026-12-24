@@ -20,7 +20,7 @@ export function createAlbum({ ui, sim, sound }) {
   const per = () => (roomy.matches && sec !== 'pets' ? 2 : 1), count = () => Math.ceil(items().length / per());
 
   // —— 目录 ——
-  const sources = () => `<details class="from"><summary>${book.words.sources}</summary><ul>${book.sources.map((s) => `<li><a href="${s.url}" target="_blank" rel="noopener">${esc(s.name)}</a></li>`).join('')}</ul></details>`;
+  const sources = () => `<details class="from"><summary>${book.words.sources}</summary><ol>${book.sources.map((s) => `<li><span class="n">[${s.n}]</span><div><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.text)}<u>${esc(s.link)}</u></a><small>${esc(s.note)}</small></div></li>`).join('')}</ol></details>`;
   const halves = (list) => { const k = Math.ceil(list.length / 2); return [list.slice(0, k), list.slice(k)]; };
   const TOC = {
     pets() {
@@ -32,7 +32,7 @@ export function createAlbum({ ui, sim, sound }) {
     habits() {
       const all = [...book.habits.filter((h) => !h.later), ...book.habits.filter((h) => h.later)];
       const slot = (h) => (h.open ? `<button class="slip" data-open="${h.key}">${SKETCH[h.key]}<b>${h.title}</b>${h.fresh ? '<i class="new">新</i>' : ''}</button>` : `<div class="slip none">${SKETCH[h.key]}<small>${h.when}</small></div>`);
-      return [book.open < book.total ? `看见它们做了什么，那一页才上色。${book.open ? `翻开了 ${book.open} 页。` : ''}` : `${book.total} 页都翻开了。`, halves(all.map(slot)), 'slips'];
+      return [book.open < book.total ? `看见它们做了什么，那一页就会上色。${book.open ? `翻开了 ${book.open} 页。` : ''}` : `${book.total} 页都翻开了。`, halves(all.map(slot)), 'slips'];
     },
     care: () => ['真要养的时候用得上。', halves(book.care.map((c, k) => `<button class="entry" data-open="${c.key}"><b>${c.title}</b><i></i><small>${k + 1}</small></button>`)), 'entries'],
   };

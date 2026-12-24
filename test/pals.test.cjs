@@ -4,7 +4,7 @@ const dice = (n) => { let q = (n * 7919 + 1) % 2147483647; Math.random = () => (
 dice(1); // 装载时也掷骰子，先定好，每次跑出来才一样
 const X = (() => { // 要显卡的只有一句：拿房间照出环境光。换成空的，别的都是真的
   const stub = { name: 'stub', setup(b) { b.onLoad({ filter: /home[\\/]home\.js$/ }, (a) => { const s = fs.readFileSync(a.path, 'utf8'), q = s.replace(/new PMREMGenerator\(renderer\)\.fromScene\([^;]*?\)\.texture/, 'null'); assert.notEqual(q, s); return { contents: q, loader: 'js', resolveDir: path.dirname(a.path) }; }); } };
-  const mods = `export { Critter } from './src/home/critter.js'; export { Home } from './src/home/home.js'; import { acts } from './src/home/acts.js'; import { social } from './src/home/social.js'; import { newcomer, arrival } from './src/home/parcel.js'; import { hoarder, hoarding } from './src/home/hoard.js'; import { natured, temper } from './src/home/nature.js'; import { idleActs } from './src/home/idle.js'; import { leaning } from './src/home/lean.js'; import { climber, decks } from './src/home/decks.js'; import { lanes, walker } from './src/home/ways.js'; import { handled, hands } from './src/home/carry.js'; import { feeding } from './src/home/feed.js'; import { bedding } from './src/home/litter.js'; import { cinema, player } from './src/home/film.js'; import { spots, tending } from './src/home/spots.js'; export const PARTS = { Critter: { acts, social, newcomer, hoarder, leaning, climber, handled, idleActs, player, spots, walker, natured }, Home: { arrival, decks, hoarding, feeding, bedding, hands, cinema, lanes, tending, temper } };`;
+  const mods = `export { Critter } from './src/home/critter.js'; export { Home } from './src/home/home.js'; import { acts } from './src/home/acts.js'; import { social } from './src/home/social.js'; import { newcomer, arrival } from './src/home/parcel.js'; import { hoarder, hoarding } from './src/home/hoard.js'; import { natured, temper } from './src/home/nature.js'; import { idleActs } from './src/home/idle.js'; import { leaning } from './src/home/lean.js'; import { climber, decks } from './src/home/decks.js'; import { lanes, walker } from './src/home/ways.js'; import { handled, hands } from './src/home/carry.js'; import { feeding } from './src/home/feed.js'; import { bedding } from './src/home/litter.js'; import { cinema, player } from './src/home/film.js'; import { spots, tending } from './src/home/spots.js'; import { mounting } from './src/home/mount.js'; export const PARTS = { Critter: { acts, social, newcomer, hoarder, leaning, climber, handled, idleActs, player, spots, walker, natured, mounting }, Home: { arrival, decks, hoarding, feeding, bedding, hands, cinema, lanes, tending, temper } };`;
   return require('esbuild').build({ stdin: { contents: mods, resolveDir: root }, bundle: true, format: 'cjs', platform: 'node', write: false, plugins: [stub], loader: { '.webp': 'dataurl', '.mp3': 'dataurl' }, logLevel: 'error' }).then((r) => { const m = new Module('pals'); m._compile(r.outputFiles[0].text, path.join(root, 'pals.bundle.cjs')); return m.exports; });
 })();
 const pic = (w, h) => ({ width: w | 0, height: h | 0, data: new Uint8ClampedArray(4 * (w | 0) * (h | 0)) }), ctx = new Proxy({}, { get: (t, k) => (k === 'getImageData' ? (x, y, w, h) => pic(w, h) : k === 'createImageData' ? pic : k === 'measureText' ? () => ({ width: 10 }) : k === 'canvas' ? { width: 256, height: 256 } : k in t ? t[k] : () => ({ addColorStop: none })), set: (t, k, v) => ((t[k] = v), true) });
@@ -43,7 +43,7 @@ const tests = {
   },
   async '你追我赶：追起来了就算一回，半路岔开的也算，一场只算一回'() {
     const M = await X, S = M.Critter.prototype, real = S.tell, flee = S.flee; let bout = null, ran = 0, told = 0, twice = 0; count.n.tagWith = 0;
-    S.tell = function (k, d) { if (k === 'chase') { told++; if (bout.told) twice++; bout.told = true; } return real.call(this, k, d); }; S.flee = function* (o, d) { bout = d; yield* flee.call(this, o, d); if (d.legs && !d.seen) { d.seen = true; ran++; } };
+    S.tell = function (k, d) { if (k === 'chase') { told++; if (bout.told) twice++; bout.told = true; } return real.call(this, k, d); }; S.flee = function* (o, d) { if (!d.marked) { const ran = d.ran; d.marked = true; d.ran = () => { bout = d; ran(); }; } /* 同时有两场的时候，各算各的 */ yield* flee.call(this, o, d); if (d.legs && !d.seen) { d.seen = true; ran++; } };
     try { often(M, 'tag', 12, null, () => told >= 8); } finally { S.tell = real; S.flee = flee; } assert.ok(told >= 8, '只算了 ' + told + ' 回'); assert.equal(twice, 0); assert.ok(told >= ran, `跑起来 ${ran} 回，只算了 ${told} 回`);
   },
   async '枕着同伴睡：算真的睡着，睡够了就醒，不会躺到两分钟'() {
@@ -59,7 +59,7 @@ const tests = {
   },
   async '还没踏上坡道就顶住不动：几秒就退下来，不占着楼梯'() {
     const M = await X; let rode = 0, max = 0;
-    for (let seed = 1; seed < 12 && rode < 3; seed++) {
+    for (let seed = 1; seed < 40 && rode < 3; seed++) {
       const w = nest(M, seed, 3, 5), h = w.h, L = h.links[0]; w.run(2); const p = h.pets.find((q) => q.free && !q.lv && !L.riders.length); if (!p) continue;
       Object.defineProperty(p, 'speed', { get: () => 0, set: none }); p.c.x = L.up[0].x - 0.6; p.interrupt(p.climb(L, true, 1.2), 'climb'); let since = null, got = false;
       w.run(20, () => { const me = L.riders.find((q) => q.p === p); if (!me) since = null; else { got = true; since ??= h.time; max = Math.max(max, h.time - since); } }); if (got) rode++;

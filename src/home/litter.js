@@ -3,6 +3,7 @@
 import { BoxGeometry, BufferGeometry, Color, DataTexture, DoubleSide, Float32BufferAttribute, IcosahedronGeometry, InstancedMesh, LinearFilter, MeshStandardMaterial, Object3D, RGFormat, Vector2, Vector4 } from 'three';
 import { BEDDING } from '../sim/goods.js';
 import { planOf } from './plans/index.js';
+import { cast, shapeOf } from './shape.js';
 import { canvas } from './textures.js';
 
 const { hypot, sin, cos, min, max, PI, abs, random } = Math;
@@ -114,15 +115,19 @@ export function createLitter(room, home, lite) {
 
   // 有底的家具：底下的垫料压着，不能从地板里冒出来
   const SOLE = { pocket: 0.8, mushroom: 0.8, teapot: 0.8, house: 1, box: 1, bowl: 0.8, bed: 0.8, sand: 1, dig: 1, stone: 0.85, peas: 0.85 };
+  // 摆着的小地毯没有占地的方块，照它真的轮廓压；边上那一圈碎料往里探，也收掉
+  const rugOver = (h, lv) => { const L = h.on(lv).filter((f) => f.key === 'rug' && f.group?.children?.length); return (x, z) => L.some((f) => { const d = hypot(f.x - x, f.z - z), k = max(0, d - 0.09) / (d || 1), a = h.footprint(f); if (abs(x - f.x) > a.w + 0.2 || abs(z - f.z) > a.d + 0.2) return false; const [p, q] = h.local(f, f.x + (x - f.x) * k, f.z + (z - f.z) * k); return !!cast(shapeOf(f), p, 0.4, q, 0, -0.42, 0); }); };
   // 哪儿先旧：碗边、水壶底下、窝门口、常走的路，加一点不匀
+  let worn = 0;
   function wear(h) {
+    worn++;
     for (let lv = 0; lv < h.lvs; lv++) {
-      const d = deck(lv), [x0, x1, z0, z1] = h.rect(lv), a = d.tex.value.image.data, dots = [], soles = h.on(lv).filter((f) => SOLE[f.key]).map((f) => { const [x, z, w, e] = f.def.solids[0], k = SOLE[f.key] * h.unit, c = cos(f.a), n = sin(f.a), u = h.unit; return { x: f.x + (x * c + z * n) * u, z: f.z + (z * c - x * n) * u, c, n, w: w * k, d: e * k }; }); d.rect.value.set(x0, z0, x1 - x0, z1 - z0);
+      const d = deck(lv), [x0, x1, z0, z1] = h.rect(lv), a = d.tex.value.image.data, rugged = lv ? () => false : rugOver(h, lv), dots = [], soles = h.on(lv).filter((f) => SOLE[f.key]).map((f) => { const [x, z, w, e] = f.def.solids[0], k = SOLE[f.key] * h.unit, c = cos(f.a), n = sin(f.a), u = h.unit; return { x: f.x + (x * c + z * n) * u, z: f.z + (z * c - x * n) * u, c, n, w: w * k, d: e * k }; }); d.rect.value.set(x0, z0, x1 - x0, z1 - z0);
       for (const f of h.on(lv)) for (const s of f.spots) for (const q of [s.from, s.to]) if (q) { const c = cos(f.a), n = sin(f.a), u = h.unit, k = f.key === 'bowl' ? [0.75, 0.9] : f.key === 'bottle' ? [0.7, 1] : [1, 0.62]; const r = k[0]; const [qx, qz] = f.key === 'bowl' || f.key === 'bottle' ? [q[0] * 0.62, q[1] * 0.62] : q; dots.push([f.x + (qx * c + qz * n) * u, f.z + (qz * c - qx * n) * u, 1 / (r * r), k[1]]); }
       for (let j = 0; j < d.nz; j++) for (let i = 0; i < d.nx; i++) {
         const x = x0 + ((i + 0.5) / d.nx) * (x1 - x0), z = z0 + ((j + 0.5) / d.nz) * (z1 - z0), e = min(x - x0, x1 - x, z - z0, z1 - z);
         let v = 0.3 + 0.17 * sin(x * 0.9 + 1.3 * sin(z * 0.8 + lv)) + 0.15 * sin(z * 1.35 + 1.1 * cos(x * 0.7)) + 0.07 * sin(x * 3.1 + z * 2.3) + 0.06 * sin(z * 4.7 - x * 3.9) - 0.12 * smooth(1 - e / 0.5); let q = 0; for (const o of dots) q = max(q, o[3] * Math.exp(-((x - o[0]) ** 2 + (z - o[1]) ** 2) * o[2])); v = max(v, q * (0.86 + 0.5 * (v - 0.3)) + 0.25 * v);
-        const o = (j * d.nx + i) * 2; a[o] = clamp(v, 0, 1) * 255; a[o + 1] = (!lv && room.bare?.(x, z)) || soles.some((s) => { const X = x - s.x, Z = z - s.z; return abs(X * s.c - Z * s.n) < s.w && abs(X * s.n + Z * s.c) < s.d; }) ? 255 : 0;
+        const o = (j * d.nx + i) * 2; a[o] = clamp(v, 0, 1) * 255; a[o + 1] = (!lv && room.bare?.(x, z)) || rugged(x, z) || soles.some((s) => { const X = x - s.x, Z = z - s.z; return abs(X * s.c - Z * s.n) < s.w && abs(X * s.n + Z * s.c) < s.d; }) ? 255 : 0;
       }
       d.tex.value.needsUpdate = true;
     }
@@ -163,11 +168,13 @@ export function createLitter(room, home, lite) {
       else { dirt = d; wave.uDirt.value = d; if (t < 0) wave.uDirt0.value = d; }
       if (t >= 0) {
         t += dt; const R = 1 + t * t * 1.4 + 5.2 * t; fronts.forEach((f, i) => (f.value = R - i * 3.2)); if (R > span + (h.lvs - 1) * 3.2) settle();
-        next -= dt; if (t >= 0 && next < 0 && room.floor.visible) { next = 0.03; const a = PI + random() * (PI / 2), { x, y } = wave.uFrom.value, r = R - 0.7, X = x + cos(a) * r, Z = y + sin(a) * r; if (abs(X) < W / 2 - 0.2 && abs(Z) < D / 2 - 0.2 && h.navs[0].clearance(X, Z) > 0.15 && !h.pets.some((p) => p.rig.group.visible && hypot(p.c.x - X, p.c.z - Z) < 1.1 * p.k)) h.dust(X, 0.08, Z, cos(a) * 0.7, sin(a) * 0.7, KINDS[kind].tones[(random() * 4) | 0], h.unit); }
+        next -= dt; if (t >= 0 && next < 0 && room.floor.visible) { next = 0.03; const a = PI + random() * (PI / 2), { x, y } = wave.uFrom.value, r = R - 0.7, X = x + cos(a) * r, Z = y + sin(a) * r; if (abs(X) < W / 2 - 0.2 && abs(Z) < D / 2 - 0.2 && h.navs[0].clearance(X, Z) > 0.15 && !h.pets.some((p) => p.rig.group.visible && !p.lv && !(p.link && p.c.y > 0.6) && hypot(p.c.x - X, p.c.z - Z) < 1.1 * p.k)) h.dust(X, 0.08, Z, cos(a) * 0.7, sin(a) * 0.7, KINDS[kind].tones[(random() * 4) | 0], h.unit); }
       }
       if (t >= 0 || abs(litterAt - d) > 0.004) { litterAt = d; strew(); }
       for (const c of crumbs) { c.mesh.visible = c.mesh.userData.any && (!c.lv || (c.lv < h.lvs && room.house?.seen(c.lv) !== false)); c.mesh.position.y = c.lv ? h.yOf(c.lv) + (room.house?.rise(c.lv) || 0) : 0; }
     },
+    // 这儿的碎料露着几成（压在家具、毯子底下的是 0）；worn 变了就是重新量过
+    get worn() { return worn; }, shown(x, z) { const d = deck(0), a = d.tex.value.image.data, r = d.rect.value, u = clamp(((x - r.x) / r.z) * d.nx - 0.5, 0, d.nx - 1.001), v = clamp(((z - r.y) / r.w) * d.nz - 0.5, 0, d.nz - 1.001), i = u | 0, j = v | 0, p = u - i, q = v - j, A = (m, n) => a[(n * d.nx + m) * 2 + 1], g = ((A(i, j) * (1 - p) + A(i + 1, j) * p) * (1 - q) + (A(i, j + 1) * (1 - p) + A(i + 1, j + 1) * p) * q) / 255; return 1 - smooth((g - 0.35) / 0.3); },
     front, get fronts() { return fronts; },
     dispose() { for (const d of decks) d?.tex.value.dispose(); fresh.dispose(); stale.dispose(); },
   };

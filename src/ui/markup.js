@@ -51,6 +51,8 @@ export const markup = () => `
   <span id="spot" aria-hidden="true" hidden></span>
   <span id="tag" aria-hidden="true" hidden></span>
 
+  <div id="wants"><button class="want" hidden></button><button class="want" hidden></button></div>
+
   <section id="fresh" class="paper" aria-label="新来的" hidden></section>
 
   <div id="where">

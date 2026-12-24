@@ -87,11 +87,11 @@ export function createHomeBar({ ui, sim, home, dock, go, unseen, mine }) {
   let asked = false;
   function moved() {
     if (asked || ui.gated || home.editing || !has.houses || !save.told.moved || save.told.seen.includes(TOLD)) return; asked = true;
-    ui.notice.push({ kind: 'fresh', text: '三层都搭好了，还有四座别的房子可以住。', act: '去看看', seen() { save.told.seen.push(TOLD); ui.persist(); }, async go() { if (here() !== 'rats') await ui.hop('rats'); home.edit(true, 'house'); } });
+    ui.notice.push({ kind: 'fresh', text: '三层都搭好啦，还有四座别的房子可以住。', act: '去看看', seen() { save.told.seen.push(TOLD); ui.persist(); }, async go() { if (here() !== 'rats') await ui.hop('rats'); home.edit(true, 'house'); } });
   }
   function draw() {
     if (ui.view !== 'home' || !home.home) return; has = open(sim);
-    if (!ui.gated && !home.editing) { const L = arrivals(sim, has); if (L.length) { glow = L; ui.persist(); $('#floors').classList.toggle('glow', L.includes('floors')); if (L.includes('dress')) ui.notice.push({ kind: 'fresh', text: '瓜子攒够了，能给小窝换一套样子。', act: '去看看', go: () => home.edit(true, 'look'), seen: () => sim.did('shop') }); setTimeout(() => { glow = []; $('#floors').classList.remove('glow'); draw(); }, 1000); } }
+    if (!ui.gated && !home.editing) { const L = arrivals(sim, has); if (L.length) { glow = L; ui.persist(); $('#floors').classList.toggle('glow', L.includes('floors')); if (L.includes('dress')) ui.notice.push({ kind: 'fresh', text: '瓜子攒够了，可以给小窝换套样子啦。', act: '去看看', go: () => home.edit(true, 'look'), seen: () => sim.did('shop') }); setTimeout(() => { glow = []; $('#floors').classList.remove('glow'); draw(); }, 1000); } }
     moved(); pill(); where(); if (!home.editing) bar(); dock.refresh();
   }
   return { draw, thrown() { if (!thin) { thin = true; dock.refresh(); } }, get has() { return has; } };

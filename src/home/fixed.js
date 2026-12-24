@@ -20,5 +20,5 @@ const pad = (r) => { const g = new Group(); if (r) { const m = new Mesh(new Circ
 export const fixed = (P, n, unit) => P.fixturesOf(n).filter((q) => q.kind === 'piece' || q.kind === 'spot').map((q) => {
   const base = { key: q.key, x: q.x, z: q.z, r: q.r || 0, a: q.a ?? ((q.r || 0) * Math.PI) / 2, fixed: true, wears: '', ...(q.lv ? { lv: q.lv } : {}) };
   if (q.kind === 'piece') return { ...base, group: makeFurniture(q.key, unit), def: BUILT[q.key] };
-  return q.key === 'drawer' ? drawer(P, q) : { ...base, group: pad(q.r0), def: { name: q.name, size: [0, 0], solids: [], walls: [], soft: q.soft, spots: q.spots } };
+  return q.key === 'drawer' ? drawer(P, q) : { ...base, group: pad(q.r0), def: { name: q.name, size: [0, 0], solids: [], walls: [], soft: q.soft, pad: q.r0, spots: q.spots } };
 });

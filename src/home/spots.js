@@ -1,6 +1,6 @@
 // 每种房子自带的那几处好地方：书架小屋的抽屉窝，树屋的圆窗和鸟窝，露营车的驾驶座。在哪儿都写在平面（plan.fixtures）里，没有的房子这里什么都不做。
 // spots 加在鼠身上，tending 加在小窝上
-import { ease, range, wrap } from './util.js';
+import { clamp, ease, range, wrap } from './util.js';
 
 const { hypot, atan2, sin, cos, min, max, random, abs } = Math;
 const far = (a, b) => hypot(a[0] - b.x, a[a.length - 1] - b.z);
@@ -36,7 +36,7 @@ export const spots = {
   },
   // 走到一半停在窗边：退出过道、趴上窗台，让后面的先过；看够了再接回原来那条线。返回接下去走哪条线、从哪儿算起
   *atWindow(L, me, line, W) {
-    const { home, k } = this, c = this.c, n = [sin(W.yaw), cos(W.yaw)], slip = function* (self, x, z, T) { const a = c.x, b = c.z; yield* self.wait(T, (t) => { const e = ease(min(1, t / T)); c.x = a + (x - a) * e; c.z = b + (z - b) * e; }); };
+    const { home, k } = this, c = this.c, n = [sin(W.yaw), cos(W.yaw)], slip = function* (self, x, z, T) { const a = c.x, b = c.z; T = clamp(hypot(x - a, z - b) / (0.35 * k), T, 1.3); yield* self.wait(T, (t) => { const e = ease(min(1, t / T)); c.x = a + (x - a) * e; c.z = b + (z - b) * e; }); };
     const y = c.y; this.follow(); this.rest(this.ground); this.mode = 'still'; this.speed = 0; this.shift(); c.y = y; const from = this.status; L.aside = this; this.status = '到圆窗边上去'; this.rig.setPose('stand', 8);
     try {
       yield* this.face(W.yaw); const back = max(0, this.nose + 0.1 - W.edge); yield* slip(this, W.at[0] - n[0] * back, W.at[1] - n[1] * back, 0.45); yield* this.face(W.yaw);
