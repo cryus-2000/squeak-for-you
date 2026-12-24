@@ -5,14 +5,14 @@ const { abs, min, max } = Math, cache = new Map(), V = new Vector3(), out = { t:
 
 // 会动的、透明的、软的不算；它们各有各的办法。跑轮的圈和背板转起来还是那个样子，照算，只把一根根踏条略过
 export function shapeOf(f) {
-  let s = cache.get(f.key); if (s) return s;
+  const id = f.key + '/' + (f.wears ?? f.s ?? ''); let s = cache.get(id); if (s) return s;
   const u = f.group.userData, skip = new Set([u.nest, u.cloth, ...(u.peas || []), ...(u.flaps || []), u.front]), pos = [], up = new Matrix4();
   const walk = (o, m) => {
     if (skip.has(o) || (o.parent && o.parent === u.spin && /Box/.test(o.name || o.geometry.type))) return;
-    if (o.isMesh && !o.isInstancedMesh && !o.material.transparent) { const p = o.geometry.attributes.position, ix = o.geometry.index; for (let i = 0; i < (ix ? ix.count : p.count); i++) { V.fromBufferAttribute(p, ix ? ix.getX(i) : i).applyMatrix4(m); pos.push(V.x, V.y, V.z); } }
+    if (o.isMesh && o.geometry.attributes.position && !o.isInstancedMesh && !o.material.transparent && !o.material.userData.thin) { const p = o.geometry.attributes.position, ix = o.geometry.index; for (let i = 0; i < (ix ? ix.count : p.count); i++) { V.fromBufferAttribute(p, ix ? ix.getX(i) : i).applyMatrix4(m); pos.push(V.x, V.y, V.z); } }
     for (const c of o.children) { c.updateMatrix(); walk(c, new Matrix4().multiplyMatrices(m, c.matrix)); }
   };
-  walk(f.group, up); s = solid(pos); cache.set(f.key, s); return s;
+  walk(f.group, up); s = solid(pos); cache.set(id, s); return s;
 }
 // 一串三角形（每个 9 个数）→ 盒子树
 export function solid(pos) {

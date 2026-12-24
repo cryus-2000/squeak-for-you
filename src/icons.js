@@ -45,6 +45,10 @@ export const ICONS = {
     <path d="M7 42h34M36 40q-7-7-2-9 4-1 4 7 3-9 7-6 3 4-7 10" fill="#a6b783"/>`,
     48,
   ),
+  // 撒着玩的生葵花籽，黑白条；攒的瓜子是上面焦糖色那颗
+  kernel: svg(
+    '<path d="M7 24Q3 15 24 3q5 21-6 24-7 2-11-3Z" fill="#f3ead8"/><path d="M8 20Q9 12 21 6M11 24q3-5 11-15M16 25q5-4 7-11" stroke="#5b4c42" stroke-width="2" fill="none"/>',
+  ),
   seed: svg(
     '<path d="M7 24Q3 15 24 3q5 21-6 24-7 2-11-3Z" fill="#c88b58"/><path d="M11 22q1-6 8-11M16 23q4-3 5-8" stroke="#ffdf9c"/>',
   ),
@@ -86,8 +90,17 @@ const FACES = [
   { hamster: true, ear: [16.6, 14.4, 5.7], tilt: 4, belly: '#fffdf7', stripe: '#cdc3ba', eye: 4.9 },
   { hamster: true, ear: [16.6, 14.4, 5.8], tilt: -3, belly: '#fff8ec', stripe: '#544a45', eye: 4.8 },
 ];
+// 自己挑的那几只：头像照着毛色、花纹、耳朵和毛型拼出来
+export function faceOf(p) {
+  const L = p.look, c = '#' + L.home.toString(16).padStart(6, '0'), m = L.mark, tint = '#' + (L.face || L.close[0]).toString(16).padStart(6, '0');
+  return {
+    ear: p.dumbo ? [12.6, 24.6, 12.2] : [14.5, 14.6, 10.5], tilt: p.dumbo ? 4 : -5, eye: 4.1, fill: m === 5 ? '#fbf3e6' : tint,
+    belly: m === 1 ? '#' + (L.belly || 0xfff3da).toString(16).padStart(6, '0') : '#fff8ec', blaze: m === 6, patch: m === 5 ? c : '', wool: p.curl ? (m === 5 ? '#fbf3e6' : tint) : '', shine: p.satin, dim: m !== 1,
+    pupil: L.ruby ? '#7c1c28' : L.eye ? '#45171b' : '', whisker: L.dark || m === 3 || m === 4 ? '#b79c8b' : '',
+  };
+}
 export function portrait(i, e) {
-  const f = FACES[e] || FACES[0], [s, r, a] = f.ear, curly = !!f.curly, eye = f.eye || 3.9;
+  const f = i.look ? faceOf(i) : FACES[e] || FACES[0], [s, r, a] = f.ear, curly = !!f.curly, eye = f.eye || 3.9;
   const both = (l) => [false, true].map((c) => `<g transform="${c ? 'translate(64) scale(-1 1)' : ''}">${l()}</g>`).join('');
   // 仓鼠：头更扁更宽，腮帮子鼓出来
   const head = f.hamster
@@ -104,16 +117,19 @@ export function portrait(i, e) {
       <circle cx="${s + 0.2}" cy="${r + 0.9}" r="${a - (f.hamster ? 2.5 : 3.1)}" fill="${f.inner || '#f6b49f'}" stroke="none"/>
       ${f.hamster ? '' : `<path d="M${s - 4} ${r}q1-4 5-4" stroke="#ffe3cf" stroke-width="2.4"/>`}`,
     )}
-    <path d="${head}" fill="${i.coat}"/>
+    <path d="${head}" fill="${f.fill || i.coat}"/>
     <path d="${belly}" fill="${f.belly || '#fff3da'}" stroke="none"/>
     ${f.stripe ? `<path d="M32 14.5Q34.2 20 32.6 26.5Q32 28 31.4 26.5Q29.8 20 32 14.5Z" fill="${f.stripe}" stroke="none"/>` : ''}
     ${f.ticks ? `<path d="M32 17v4M26.5 19l.8 3.6M37.5 19l-.8 3.6M29.2 24l.4 3M34.8 24l-.4 3M18 25l1.6 2.6M46 25l-1.6 2.6" stroke="${f.ticks}" stroke-width="1.3" opacity=".55"/>` : ''}
+    ${f.patch ? `<path d="M36 27Q37 20.500 44 21.500Q51 24 50.500 32Q49 38 43 37.500Q36 35 36 27" fill="${f.patch}" stroke="none"/><path d="M20 18.500q4-3 7-1-1 4-5 3.500Z" fill="${f.patch}" stroke="none"/>` : ''}
+    ${f.wool ? `<path d="M13 27Q8 20 16 18Q16 10 24 13Q30 5 36 12Q44 8 46 16Q55 14 52 24Q47 20 43 21Q38 16 33 19.500Q27 15.500 23 20.500Q17 20 13 27Z" fill="${f.wool}"/>` : ''}
+    ${f.shine ? '<path d="M22 19Q30 14.500 39 17.500" stroke="#fff" stroke-width="2.6" opacity=".6"/>' : ''}
     ${curly ? '<path d="M13 27Q8 20 16 18Q16 10 24 13Q30 5 36 12Q44 8 46 16Q55 14 52 24" fill="#514547"/><path d="M29 21q3-9 7-3l-4 7Z" stroke="none" fill="#fff9ed"/>' : ''}
     ${f.blaze ? '<path d="M31 13Q36 29 43 43L22 44Q32 31 31 13" fill="#fff6df" stroke="none"/>' : ''}
     ${f.mask ? `<path d="${f.mask[1]}" fill="${f.mask[0]}" stroke="none"${f.mask[2] < 1 ? ` opacity="${f.mask[2]}"` : ''}/>` : ''}
     ${both(
       () => `${f.crescent ? `<path d="M10.5 32Q8.2 38 11.5 43.5" stroke="${f.crescent}" stroke-width="2.6" opacity=".8"/>` : ''}${f.brows ? `<ellipse cx="22.5" cy="24.8" rx="3" ry="1.9" transform="rotate(-18 22.5 24.8)" fill="${f.brows}" stroke="none"/>` : ''}
-      <circle cx="${eyeX}" cy="${eyeY}" r="${eye}" fill="${f.pupil || '#34221d'}" stroke="${curly ? '#886f5b' : 'none'}" stroke-width=".85"/>
+      <circle cx="${eyeX}" cy="${eyeY}" r="${eye}" fill="${f.pupil || '#34221d'}" stroke="${curly && !f.wool ? '#886f5b' : 'none'}" stroke-width=".85"/>
       <circle cx="${eyeX - 1.2}" cy="${eyeY - 1.2}" r="1.3" fill="white" stroke="none"/>
       <ellipse cx="${f.hamster ? 14.2 : 17.1}" cy="${f.hamster ? 41.5 : 38}" rx="4.1" ry="2.3" fill="#fd9e87" stroke="none" opacity="${f.dim ? 0.62 : f.hamster ? 0.75 : 0.9}"/>
       <path d="${curly ? 'M21 42Q6 32 7 39Q8 43 11 40M21 44Q5 43 9 49' : f.hamster ? 'M21 44.5 10 43m11.5 4L11 48.5' : 'M21 42 4 39m17 6L5 48'}" stroke-width="1.35" stroke="${curly ? '#f1cbb1' : f.whisker || '#855743'}"/>
@@ -143,6 +159,8 @@ Object.assign(ICONS, {
   bedding: svg('<path d="M3 25q3-11 13-11t13 11q-2 4-13 4T3 25Z" fill="#ecd09a"/><path d="M8 23q3-4 5-1m2-4q4-2 5 1m-2 6q4-3 6 0" stroke-width="1.7"/><path d="M12 9q0-5 4-5t3 4-4 2" stroke-width="1.7"/>'),
   turn: svg('<path d="M25 11A11 11 0 1 0 27 17M26 4v8h-8" stroke-width="2.5"/>'),
   cupboard: svg('<path d="M5 4h22v22H5Z" fill="#e2b27a"/><path d="M16 4v22M5 26v3m22-3v3M13 15v2m6-2v2"/>'),
+  dice: svg('<rect x="4" y="7" width="17" height="17" rx="4.5" transform="rotate(-12 12 15)" fill="#f6d9a8"/><path d="M9 13.500h.1M15 18.500h.1M12.200 16h.1" stroke-width="3"/><path d="M23 4q0 4 4 4.600-4 .6-4 4.600-.6-4-4.500-4.600Q22.400 8 23 4Z" fill="#ee9d86" stroke-width="1.500"/>'),
+  plus: svg('<path d="M16 7v18M7 16h18" stroke-width="2.600"/>'),
   tidy: svg('<path d="M5 28 17 16" stroke-width="3"/><path d="M22 3q0 6 6 7-6 1-6 7-1-6-7-7 6-1 7-7Z" fill="#f5c465" stroke-width="1.7"/><path d="M8 4q0 4 4 4-4 1-4 5-1-4-5-5 4 0 5-4Z" fill="#ee9d86" stroke-width="1.5"/>'),
   parcel: svg('<path d="M5 13h22v15H5Z" fill="#dcae78"/><path d="M5 13 1 8l11-1 4 6m11 0 4-5-11-1-4 6" fill="#edc794"/><g fill="#8f5a3c" stroke="none"><circle cx="12.4" cy="20.6" r="1.3"/><circle cx="16" cy="18.900" r="1.4"/><circle cx="19.600" cy="20.6" r="1.3"/><path d="M12.800 24.600q3.200-4.400 6.400 0-.6 1.700-3.200 1t-3.200-1Z"/></g>'),
   check: svg('<path d="m5 17 8 8L27 7" stroke-width="3"/>'),

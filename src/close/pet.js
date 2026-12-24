@@ -19,7 +19,7 @@ import {
   TubeGeometry,
   Vector3,
 } from 'three';
-import { bodyPoint, createCoat, HAMSTER_PROFILE, PROFILE } from './coat.js';
+import { bodyPoint, createCoat, HAMSTER_PROFILE, PROFILE, skinAt } from './coat.js';
 import { createForelegs } from './limbs.js';
 import { createActs } from './acts.js';
 import { PETS } from '../pets.js';
@@ -461,8 +461,8 @@ export function createPet(i, hamster = false) {
     u = [];
   for (let oe of [-1, 1]) (h.push(makeEar(n, oe, a)), c.push(makeEye(n, oe, table)), u.push(makeHindFoot(t, oe)));
   let d = joint(front, 0, 0.36, 1.82);
-  (ellipsoid(d, standard(9524274), [0, 0, 0], [0.084, 0.17, 0.065]),
-    ellipsoid(d, standard(15315300), [0, 0, 0.041], [0.035, 0.159, 0.032]),
+  (ellipsoid(d, standard(0x5b4f46), [0, 0, 0], [0.084, 0.17, 0.065]),
+    ellipsoid(d, standard(0xf0e6d2), [0, 0, 0.041], [0.035, 0.159, 0.032]),
     (d.rotation.z = -0.31));
   let f = joint(front, 0, 0, 0),
     g = joint(front, 0, 0, 0),
@@ -701,7 +701,12 @@ export function createPet(i, hamster = false) {
     for (const k of u) (k.sleeve.material.color.copy(c), P > 4 && k.down.material.color.copy(c));
   }
   function ue(oe) {
-    ((P = oe), (v = PETS[oe]), (r.pet.value = oe), s.update());
+    v = PETS[oe]; if (v.look) oe = 12; // 自己接回来的画法都一样，花色耳朵毛型看下面几个开关
+    ((P = oe), (r.pet.value = oe));
+    const K = v.look, rgb = (u, c) => u.value.set((c >> 16) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255);
+    r.mark.value = K ? K.mark : 0; r.curly.value = v.curl ? 1 : 0; r.satin.value = v.satin ? 1 : 0; r.wide.value = v.dumbo ? 1 : 0; r.ticked.value = K?.tick ? 1 : 0;
+    if (K) { rgb(r.cTop, K.close[0]); rgb(r.cLow, K.close[1]); rgb(r.cBelly, K.belly || 0xffffff); rgb(r.cDark, K.dark || 0); r.flecks.value.forEach((f, i) => { const q = K.spots?.[i]; if (q) f.set(...skinAt(q[0], q[1]), q[2]); else f.w = 0; }); }
+    s.update();
     let {
       back: ae,
       ears: [Te, Pe, q, , X, me],
@@ -718,17 +723,17 @@ export function createPet(i, hamster = false) {
         h[de].pivot.position.set(I.s * Te, Pe, q),
         h[de].pivot.scale.set(X, me, 1),
         c[de].socket.scale.set(0.78, 0.844, 0.74).multiplyScalar(v.eyes * 1.1),
-        (l.hairs[de].children[0].morphTargetInfluences[0] = oe === 2 ? 1 : 0));
-    a.color.set({ 2: 0xcdb0b0, 4: 0xb28978, 5: 0x8f6c5e, 6: 0xcdbfc6, 9: 0xcfaa9c, 10: 0xe9d3ca, 11: 0xb99d94 }[oe] ?? 0xffffff);
-    a.emissive.set({ 5: 0x4a2c20, 6: 0x5c3f41, 9: 0x5a3426 }[oe] ?? 7352359);
+        (l.hairs[de].children[0].morphTargetInfluences[0] = v.curl ? 1 : 0));
+    a.color.set({ 2: 0xcdb0b0, 4: 0xb28978, 5: 0x8f6c5e, 6: 0xcdbfc6, 9: 0xcfaa9c, 10: 0xe9d3ca, 11: 0xb99d94 }[oe] ?? K?.earTint ?? 0xffffff);
+    a.emissive.set({ 5: 0x4a2c20, 6: 0x5c3f41, 9: 0x5a3426 }[oe] ?? K?.earGlow ?? 7352359);
     for (const ear of h) ear.fold.color.set({ 5: 0x9a6556, 6: 0xc7a3a4, 9: 0xd99c86, 11: 0xc08f84 }[oe] ?? 15905182);
     for (const { iris, inner, rim } of c) {
       iris.color.set(v.eye || 460811);
       inner.color.set(v.eye || 2299664);
-      if (oe === 7) (iris.color.multiplyScalar(0.62), inner.color.multiplyScalar(0.9)); // 白化：红宝石色，别红得发亮
+      if (oe === 7 || K?.ruby) (iris.color.multiplyScalar(0.62), inner.color.multiplyScalar(0.9)); // 白化：红宝石色，别红得发亮
       rim.color.set(v.eyeRim || 3350554);
     }
-    o.paint(oe === 5 ? 0x8a6c62 : tail ? 0x9c7a70 : oe === 6 ? 0xd6ccd2 : 0xffffff, oe === 5 ? 0xb3958a : tail ? 0xe6cfc6 : oe === 6 ? 0xeae2e4 : 0xffffff);
+    if (K) o.paint(K.tail?.[0] ?? 0xffffff, K.tail?.[1] ?? 0xffffff); else o.paint(oe === 5 ? 0x8a6c62 : tail ? 0x9c7a70 : oe === 6 ? 0xd6ccd2 : 0xffffff, oe === 5 ? 0xb3958a : tail ? 0xe6cfc6 : oe === 6 ? 0xeae2e4 : 0xffffff);
     acts.setPet(v);
     warmSleeves();
     l.noseMat.color.set(v.nose || 15111824);

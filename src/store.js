@@ -1,6 +1,10 @@
-import { PETS, HOMES, ALL_PETS } from './pets.js';
+import { PETS, HOMES, ALL_PETS, CORE } from './pets.js';
+import { readOwn } from './own.js';
 import { BEDDING, FURNITURE, GIFTS, GREENS, SNACKS, fits, most } from './sim/goods.js';
 import { HABITS } from './sim/guide.js';
+import { checkHoard } from './sim/larder.js';
+import { styleKey } from './sim/styles.js';
+import { readStyles } from './sim/style.js';
 import { MOST, allowed, rectOf } from './home/levels.js';
 
 export const DECOR = [
@@ -13,14 +17,17 @@ export const SHELTERS = [
   { key: 'hood', name: '小帐篷' },
 ];
 export const ACTIONS = [
-  ['feed', '嗑瓜子', 'seed'],
+  ['feed', '嗑葵花籽', 'seed'],
   ['apple', '啃苹果'],
   ['berry', '吃蓝莓'],
   ['wave', '握手', 'paw'],
   ['wash', '洗脸'],
   ['sleep', '哄睡', 'moon'],
 ];
+// 亲密度：累计多少算几级
+export const STEPS = [0, 8, 45, 100, 180, 290];
 export const SAVE_KEY = 'squeak-loft-v1';
+export const TIPS = ['treat', 'touch', 'task', 'shop', 'floors', 'carry'];
 
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 const list = (v) => (Array.isArray(v) ? v : []);
@@ -52,25 +59,33 @@ export function checkLayout(home, value) {
     const ok = a && Number.isFinite(o.x) && Number.isFinite(o.z) && o.x >= a[0] && o.x <= a[1] && o.z >= a[2] && o.z <= a[3];
     if (!ok || !fits(g, h.solo) || (count[g.key] || 0) >= most(g, h.solo, MOST)) { if (g.cost) saved.push(g.key); continue; }
     count[g.key] = (count[g.key] || 0) + 1;
-    const nest = int(o.nest, 0, 16, 0);
-    keep.push({ key: g.key, x: o.x, z: o.z, r: Number.isInteger(o.r) ? ((o.r % 4) + 4) % 4 : 0, ...(lv ? { lv } : {}), ...(nest ? { nest } : {}) });
+    const nest = int(o.nest, 0, 36, 0), worn = int(o.worn, 0, 99, 0); // 纸巾铺了几条、啃了刨了几回
+    const s = styleKey(g.key, o.s); // 款式：本来的样子不写，认不出的当本来的样子
+    keep.push({ key: g.key, x: o.x, z: o.z, r: Number.isInteger(o.r) ? ((o.r % 4) + 4) % 4 : 0, ...(lv ? { lv } : {}), ...(nest ? { nest } : {}), ...(worn ? { worn } : {}), ...(s ? { s } : {}) });
   }
   if (count.bowl && count.bottle) return { layout: keep, saved };
   for (const p of keep) if (FURNITURE[p.key].cost) saved.push(p.key);
   return { layout: null, saved };
 }
 
+// 地上留着的：瓜子壳、没叼走的纸巾、没吃完的零食
+function readMarks(h, v) {
+  const o = obj(v), W = h.size[0] / 2 + 2, D = h.size[1] / 2 + 1, at = (q) => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1]) && Math.abs(q[0]) <= W && Math.abs(q[1]) <= D ? [q[0], q[1], h.solo ? 0 : int(q[2], 0, MOST - 1, 0)] : null, take = (L, n) => list(L).map(at).filter(Boolean).slice(-n);
+  return { husks: take(o.husks, 28), papers: take(o.papers, 14), treats: list(o.treats).map((q) => { const p = Array.isArray(q) && [...SNACKS, ...GREENS].some((g) => g.key === q[0]) && at(q.slice(1)); return p ? [q[0], ...p] : null; }).filter(Boolean).slice(0, 8) };
+}
+
 // 把任何来路的数据理成一份完整的存档。旧字段的规则和 1.x 一样，2.0 只多加字段
 export function readSave(raw) {
   const e = obj(raw), fresh = !Object.keys(e).length;
+  const mine = readOwn(e.own), real = (i) => Number.isInteger(i) && i >= 0 && i < CORE + mine.length, KNOWN = (1 << (CORE + mine.length)) - 1, ours = KNOWN & ~ALL_PETS;
   const t = {
     version: 1,
-    which: Number.isInteger(e.which) && PETS[e.which] ? e.which : 5, // 没摸过谁就先是可可
+    which: real(e.which) ? e.which : 5, // 没摸过谁就先是可可
     mute: e.mute === true,
     night: e.night === true,
     music: typeof e.music === 'boolean' ? e.music : e.mute !== true,
-    pats: Number.isInteger(e.pats) ? e.pats & ALL_PETS : 0,
-    rubbed: Number.isInteger(e.rubbed) ? e.rubbed & ALL_PETS : 0,
+    pats: Number.isInteger(e.pats) ? e.pats & KNOWN : 0,
+    rubbed: Number.isInteger(e.rubbed) ? e.rubbed & KNOWN : 0,
     seeds: Number.isSafeInteger(e.seeds) && e.seeds > 0 ? e.seeds : 0,
     remainder: Number.isFinite(e.remainder) && e.remainder >= 0 && e.remainder < 5 ? e.remainder : 0,
     noticed: e.noticed === true,
@@ -88,24 +103,38 @@ export function readSave(raw) {
   t.auto = e.auto === true; // 白天黑夜跟着现在的时间走
   t.home = HOMES.some((h) => h.key === e.home) ? e.home : 'rats'; // 上次待在哪个家
   t.seen = num(e.seen, 0, 8.64e15, 0); // 上次结算的时间
-  t.guide = fresh ? 0 : int(e.guide, 0, 99, 99); // 引导走到第几句，老玩家直接算走完
+  t.guide = fresh ? 0 : int(e.guide, 0, 99, 99); // 0 添粮 1 抱过来摸 2 剩下的用到再说 99 都说过了或者不用教
+  if (t.guide >= 5) t.guide = 99; // 从前按顺序教完的
+  t.tips = {}; // 用到再说的，说过的记 true。从前教到一半的，教过的几句不再说
+  const tips = own(e, 'tips') === undefined ? { treat: t.guide > 2 && t.guide < 99, touch: t.guide > 3 && t.guide < 99 } : obj(e.tips);
+  for (const k of TIPS) if (own(tips, k) === true) t.tips[k] = true;
+  if (t.guide > 1 && t.guide < 99) t.guide = TIPS.every((k) => t.tips[k]) ? 99 : 2;
   t.finale = int(e.finale, 0, 2, 0); // 十二只都摸过以后的那句话：0 还没到，1 该说了，2 说过了
+  // —— 过场 ——
+  // mode：完整 / 简短。seen：放过哪几段。从前的存档不补放开场，那句话说过了就算看过
+  const film = obj(e.film), shown = obj(film.seen);
+  t.film = { mode: film.mode === 'brief' ? 'brief' : 'full', seen: { open: typeof shown.open === 'boolean' ? shown.open : !fresh, finale: shown.finale === true || t.finale === 2 } };
   // —— 谁已经到了 ——
   const count = (v) => Number.isFinite(v) && v >= 0, valid = Number.isInteger(e.here) && e.here > 0 && e.here <= ALL_PETS;
   // 摸过的、熟过的、日记里写到过的，肯定是到了的，标记坏了也不收回
-  const met = t.pats | t.rubbed | bits(PETS.map((_, i) => i).filter((i) => obj(list(e.pets)[i]).xp > 0)) | bits(list(e.diary).flatMap((q) => list(obj(q).pets)).filter((i) => Number.isInteger(i) && PETS[i]));
+  const met = ((t.pats | t.rubbed) & ALL_PETS) | bits(PETS.slice(0, CORE).map((_, i) => i).filter((i) => obj(list(e.pets)[i]).xp > 0)) | bits(list(e.diary).flatMap((q) => list(obj(q).pets)).filter((i) => real(i) && i < CORE));
   if (valid) t.here = e.here | met;
   else if (!count(e.steps) && TWO.some((k) => own(e, k) !== undefined)) t.here = ALL_PETS; // 2.0 的存档，或者坏到认不出：宁可都留着
   else t.here = met | (fresh || count(e.steps) ? 0 : bits([0, 1, 2, 3, 4])); // 更早的版本有前五只
   t.here |= bits(START);
-  const come = (i) => !!((t.here >> i) & 1);
+  if (mine.length) t.here = ALL_PETS; // 十二只到齐了才接得到新的
+  t.own = mine; // here 里只有 0-11：旧版页面把大于 4095 的当成坏的，会收回还没摸过的
+  t.adopt = e.adopt === true || mine.length > 0; // “还能再接一只”提过了
+  const come = (i) => !!(((t.here | ours) >> i) & 1);
   t.steps = count(e.steps) ? int(e.steps, 0, 1e9, 0) : valid ? ORDER.reduce((n, i, k) => (come(i) ? GATES[k] : n), 0) : 0;
   t.since = int(e.since, 0, t.steps, 0); // 上一位来的时候脚印是多少，进度从这儿画起
   t.seenNew = Number.isInteger(e.seenNew) ? e.seenNew & ALL_PETS : 0; // 谁的纸箱已经提过了
-  t.intro = Number.isInteger(e.intro) ? e.intro & t.here & ~(t.pats | t.rubbed) : 0; // 到了、可还没来得及介绍的（纸箱开到一半就关了页面），摸过就不用再说
+  t.intro = Number.isInteger(e.intro) ? e.intro & (t.here | ours) & ~(t.pats | t.rubbed) : 0; // 到了、可还没来得及介绍的（纸箱开到一半就关了页面），摸过就不用再说
   if (!come(t.which)) t.which = 5;
   if (!HOMES.find((h) => h.key === t.home).pets.some(come)) t.home = 'rats';
   t.owe = e.owe === true; // 仓鼠家的瞭望台收走了，进窝的时候要说一声
+  t.marks = Object.fromEntries(HOMES.map((h) => [h.key, readMarks(h, obj(e.marks)[h.key])]));
+  t.jar = num(e.jar, 0, 1, 1); // 储物架上的粮罐还有多少；只是样子，不影响添粮
   t.homes = {}; t.layouts = {}; t.stock = {}; t.snacks = {}; t.bedding = { owned: {}, use: {} };
   const homes = obj(e.homes), layouts = obj(e.layouts), stock = obj(e.stock), snacks = obj(e.snacks), bed = obj(e.bedding);
   for (const [key, g] of Object.entries(FURNITURE)) if (!g.keep || g.rats > 1) t.stock[key] = int(stock[key], 0, 99, 0);
@@ -123,16 +152,23 @@ export function readSave(raw) {
   for (const b of BEDDING) t.bedding.owned[b.key] = !b.cost || obj(bed.owned)[b.key] === true;
   for (const h of HOMES) { const k = obj(bed.use)[h.key]; t.bedding.use[h.key] = typeof k === 'string' && own(t.bedding.owned, k) ? k : 'paper'; }
 
+  // 存粮：谁家存了什么，见 sim/larder.js
+  t.hoard = {}; for (const h of HOMES) t.hoard[h.key] = checkHoard(own(obj(e.hoard), h.key), h.solo);
+  // 特写垫子上没抖掉的渣，一个字母一片（src/close/crumbs.js）
+  t.crumbs = typeof e.crumbs === 'string' && /^[sabco]{0,36}$/.test(e.crumbs) ? e.crumbs : '';
+
+  readStyles(t, e); // 款式、气氛、特写布置，见 sim/style.js
+
   // 楼层：want 想搭几层（0 是有几层搭几层），seen 已经搭起来给看过的
   const fl = obj(e.floors), whole = (v, lo, or) => (Number.isInteger(v) && v >= lo && v <= MOST ? v : or);
   t.floors = { want: whole(fl.want, 0, 0), seen: whole(fl.seen, 1, 1) };
   // 小知识翻开了哪几页。at：0 还没提过，1 提过了，2 看过了
   t.book = {};
   const book = obj(e.book);
-  for (const { key } of HABITS) { const q = own(book, key); if (q && typeof q === 'object' && !Array.isArray(q)) t.book[key] = { day: day(q.day), pet: Number.isInteger(q.pet) && PETS[q.pet] && come(q.pet) ? q.pet : 0, at: Number.isInteger(q.at) && q.at >= 0 && q.at < 2 ? q.at : 2 }; }
+  for (const { key } of HABITS) { const q = own(book, key); if (q && typeof q === 'object' && !Array.isArray(q)) t.book[key] = { day: day(q.day), pet: real(q.pet) && come(q.pet) ? q.pet : 0, at: Number.isInteger(q.at) && q.at >= 0 && q.at < 2 ? q.at : 2 }; }
 
   const pets = Array.isArray(e.pets) ? e.pets : null;
-  t.pets = PETS.map((_, i) => {
+  t.pets = Array.from({ length: CORE + mine.length }, (_, i) => {
     const p = obj(pets?.[i]), used = {}, counts = {};
     for (const [k, v] of Object.entries(obj(p.used)).slice(0, 20)) if (KEYLIKE.test(k) && v > 0) used[k] = num(v, 0, 1e5, 0);
     for (const [k, v] of Object.entries(obj(p.counts)).slice(0, 80)) if (KEYLIKE.test(k) && v > 0) counts[k] = num(v, 0, 1e9, 0);
@@ -141,23 +177,26 @@ export function readSave(raw) {
     return { xp: num(p.xp, 0, 1e6, known), used, counts, gift: day(p.gift), weighed: int(p.weighed, 0, 2000, 0) };
   });
 
+  // 熟到头的那一下凑近，每只一次。从前就满了的不补
+  t.kissed = Number.isInteger(e.kissed) ? e.kissed & KNOWN : bits(t.pets.flatMap((p, i) => (p.xp >= STEPS[5] ? [i] : [])));
+
   const d = obj(e.daily);
   t.daily = {
     day: day(d.day), gifts: int(d.gifts, 0, 99, 0), did: {}, prev: list(d.prev).filter((v) => typeof v === 'string' && KEYLIKE.test(v)).slice(0, 6),
     tasks: list(d.tasks).slice(0, 3).map(obj).filter((q) => typeof q.kind === 'string' && KEYLIKE.test(q.kind)).map((q) => ({
-      kind: q.kind, home: HOMES.some((h) => h.key === q.home) ? q.home : null, pet: Number.isInteger(q.pet) && PETS[q.pet] ? q.pet : null, have: num(q.have, 0, 1e4, 0), taken: q.taken === true,
+      kind: q.kind, home: HOMES.some((h) => h.key === q.home) ? q.home : null, pet: real(q.pet) ? q.pet : null, have: num(q.have, 0, 1e4, 0), taken: q.taken === true,
     })),
   };
   for (const [k, v] of Object.entries(obj(d.did)).slice(0, 40)) if (KEYLIKE.test(k) && v > 0) t.daily.did[k] = int(v, 0, 999, 0);
   t.diary = trimDiary(list(e.diary).map(obj).filter((q) => day(q.day) && typeof q.text === 'string' && q.text).map((q) => ({
     day: q.day, time: typeof q.time === 'string' && /^\d\d:\d\d$/.test(q.time) ? q.time : '12:00', text: q.text.slice(0, 160),
-    pets: list(q.pets).filter((i) => Number.isInteger(i) && PETS[i]).slice(0, 9), id: typeof q.id === 'string' && KEYLIKE.test(q.id) ? q.id : '',
+    pets: list(q.pets).filter(real).slice(0, 12), id: typeof q.id === 'string' && KEYLIKE.test(q.id) ? q.id : '',
   })));
   t.gifts = {};
   const gifts = obj(e.gifts);
   for (const g of GIFTS) {
     const q = obj(gifts[g.key]), n = int(q.n, 0, 9999, 0);
-    if (n) t.gifts[g.key] = { n, pet: Number.isInteger(q.pet) && PETS[q.pet] && come(q.pet) ? q.pet : g.from.find(come) ?? 0, day: day(q.day) };
+    if (n) t.gifts[g.key] = { n, pet: real(q.pet) && come(q.pet) ? q.pet : g.from.find(come) ?? 0, day: day(q.day) };
   }
   return t;
 }
@@ -173,10 +212,37 @@ export function loadSave() {
   let raw;
   known = who();
   try { raw = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch {}
+  try { raw = mend(raw, JSON.parse(localStorage.getItem(OWN_KEY))); } catch {}
   return readSave(raw);
 }
 // 同时开着两个页面时，旧的那个不能把新的盖掉：谁最后写的记在 WHO_KEY 里。
 // 发现最后一笔不是自己认得的，就说明别的页面更新，这边不再写
+// 旧版页面（浏览器缓存里的）读写一回，会把它不认识的都去掉：自己接的、款式、布置、新家具、存粮。所以另存一份，回到新版时补上。
+// 新版每次都写 own（哪怕是空的），没有这一项就是旧版写的。脚印只涨不减：比备份还少，说明在旧版里从头开始过，不补
+export const OWN_KEY = SAVE_KEY + ':own';
+const LATER = ['tips', 'film', 'marks', 'jar', 'hoard', 'crumbs', 'look', 'scene', 'wear', 'adopt', 'book'];
+export function mend(raw, b) {
+  const e = obj(raw), k = obj(b); if (own(e, 'own') !== undefined || !Array.isArray(k.own) || !(e.steps >= k.steps)) return raw;
+  const t = { ...e }; for (const f of LATER) if (own(e, f) === undefined && own(k, f) !== undefined) t[f] = k[f];
+  if (k.stock) again(t, k);
+  if (!k.own.length || e.here !== ALL_PETS) return t;
+  const pets = list(e.pets).slice(0, CORE), join = (f) => (e[f] & ALL_PETS) | (k[f] & ~ALL_PETS); while (pets.length < CORE) pets.push({});
+  return { ...t, own: k.own, adopt: true, pets: [...pets, ...list(k.pets)], pats: join('pats'), rubbed: join('rubbed'), intro: join('intro'), ...(Number.isInteger(e.kissed) && { kissed: join('kissed') }), which: k.which >= CORE && e.which === 5 ? k.which : e.which };
+}
+// 家具：旧版没有的那几样（柜子里连名字都没有）找回来。它没动过布置就整套还原；动过的照它摆的，款式按位置补上，摆不回去的收进柜子
+function again(t, k) {
+  const stock = obj(t.stock), old = obj(t.layouts), kept = obj(k.layouts), lost = (key) => own(k.stock, key) !== undefined && own(stock, key) === undefined, next = { ...stock }; t.layouts = { ...old };
+  for (const key of Object.keys(k.stock)) if (lost(key)) next[key] = k.stock[key];
+  for (const h of HOMES) {
+    const was = list(kept[h.key]).map(obj), now = list(old[h.key]).map(obj); if (!was.length) continue;
+    const same = (p, q) => p.key === q.key && p.x === q.x && p.z === q.z && (p.lv || 0) === (q.lv || 0), stay = was.filter((p) => !lost(p.key));
+    if (now.length === stay.length && stay.every((p) => now.some((q) => same(p, q) && (p.r || 0) === (q.r || 0)))) { t.layouts[h.key] = was; continue; }
+    if (now.length) t.layouts[h.key] = now.map((q) => { const p = was.find((o) => same(o, q)); return p?.s && !q.s ? { ...q, s: p.s } : q; });
+    for (const p of was) if (lost(p.key)) next[p.key] = Math.min(99, (next[p.key] || 0) + 1);
+  }
+  t.stock = next;
+}
+export const backup = (s) => (s.own?.length || s.steps > 0 ? JSON.stringify({ steps: s.steps, own: s.own || [], pets: s.pets.slice(CORE), pats: s.pats, rubbed: s.rubbed, intro: s.intro, kissed: s.kissed, which: s.which, stock: s.stock, layouts: s.layouts, ...Object.fromEntries(LATER.map((f) => [f, s[f]])) }) : null);
 export const WHO_KEY = SAVE_KEY + ':who';
 const me = Math.random().toString(36).slice(2, 10);
 let known = null, wrote = '';
@@ -188,6 +254,8 @@ export function writeSave(state) {
   try {
     const text = JSON.stringify(state);
     if (text === wrote && who() === me) return true;
-    localStorage.setItem(SAVE_KEY, text); localStorage.setItem(WHO_KEY, me); wrote = text; return true;
+    localStorage.setItem(SAVE_KEY, text); localStorage.setItem(WHO_KEY, me); wrote = text;
+    try { const b = backup(state); if (b) localStorage.setItem(OWN_KEY, b); else localStorage.removeItem(OWN_KEY); } catch {} // 备份存不下，不算没存好
+    return true;
   } catch { return false; }
 }

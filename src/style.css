@@ -177,16 +177,6 @@ html, body {
 #loft #feed { font-size: 14px; color: var(--accent); padding: 0 9px; border: 1px solid #b55b4050; }
 #loft #confirm { padding: 0 17px; color: #fffbf2; background: #af5239; font-size: 15px; }
 #loft #confirm:disabled { background: #efe2cc; color: #705340; cursor: default; }
-#loft .building { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
-#loft .building button {
-  gap: 8px; text-align: left; padding: 6px 2px; border-radius: 17px;
-  border: 1px solid #e6c9af; background: #ffe9da;
-}
-#loft .building button+button { background: #ebefce; border-color: #d1d4af; }
-#loft .building button[aria-pressed=true] { border-color: #ad5437; box-shadow: inset 0 0 0 1px #ad5437; }
-#loft .building svg { width: 38px; height: 38px; }
-#loft .building b, #loft .building small { display: block; font-size: 14px; }
-#loft .building small { color: #745341; font-size: 12px; }
 #loft .playHelp { text-align: center; color: var(--muted); font-size: 13px; }
 #loft .games svg { width: 37px; height: 37px; }
 #loft .games button { padding-block: 10px; }
@@ -234,8 +224,6 @@ html, body {
   #loft .viewpoint { width:100%; }
   #loft .chosen { right:1px; top:0; }
   #loft .chosen svg { width:15px; height:15px; }
-  #loft .building button { gap:4px; }
-  #loft .building svg { width:32px; height:32px; }
 }
 @media (max-width:519px), (max-height:549px) {
   #loft h1 { font-size:clamp(27px,8.8vw,34px); gap:9px; }
@@ -293,11 +281,6 @@ html, body {
   #loft .goods button { flex-direction:row; padding:0 7px; gap:5px; }
   #loft .goods small { margin-left:auto; }
   #loft .goods svg { width:30px; height:30px; }
-  #loft .building { margin-top:0; gap:4px; }
-  #loft .building button { padding:2px; border-radius:13px; }
-  #loft .building svg { display:none; }
-  #loft .building b { font-size:13px; }
-  #loft .building small { font-size:11px; }
   #loft .games { grid-template-columns:1fr 1fr; }
   #loft .games button { padding:0; }
   #loft .playHelp { font-size:12px; padding-bottom:7px; }
@@ -321,7 +304,7 @@ html, body {
 }
 
 /* —— 小窝 / 特写 两套栏 —— */
-#loft.home :is(#closeBar,.at-close,#back), #loft.close :is(#homeBar,.at-home,.pills,#card,#fresh,#guide,#spot,#yard,#floors) { display:none; }
+#loft.home :is(#closeBar,.at-close,#back), #loft.close :is(#grip,#signs,#homeBar,.at-home,.pills,#card,#fresh,#guide,#spot,#yard,#floors) { display:none; }
 #loft .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 #loft .paper { background:#fff7e9; border:1px solid #fff7eb; box-shadow:0 10px 36px #42220c33; border-radius:24px; pointer-events:auto; }
 #loft.night .paper { background:#fbead2; border-color:#fbeed8; }
@@ -384,6 +367,8 @@ html, body {
 
 /* 鼠鼠的小卡片 */
 #loft :is(#card,#fresh) { position:absolute; left:var(--left); bottom:calc(var(--bottom) + 100px); width:310px; padding:13px 16px 15px; }
+#loft #fresh { transition:opacity .3s; }
+#loft #fresh.soon { opacity:0; pointer-events:none; }
 #loft :is(#card,#fresh) .who { display:flex; align-items:center; gap:11px; }
 #loft :is(#card,#fresh) .who > div { flex:1; min-width:0; }
 #loft :is(#card,#fresh) .portrait svg { width:60px; height:60px; }
@@ -418,6 +403,19 @@ html, body {
 @keyframes hop { 30% { transform:translateY(-5px) scale(1.06); } 62% { transform:translateY(1px); } }
 #loft #note.pictured { display:flex; align-items:center; gap:9px; padding-left:12px; text-align:left; }
 #loft #note .thumb { width:52px; height:52px; flex:none; margin:-5px 0; }
+/* 托着一只的时候：按住画圈，家具上挂的字 */
+#loft #grip { position:absolute; left:-32px; top:-32px; width:64px; height:64px; pointer-events:none; opacity:0; transition:opacity .15s; }
+#loft #grip.on { opacity:1; }
+#loft #grip circle { fill:none; stroke:#5a2f1e40; stroke-width:9; }
+#loft #grip circle + circle { stroke:#fff3d6; stroke-width:7; stroke-linecap:round; stroke-dasharray:100; stroke-dashoffset:100; transform:rotate(-90deg); transform-origin:50% 50%; }
+#loft #signs { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+#loft #signs span { position:absolute; left:0; top:0; padding:1px 11px 2px; border-radius:13px; background:#fff8eae0; box-shadow:0 2px 6px #5a2f1e2e; font:700 16px/1.5 var(--hand); color:#8a5140; white-space:nowrap; }
+/* 特写里话框出来了，叫声让到旁边，别给盖住 */
+@media (max-width:855px) and (min-height:550px), (max-width:469px) { #loft.close:has(#note.shown) #word { top:calc(var(--top) + 176px); } }
+@media (max-height:549px) and (min-width:470px) { #loft.close:has(#note.shown) #word { left:82%; top:max(78px,22%); } }
+/* 横着的手机：开着卡片时话框让到卡片右边 */
+@media (max-height:549px) and (min-width:470px) { #loft.home:has(:is(#card,#fresh):not([hidden])) #note { left:auto; right:var(--right); max-width:calc(100% - 400px); transform:translateY(-14px); } #loft.home:has(:is(#card,#fresh):not([hidden])) #note.shown { transform:none; } }
+#loft #signs .hot { z-index:1; padding:3px 17px 4px; border-radius:18px; background:#fff3cf; box-shadow:0 0 0 2px #f0b660, 0 5px 14px #5a2f1e40; font-size:21px; color:#7a3a22; }
 #loft #tag { position:absolute; left:0; top:0; padding:2px 13px 3px; border-radius:14px 14px 14px 5px; background:#fff8eaf2; box-shadow:var(--shadow); font:700 18px/1.4 var(--hand); color:#804332; white-space:nowrap; }
 #loft .howto button { border:1px solid #dcbd99; padding:0 16px; margin:2px 0 12px; }
 #loft .dots { display:flex; gap:4px; }
@@ -548,10 +546,52 @@ html, body {
 #loft .pets .apart { margin-left:11px; }
 #loft .pets .apart::before { content:""; position:absolute; left:-9px; top:22%; height:56%; border-left:1px dashed #cda981; }
 
-#loft #veil { position:fixed; inset:0; z-index:9; background:radial-gradient(circle,#fff3df,#f0d6b3); opacity:0; pointer-events:none; transition:opacity .34s; display:grid; place-items:center; }
-#loft.night #veil { background:radial-gradient(circle,#6b4129,#33190e); }
-#loft #veil.on { opacity:1; pointer-events:auto; }
-#loft #veil svg { width:112px; height:112px; color:#603f32; }
+/* —— 过场 —— */
+/* 换画面时盖着的那层定格：在画布上面、按钮下面，不挡手 */
+#cut { position:fixed; inset:0; overflow:hidden; pointer-events:none; transform-origin:0 0; will-change:transform; }
+#cut[hidden] { display:none; }
+#cut canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
+#cut .soft { inset:-24px; width:calc(100% + 48px); height:calc(100% + 48px); filter:blur(7px); }
+#cut.edgeless { -webkit-mask:linear-gradient(90deg,#0000,#000 14% 86%,#0000),linear-gradient(#0000,#000 14% 86%,#0000); -webkit-mask-composite:source-in; mask:linear-gradient(90deg,#0000,#000 14% 86%,#0000) intersect,linear-gradient(#0000,#000 14% 86%,#0000); }
+#cut.right { -webkit-mask:linear-gradient(90deg,#000 84%,#0000); mask:linear-gradient(90deg,#000 84%,#0000); }
+#cut.left { -webkit-mask:linear-gradient(270deg,#000 84%,#0000); mask:linear-gradient(270deg,#000 84%,#0000); }
+#loft.arrive :is(header,footer,#floors) { animation:arrive .42s ease-out; }
+@keyframes arrive { 0%,30% { opacity:0; } }
+/* 放片子：按钮都让开，四边收进来一圈奶油色 */
+#loft :is(header,footer,#floors) { transition:opacity .3s; }
+#loft.home #floors[hidden] { display:flex!important; opacity:0; visibility:hidden; pointer-events:none; transition:opacity .25s, visibility 0s .25s; } /* 不用的时候淡出去，不是一下没了 */
+#loft.filming > :is(header,footer,#note,#word,#tip,#spot,#tag,#card,#fresh,#floors,#yard,#grip,#signs,#guide,.gain) { opacity:0!important; visibility:hidden; pointer-events:none!important; transition:opacity .3s, visibility 0s .3s; }
+#loft.filming > :is(header,footer) :is(button,nav,input,.paper) { pointer-events:none; }
+#film { position:fixed; inset:0; overflow:hidden; pointer-events:none; }
+#film .mat { position:absolute; inset:clamp(8px,1.5vmin,16px); border-radius:clamp(16px,2.6vmin,28px); box-shadow:0 0 0 90px #fbeed8, inset 0 0 0 1px #c99a6b3d, inset 0 1px 16px #5c341626; transform:scale(1.09); opacity:0; transition:transform .7s cubic-bezier(.3,.7,.25,1), opacity .25s; }
+#loft.night #film .mat { box-shadow:0 0 0 90px #ecd6b4, inset 0 0 0 1px #6b412959, inset 0 1px 18px #23100959; }
+#loft.filming #film .mat { transform:none; opacity:1; }
+#film small { position:absolute; right:calc(clamp(8px,1.5vmin,16px) + 12px); bottom:calc(clamp(8px,1.5vmin,16px) + 12px); padding:5px 13px 6px; border-radius:16px; background:#4b2a18a6; font-size:14px; letter-spacing:.06em; color:#fff3dc; opacity:0; transition:opacity .4s; }
+#loft.filming #film.tip small { opacity:.92; }
+#loft .written { width:auto; height:100%; fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round; stroke-width:inherit; overflow:visible; flex:none; }
+#loft .written path { stroke-dasharray:1.02; animation:pen .1s linear both; }
+@keyframes pen { from { stroke-dashoffset:1.02; opacity:0; } 1% { opacity:1; } to { stroke-dashoffset:0; opacity:1; } }
+#film .name { position:absolute; left:0; top:0; height:clamp(50px,8vmin,78px); color:#5e2f1a; filter:drop-shadow(0 0 1px #fff8e8) drop-shadow(0 0 1.5px #fff8e8) drop-shadow(0 0 5px #fff3dcd9); transition:opacity .3s; } /* 白天是深褐的字、奶油色的边，夜里反过来 */
+#loft.night #film .name { color:#fff6e2; filter:drop-shadow(0 1px 1px #40200cd9) drop-shadow(0 2px 7px #40200c99); }
+#film .name.gone { opacity:0; }
+#film .name > * { transition:opacity .18s; } /* 躲不开脸的那一会儿淡下去 */
+#loft .plain { font:700 40px/1.2 var(--hand); }
+/* 最后那句话 */
+#loft #finis { position:absolute; left:0; right:0; bottom:calc(var(--bottom) + 2.5vh); display:flex; flex-direction:column; align-items:center; gap:clamp(14px,2.6vh,24px); color:#fff6e2; }
+#loft #finis:focus { outline:none; }
+#loft #finis::before { content:""; position:absolute; inset:-9vh 0 -20vh; background:linear-gradient(#2d160a00,#2d160aa8 45%); z-index:-1; }
+#loft #finis .said { display:flex; flex-wrap:wrap; justify-content:center; gap:4px 2vmin; height:clamp(44px,8vmin,74px); filter:drop-shadow(0 1px 2px #2d160ab3); }
+#loft #finis .acts button { flex:none; height:52px; padding:0 26px; font-size:17px; color:var(--ink); border-radius:20px; }
+#loft #finis .acts .main { color:#fff9eb; }
+#loft #finis .print { width:min(62vw,300px,52vh); height:auto; border:9px solid #fffaf0; border-bottom-width:26px; border-radius:4px; box-shadow:0 10px 30px #1d0c0480; rotate:-2.5deg; animation:print .5s cubic-bezier(.2,.8,.3,1); transition:opacity .45s; }
+#loft #finis .print.gone { opacity:0; }
+@keyframes print { from { opacity:0; transform:translateY(18px) scale(.94); } }
+@media (max-aspect-ratio:17/20) { #loft #finis .said { height:auto; } #loft #finis .written { height:clamp(52px,15vw,84px); } }
+/* 白天黑夜：按钮和底色跟着天色一起慢慢变 */
+#loft :is(.cream,.paper,nav) { transition:transform .16s, box-shadow .16s, background-color var(--dusk,.16s), border-color var(--dusk,.16s); }
+#loft .title, #loft #kind, #loft.home #secret { transition:color var(--dusk,.3s), background-color var(--dusk,.3s); }
+#loft .again-films > div { display:flex; flex-wrap:wrap; gap:7px; justify-content:flex-end; padding:5px 0; }
+#loft .again-films button { padding:0 14px; border:1px solid #dcbd99; font-size:14px; }
 @media (hover:hover) {
   #loft .tools .pet:hover svg { transform:translateY(-3px) rotate(-4deg); }
   #loft .tools .pet svg { transition:transform .21s; }
@@ -701,7 +741,7 @@ html, body {
   #loft *::before, #loft *::after { transition:none!important; }
 }
 @media (max-height:549px) and (min-width:470px) and (max-width:639px) { #loft .pills .purse { display:none; } #loft :is(.homes,.tools) .pet { width:44px; } }
-@media (max-height:549px) and (min-width:470px) and (max-width:760px) { #loft #snacks { position:absolute; left:50%; bottom:calc(100% + 6px); transform:translateX(-50%); width:max-content; } #loft #snacks button { flex:none; } }
+@media (max-height:549px) and (min-width:470px) { #loft #snacks { position:absolute; left:50%; bottom:calc(100% + 6px); transform:translateX(-50%); width:max-content; } #loft #snacks button { flex:none; } }
 @media (max-height:360px) and (min-width:470px) { #loft:has(:is(#card,#fresh):not([hidden])) :is(.homes,.middle) { visibility:hidden; } }
 @media (max-width:340px) { #loft .tabs { gap:0; } #loft :is(#tidy,#done) { padding:0 2px; min-width:44px; } }
 @media (max-height:549px) { #loft.home:has(#note.shown) #secret { visibility:hidden; } }
@@ -781,8 +821,8 @@ html, body {
 #gate.gone { opacity:0; }
 #gate.gone .go { pointer-events:none; }
 #loft.night #gate, :root[data-night] #gate { color:#fff1d8; }
-#loft.gate :is(header,footer,#floors,#note,#word,#tip,#guide,#spot,#tag,#card,#fresh) { visibility:hidden; opacity:0; }
-#loft :is(header,#homeBar) { transition:opacity .5s .25s; }
+#loft.gate :is(#grip,#signs,header,footer,#floors,#note,#word,#tip,#guide,#spot,#tag,#card,#fresh) { visibility:hidden; opacity:0; }
+#loft :is(header,#homeBar,#floors:not([hidden])) { transition:opacity .5s .25s; }
 #loft.gate { background:none; }
 
 /* —— 下一位、新来的 —— */
@@ -1064,3 +1104,240 @@ html, body {
 @media (max-height:549px) and (min-width:470px) { #loft.editing #note { visibility:hidden; } }
 /* 窄一点的横屏：瓜子数不和右上角的按钮挤 */
 @media (max-height:549px) and (min-width:470px) and (max-width:760px) { #loft.home #kind { display:none; } }
+
+/* 得了什么、花了什么，在数字底下浮一下 */
+#loft .gain { position:fixed; z-index:60; translate:-50% 0; padding:3px 11px 4px; border-radius:14px; background:#fff8ea; color:#8a4a2c; border:1px solid #e9cfa9; box-shadow:0 3px 9px rgba(92,52,24,.2); font-size:14px; font-weight:700; line-height:1.3; white-space:nowrap; font-variant-numeric:tabular-nums; pointer-events:none; animation:gain 1.45s ease-out both; }
+#loft .gain.side { translate:0 -50%; }
+#loft .gain.less { color:#7a6a58; background:#f6ecdc; }
+@keyframes gain { 0% { opacity:0; transform:translateY(-6px) scale(.8); } 14% { opacity:1; transform:translateY(3px) scale(1.06); } 24% { transform:none; } 72% { opacity:1; transform:none; } 100% { opacity:0; transform:translateY(9px); } }
+@media (prefers-reduced-motion:reduce) { #loft .gain { animation:none; } }
+#loft .games button { position:relative; }
+#loft .games small { font-size:12px; line-height:1.2; }
+#loft .games [data-none] { opacity:.6; }
+
+/* —— 布置的货架（小窝）和布置面板（特写）—— 数据都从 sim/styles.js 来，这里只管长相 */
+#loft #yard { max-width:1060px; }
+#loft #yardFace { display:none; }
+#loft #yardFace:not(:empty) { display:block; position:absolute; left:9px; top:50%; width:42px; height:42px; margin-top:-21px; }
+#loft #yard .line #yardFace svg { width:42px; height:42px; max-width:none; margin:0; }
+#loft #yard .line { position:relative; }
+#loft #yard .line:has(#yardFace:not(:empty)) { padding-left:58px; }
+#loft .shelfTop { gap:8px; }
+#loft .tabs { overflow:auto hidden; overscroll-behavior:contain; scrollbar-width:none; pointer-events:auto; }
+#loft .tabs::-webkit-scrollbar { display:none; }
+#loft .tabs button { flex:none; padding:0 14px; }
+#loft .shelfTop .tabs, #loft #drill { flex:1 1 auto; min-width:0; }
+#loft #drill button { padding:0 18px 0 8px; gap:4px; background:#f8d9be; color:#783c26; }
+#loft #drill b { font:700 21px/1.2 var(--hand); letter-spacing:.04em; }
+#loft #drill svg { width:22px; height:22px; }
+#loft .shelf .balance { flex:none; margin:0 2px; }
+#loft :is(#undo,#mix,#sceneUndo,#sceneMix) { flex:none; gap:5px; padding:0 14px 0 9px; font-size:15px; font-weight:600; border:1px solid #dcbd99; }
+#loft :is(#undo,#mix,#sceneUndo,#sceneMix) svg { width:23px; height:23px; }
+#loft :is(#undo,#sceneUndo):disabled { opacity:.38; cursor:default; }
+#loft #mix, #loft #sceneMix { background:#fbe6cb; }
+#loft #sceneUndo { padding:0; }
+
+/* 一格：大图、名字、价钱 */
+#loft #goods button, #loft .rack button { position:relative; flex:0 0 106px; width:auto; flex-direction:column; gap:0; padding:6px 4px 8px; border:1px solid #ecdac1; border-radius:18px; background:#fffdf5; scroll-snap-align:none; }
+#loft #goods button { touch-action:pan-x; }
+#loft :is(#goods,.rack) .thumb { width:80px; height:76px; margin:0; }
+#loft :is(#goods,.rack) .art { width:74px; height:76px; stroke-width:1.5; }
+#loft :is(#goods,.rack) .swatch { width:60px; height:60px; margin:8px; }
+#loft :is(#goods,.rack) b { font-size:14px; font-weight:600; line-height:1.4; }
+#loft :is(#goods,.rack) small { font-size:12px; line-height:1.35; color:var(--muted); }
+#loft :is(#goods,.rack) button.whole { flex-basis:138px; padding:0 0 8px; overflow:hidden; }
+#loft :is(#goods,.rack) .whole .art { width:100%; height:auto; aspect-ratio:112/82; margin-bottom:3px; overflow:visible; }
+#loft .rack .whole .art { overflow:hidden; }
+#loft .rack .whole span.art { display:block; background:linear-gradient(color-mix(in srgb,var(--a) 62%,#fff6e4) 58%,color-mix(in srgb,var(--b) 55%,var(--a)) 58%); }
+#loft #shop .rack .whole span.art .thumb { width:100%; height:100%; object-fit:cover; object-position:50% 50%; }
+#loft #goods .door { background:#fbf0dd; border-style:dashed; border-color:#d9bb93; }
+#loft #goods .door:not(.door + .door) { margin-left:9px; }
+#loft :is(#goods,.rack) .locked :is(.thumb,.art) { opacity:.5; }
+#loft :is(#goods,.rack) [aria-pressed=true] { background:#fff0da; border-color:#b95b40; box-shadow:inset 0 0 0 1.5px #b95b40; }
+#loft em.on { position:absolute; right:5px; top:5px; width:21px; height:21px; border-radius:50%; background:#b95b40; color:#fff9eb; display:grid; place-items:center; }
+#loft em.on svg { width:13px; height:13px; }
+#loft .plus { width:54px; height:54px; margin:11px; border:1.5px dashed #c99f73; border-radius:50%; display:grid; place-items:center; color:#a66a45; }
+
+/* 特写 */
+@media (min-width:640px) { #loft .deck { width:452px; } }
+#loft .deck .tabs { margin:4px -6px 0; }
+#loft .deck .tabs button { padding:0 12px; }
+#loft .rack { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:8px 0 8px; }
+#loft .rack button { min-height:120px; }
+#loft .deck .shopBottom { gap:8px; }
+#loft .deck .shopHelp { margin-right:auto; text-wrap:balance; font-size:13px; line-height:1.4; }
+#loft .deck #confirm { flex:none; }
+#loft:has(#shop[open]) .title { visibility:visible; }
+
+@media (max-width:1010px) and (min-width:856px) { #loft :is(#undo,#tidy) span { display:none; } #loft :is(#undo,#tidy) { padding:0; min-width:46px; } }
+@media (max-width:855px) and (min-height:550px), (max-width:469px) {
+  /* 手机竖着：上面一排是工具，下面一排是分类 */
+  #loft .shelfTop { flex-wrap:wrap; justify-content:flex-start; gap:5px; }
+  #loft .shelf .balance { margin:0 auto 0 7px; }
+  #loft .shelfTop .tabs, #loft #drill { order:2; flex:1 0 100%; }
+  #loft .shelf { padding:6px 6px 7px; }
+  #loft .tabs { gap:0; }
+  #loft :is(.shelfTop,.deck) .tabs button { flex:1 0 auto; min-width:36px; padding:0 5px; font-size:14px; } /* 七栏一排都看得见 */
+  #loft #undo span { display:none; }
+  #loft #undo { padding:0; }
+  #loft :is(#mix,#tidy,#done) { padding:0 10px 0 7px; font-size:14px; gap:3px; }
+  #loft #goods { margin-top:4px; }
+  #loft #goods button, #loft .rack button { flex-basis:98px; padding:3px 3px 6px; }
+  #loft #goods .thumb, #loft .rack .thumb { width:70px; height:66px; }
+  #loft :is(#goods,.rack) .art { width:66px; height:66px; }
+  #loft :is(#goods,.rack) .swatch { width:50px; height:50px; }
+  #loft :is(#goods,.rack) button.whole { flex-basis:122px; padding:0 0 6px; }
+  #loft .plus { width:46px; height:46px; margin:10px; }
+  /* 特写的面板在手机上是一条矮的，别盖住它 */
+  #loft .rack { display:flex; overflow:auto hidden; overscroll-behavior:contain; margin:4px -13px 6px; padding:2px 13px 4px; scrollbar-width:none; }
+  #loft .rack button { min-height:0; touch-action:pan-x; }
+}
+@media (max-width:469px) { #loft :is(#mix,#tidy,#done) svg { display:none; } #loft :is(#mix,#tidy,#done) { padding:0 11px; } }
+@media (max-width:379px) { #loft :is(#mix,#tidy,#done) { padding:0 8px; font-size:13px; } #loft .shelf .balance { margin-left:3px; } #loft .shelf .balance svg { display:block; width:16px; } }
+@media (max-width:469px) and (max-height:700px) { /* 小屏：格子再矮一点，窝才看得见 */
+  #loft :is(#goods,.rack) :is(.thumb,.art) { height:54px; }
+  #loft :is(#goods,.rack) .whole .art { height:auto; aspect-ratio:112/66; }
+  #loft :is(#goods,.rack) .swatch { width:42px; height:42px; margin:6px; }
+}
+@media (max-height:549px) and (min-width:470px) {
+  /* 手机横着：货架竖在右边，工具一排图标 */
+  #loft .shelf { width:248px; }
+  #loft #yard .line { position:absolute; max-width:calc(100% - 340px); }
+  #loft.editing #floors { right:calc(var(--right) + 256px); }
+  #loft .shelfTop { display:flex; flex-wrap:wrap; gap:4px; }
+  #loft .shelfTop .tabs, #loft #drill { order:-1; flex:1 0 100%; }
+  #loft .shelfTop .tabs, #loft .deck .tabs { gap:0; }
+  #loft :is(.shelfTop,.deck) .tabs button { flex:1 0 auto; min-width:30px; padding:0 3px; font-size:14px; }
+  #loft :is(#undo,#mix,#tidy) { flex:1; padding:0; flex-direction:column; gap:0; font-size:11px; line-height:1.1; }
+  #loft :is(#undo,#mix,#tidy) span { display:block; white-space:nowrap; }
+  #loft :is(#undo,#mix,#tidy) svg { width:19px; height:19px; }
+  /* 架子里放不下瓜子数，挂在架子左边 */
+  #loft .shelf .balance { display:flex; position:absolute; right:calc(100% + 8px); top:0; margin:0; height:34px; padding:0 12px 0 8px; border-radius:17px; background:#fff6e4; box-shadow:0 2px 7px #5a2f1e2e; }
+  #loft .shelfTop #done { flex:2; }
+  #loft #goods { grid-auto-rows:102px; }
+  #loft #goods button { touch-action:pan-y; padding:2px 2px 5px; }
+  #loft #goods .thumb, #loft #goods .art { width:62px; height:58px; }
+  #loft #goods button.whole { padding:0 0 4px; }
+  #loft #goods .whole .art { height:58px; aspect-ratio:auto; }
+  #loft #goods .swatch { width:42px; height:42px; }
+  #loft #goods .door:not(.door + .door) { margin-left:0; }
+  #loft .sheet.deck { width:300px; margin-block:0; top:var(--top); bottom:var(--bottom); height:calc(100dvh - var(--top) - var(--bottom)); max-height:none; padding-bottom:8px; }
+  #loft .sheet.deck[open] { display:flex; flex-direction:column; }
+  #loft .deck > :not(.rack) { flex:none; }
+  #loft .sheet.deck .rack { flex:1; min-height:0; overflow:hidden auto; align-content:start; grid-template-columns:1fr 1fr; grid-auto-rows:max(88px,calc(50dvh - 94px)); gap:6px; margin:4px 0; } /* 正好露两排，价钱不切掉 */
+  #loft .sheet.deck .rack button { height:auto; min-height:0; padding:3px 2px 5px; }
+  #loft .sheet.deck .rack button.whole { padding:0 0 5px; }
+  #loft .sheet.deck .rack :is(.thumb,.art) { height:clamp(40px,calc(50dvh - 141px),70px); }
+  #loft #shop .rack .whole .art { height:clamp(40px,calc(50dvh - 141px),70px); aspect-ratio:auto; }
+  #loft .deck .shopBottom { margin:0; }
+  #loft .deck .shopHelp { font-size:12px; }
+  #loft #goods .plus { width:40px; height:40px; margin:9px; flex:none; }
+}
+@media (max-height:549px) and (min-width:740px) { /* 横着又宽一点的：架子宽到七栏放得下 */
+  #loft .shelf { width:284px; }
+  #loft #yard .line { max-width:calc(100% - 376px); }
+  #loft.editing #floors { right:calc(var(--right) + 292px); }
+}
+@media (max-height:549px) and (min-width:470px) and (max-width:739px) { #loft .shelfTop .tabs button { font-size:13px; } }
+/* 先看看的时候只留“换”这一个按钮 */
+#loft .line.trying :is(#turn,#stow,#lift,#lower) { display:none; }
+/* 整套的插画铺满了格子，选中的框画在它上面 */
+#loft .whole[aria-pressed=true]::after { content:''; position:absolute; inset:-1px; border:2.5px solid #b95b40; border-radius:inherit; pointer-events:none; }
+
+/* —— 再接一只 —— */
+#still { position:fixed; inset:0; width:100%; height:100%; object-fit:cover; pointer-events:none; }
+#loft #pickBox { inset:0; margin:auto; width:min(880px,calc(100% - var(--left) - var(--right))); height:min(690px,calc(100% - 32px)); max-height:none; overflow:hidden; }
+#loft #pickBox[open] { display:grid; grid-template:"top top" auto "look side" minmax(0,1fr) "deal deal" auto / minmax(0,1fr) minmax(0,1.12fr); column-gap:20px; }
+#loft #pickBox::backdrop { background:#3018004d; }
+#loft #pickBox .shopTop { grid-area:top; position:static; }
+#loft #pickBox .look { grid-area:look; display:flex; flex-direction:column; min-height:0; }
+#loft #pickBox .slot { position:relative; flex:1; min-height:0; border-radius:20px; overflow:hidden; background:#e8d2b2; box-shadow:inset 0 0 0 1px #d9bd97; }
+#loft #pickBox .slot p { position:absolute; inset:0; margin:auto; height:1.5em; text-align:center; color:var(--muted); }
+#loft #pickBox .slot.live p { visibility:hidden; }
+#loft .slot #stage { position:absolute; pointer-events:auto; }
+#loft #pickTurn { width:100%; height:44px; margin:0; padding:0; border:0; appearance:none; -webkit-appearance:none; background:radial-gradient(circle 4px at 50%,#bb9670 89%,transparent); cursor:ew-resize; touch-action:none; flex:none; }
+#pickTurn::-webkit-slider-runnable-track { height:5px; border-radius:4px; background:#bb967080; }
+#pickTurn::-webkit-slider-thumb { appearance:none; width:22px; height:22px; margin-top:-9px; border-radius:50%; background:#c36a4c; border:2px solid #fff3df; box-shadow:0 1px 4px #82492f66; }
+#pickTurn::-moz-range-track { height:5px; border-radius:4px; background:#bb967080; }
+#pickTurn::-moz-range-thumb { width:18px; height:18px; border-radius:50%; background:#c36a4c; border:2px solid #fff3df; }
+#loft #pickBox .side { grid-area:side; overflow:hidden auto; overscroll-behavior:contain; padding:0 4px 8px 2px; scrollbar-width:thin; scrollbar-color:#d3b38d transparent; }
+#loft #pickBox h3 { margin:12px 0 5px; font:700 18px/1.4 var(--hand); color:#94452f; }
+#loft #pickBox .choose h3:first-child { margin-top:2px; }
+#loft .opts { display:grid; gap:7px; }
+#loft .opts.coat { grid-template-columns:repeat(4,minmax(0,1fr)); }
+#loft .opts.ear { grid-template-columns:1fr 1fr; }
+#loft .opts.fur { grid-template-columns:repeat(3,minmax(0,1fr)); }
+#loft .opts.mood { grid-template-columns:1fr 1fr; }
+#loft .opts button { flex-direction:column; min-height:48px; padding:5px 4px 6px; border:1px solid #edddc8; border-radius:15px; background:#fffdf5; white-space:normal; }
+#loft .opts.ear button { flex-direction:row; gap:8px; }
+#loft .opts .portrait svg { width:46px; height:46px; }
+#loft .opts b { font-size:13px; font-weight:600; line-height:1.4; }
+#loft .opts small { font-size:12px; line-height:1.4; color:var(--muted); text-wrap:balance; }
+#loft .opts [aria-pressed=true], #loft #pickNames [aria-pressed=true] { background:#fff0da; border-color:#b95b40; box-shadow:inset 0 0 0 1px #b95b40; }
+#loft .naming { display:flex; flex-wrap:wrap; gap:7px; }
+#loft :is(#pickName,.rename input) { font:600 17px/1.3 inherit; font-family:inherit; font-size:17px; color:var(--ink); height:46px; padding:0 14px; border:1px solid #cfae86; border-radius:15px; background:#fffdf5; user-select:text; -webkit-user-select:text; }
+#loft #pickName { width:100%; }
+#loft #pickName[aria-invalid=true] { border-color:#b03d20; }
+#loft #pickName::placeholder { color:#94755f; font-weight:400; }
+#loft #pickNames { display:flex; flex-wrap:wrap; gap:6px; }
+#loft #pickNames button { padding:0 13px; border:1px solid #dcbd99; font-size:14px; }
+#loft #pickNames [data-more] { border-color:transparent; color:var(--accent); }
+#loft #pickBad { margin:4px 2px 0; min-height:1.5em; font-size:13px; color:#a03418; }
+#loft #pickBox .deal { grid-area:deal; padding-top:9px; border-top:1px dashed #d9bd97; }
+#loft #pickBox .deal p { margin:0 0 8px; font-size:14px; text-align:center; }
+#loft #pickBox .deal .acts { max-width:460px; margin:auto; }
+#loft #pickBox .deal .main { gap:6px; min-height:50px; font-size:16px; }
+#loft .need { list-style:none; margin:0; padding:0; font-size:14px; }
+#loft .need li { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:44px; }
+#loft .need button { border:1px solid #dcbd99; padding:0 15px; font-weight:600; background:#fffdf5; flex:none; }
+/* 图鉴里改名字 */
+#loft .rename { font-size:14px; }
+#loft button.rename { border:1px solid #dcbd99; padding:0 15px; margin:0 0 8px; }
+#loft form.rename { display:flex; flex-wrap:wrap; gap:7px; margin:0 0 8px; }
+#loft form.rename input { flex:1 1 100%; min-width:0; }
+#loft form.rename button { padding:0 15px; border:1px solid #dcbd99; }
+#loft form.rename small { flex-basis:100%; color:#a03418; min-height:1.4em; }
+/* 名字最长六个字，底下那排按钮里放不下的收成省略号 */
+#loft .pets .pet b, #loft .folk b { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#loft .folk button { max-width:74px; }
+#loft :is(#card,#fresh) h2 { flex-wrap:wrap; row-gap:0; }
+@media (max-width:855px) and (min-height:550px), (max-width:469px) {
+  #loft #pickBox { inset:0; margin:auto; width:calc(100% - 16px); height:calc(100% - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); padding:10px 13px 11px; }
+  #loft #pickBox[open] { grid-template:"top" auto "look" min(34%,300px) "side" minmax(0,1fr) "deal" auto / minmax(0,1fr); }
+  #loft.close #name { font-size:clamp(20px,7vw,34px); }
+}
+@media (max-height:549px) and (min-width:470px) {
+  #loft #pickBox { inset:0; margin:auto; width:min(860px,calc(100% - 20px)); height:calc(100% - 12px); padding:4px 14px 8px; }
+  #loft #pickBox .deal { padding-top:6px; }
+  #loft #pickBox .deal p { font-size:13px; margin-bottom:4px; }
+  #loft #pickBox .deal .main, #loft #pickBox .deal button { min-height:44px; }
+}
+/* 竖屏上四个家已经排满了，“再接一只”站到楼层那一行的左边 */
+@media (max-width:855px) and (min-height:550px), (max-width:469px) {
+  #loft .homes:has(.more:not([hidden])) { position:relative; overflow:visible; }
+  #loft #homeBar nav.homes .next.more { position:absolute; left:0; bottom:calc(142px + clamp(7px,1.45vh,14px)); display:flex; flex-direction:row; justify-content:center; gap:4px; width:74px; height:48px; padding:0 6px; border-radius:24px; background:var(--panel,#fff6e7); box-shadow:0 2px 8px #82492f2e; text-align:left; }
+  #loft #homeBar .homes .more .portrait svg { width:26px; height:26px; }
+  #loft #homeBar .homes .more small { display:none; }
+  #loft #homeBar .homes .more b { display:block; width:2em; white-space:normal; font-size:12px; line-height:1.3; }
+  #loft:has(:is(#card,#fresh):not([hidden])) .homes .more { visibility:hidden; }
+}
+@media (max-width:469px) and (max-height:740px) { #loft #homeBar nav.homes .next.more { bottom:118px; } }
+@media (max-width:389px) { #loft .opts.coat b { font-size:12px; letter-spacing:-.03em; } #loft .opts.coat button { padding-inline:1px; } #loft #homeBar nav.homes .next.more { width:66px; padding:0 3px; gap:2px; left:-4px; } }
+#loft #pickBox .deal p { text-wrap:balance; }
+#loft #album .rename { margin-top:12px; }
+@media (max-width:855px) and (min-height:550px), (max-width:469px) { #loft:has(:is(#guide,#snacks):not([hidden])) .homes .more { visibility:hidden; } }
+/* 自己取的名字可以有六个字 */
+@media (max-width:469px) { #loft.close #name.long { font-size:min(5.7vw,24px); letter-spacing:0; } #loft.close #name.long~#kind, #loft.close :has(>#name.long) #kind { display:none; } }
+
+/* —— 手感 —— 按下去很快，松开时软软地弹回来一点；图标比按钮慢半拍；卡片和本子从下面浮上来。不要晃动的人一样都没有 */
+@media (prefers-reduced-motion:no-preference) {
+  #loft button { transition:transform .34s cubic-bezier(.3,1.75,.5,1), background .16s, box-shadow .16s; }
+  #loft button:active:not(:disabled) { transition-duration:.07s,.1s,.1s; transition-timing-function:ease-out; }
+  #loft :is(.switches,.tools,.homes,#snacks,.go) button > svg, #loft :is(.homes,.tools) .portrait svg { transition:scale .42s cubic-bezier(.3,1.9,.5,1) .03s; }
+  #loft :is(.switches,.tools,.homes,#snacks,.go) button:active:not(:disabled) > svg, #loft :is(.homes,.tools) button:active .portrait svg { scale:1.05 .9; transition:scale .09s ease-out; }
+  #loft :is(.homes .pet,#snacks button)[aria-pressed=true] svg { animation:settle .46s ease-out; }
+  #loft :is(#card,#fresh) { animation:float-in .26s cubic-bezier(.25,1.2,.45,1); }
+  #loft .sheet[open] { animation:float-in .24s ease-out; }
+}
+@keyframes settle { 0% { scale:1; } 28% { scale:1.09 .9; } 58% { scale:.96 1.06; } 100% { scale:1; } }
+@keyframes float-in { from { opacity:0; translate:0 10px; } }

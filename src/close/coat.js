@@ -10,6 +10,7 @@ import {
   Triangle,
   Vector2,
   Vector3,
+  Vector4,
 } from 'three';
 
 export const TAU = Math.PI * 2;
@@ -85,6 +86,8 @@ function zToRow(z, table) {
   for (let i = 1; i < table.length; i++) if (z <= table[i][0]) return (i - 1 + Math.max(0, (z - table[i - 1][0]) / (table[i][0] - table[i - 1][0]))) / (table.length - 1);
   return 1;
 }
+// 身长 t（0 尾根…1 鼻尖）、角度 a 处的表面点
+export function skinAt(t, a, table = PROFILE) { const z = table[0][0] + t * (table[table.length - 1][0] - table[0][0]); return bodyPoint(zToRow(z, table), a, table); }
 export function bodyGeometry(table) {
   let i = new BufferGeometry(),
     e = [],
@@ -116,6 +119,10 @@ export const COMMON_GLSL = `
  uniform vec3 contact,slide,forelegs[4],back;
  uniform float rear;
  uniform vec2 pouch;
+ uniform float mark,curly,satin,wide,ticked;
+ uniform vec3 cTop,cLow,cBelly,cDark;
+ uniform vec4 flecks[18];
+ bool ham(){return pet>8.5&&pet<11.5;}
  float shadowDistance(vec3 p, vec3 a, vec3 b) {
    vec3 d=b-a;
    float f=clamp(dot(p-a,d)/max(dot(d,d),.00001),0.,1.);
@@ -157,13 +164,44 @@ export const COMMON_GLSL = `
    return p+(-.163*n+slide*.072)*sink*mix(1.,.39,w);
  }
  // 仓鼠，还有身子宽的花生和芋圆
- bool stocky(){return pet>8.5||abs(pet-1.)<.5||abs(pet-6.)<.5;}
+ bool stocky(){return ham()||wide>.5;}
  // 转头、被手按下去时皮肤会挤起来：按挤过以后的表面重新算法线，毛才不会倒进皮里
  vec3 settle(vec3 p,vec3 norm,vec3 n,vec3 at){
    vec3 a=normalize(cross(norm,abs(norm.y)<.9?vec3(0.,1.,0.):vec3(1.,0.,0.))),b=cross(norm,a);
    vec3 pa=p+a*.02,pb=p+b*.02;
    vec3 q=cross(grow(pa,n,neck(pa.z))-at,grow(pb,n,neck(pb.z))-at);
    return normalize(q+n*1e-7);
+ }
+ float grain(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
+ // 自己挑的那几只，参数都在 looks.js
+ vec3 chosen(vec3 p,float flank,float hood,float stripe,float bib,float muzzle){
+   vec3 ivory=vec3(1.01,.987,.938);
+   vec3 col=mix(cTop,cLow,smoothstep(.5,1.6,flank));
+   if(ticked>.5){float t=.5+.5*sin(p.x*83.+7.*sin(p.z*41.))*sin(p.z*97.+5.*sin(p.y*37.));col*=.8+.36*t;}
+   float k=1.;
+   if(mark<1.5){col=mix(cBelly,col,smoothstep(.2,.58,flank));return mix(col,mix(col,vec3(.93,.76,.70),.5),muzzle);}
+   float cap=smoothstep(.66,.82,p.z+.05*sin(p.x*7.)+.022*sin(18.*flank)+.12*(flank-.8))*smoothstep(.36,.62,flank+.05*sin(p.x*9.)-.12*smoothstep(1.2,1.8,p.z));
+   if(mark<2.5)k=max(hood,stripe)*bib;
+   else if(mark<3.5)k=cap;
+   else if(mark<5.5){
+     k=mark<4.5?cap:0.;
+     float w=.035*sin(p.x*17.+p.z*7.)+.025*sin(p.z*23.-p.y*19.);
+     for(int i=0;i<18;i++)if(flecks[i].w>0.)k=max(k,1.-smoothstep(flecks[i].w*.8,flecks[i].w*1.08,distance(p,flecks[i].xyz)+w));
+   }else if(mark<6.5){
+     float b=.05+.2*smoothstep(1.25,1.95,p.z);
+     float blaze=smoothstep(1.05,1.35,p.z)*(1.-smoothstep(b-.03,b+.04,abs(p.x+.02*sin(p.z*9.))));
+     float roan=.14+.72*smoothstep(.45,1.5,flank)+.3*smoothstep(.9,1.3,p.z);
+     k=clamp(roan+(grain(p)-.5)*.62,0.,1.)*smoothstep(.3,.66,flank)*(1.-blaze);
+   }else if(mark<7.5){
+     float face=smoothstep(1.16,2.1,p.z-.40*abs(p.x)-.16*smoothstep(.95,1.3,p.y));
+     float ear=spot(vec3(abs(p.x)-.55,p.y-1.36,p.z-1.06),vec3(.23,.27,.23));
+     return mix(col,cDark,min(1.,.95*pow(face,1.4)+.5*ear+.75*smoothstep(1.42,2.,-p.z)));
+   }else{
+     float star=spot(vec3(p.x+.02,p.y-1.3,p.z-1.44),vec3(.1,.17,.11));
+     k=smoothstep(.12,1.3,flank)*(1.-smoothstep(.13,.53,star));
+   }
+   vec3 alb=mix(ivory,col,k);
+   return mix(alb,mix(alb,vec3(.93,.76,.70),.6),muzzle);
  }
  vec3 pigmentation(vec3 p){
    float flank=p.y+.036*sin(p.x*6.+p.z*.9)+.013*sin(p.z*17.-p.x*8.);
@@ -175,7 +213,7 @@ export const COMMON_GLSL = `
    vec3 alb=mix(ivory,vec3(.406,.398,.407),grey);
    if(pet>.5)alb=mix(ivory,vec3(.939,.698,.476),smoothstep(.24,.62,flank));
    if(pet>1.5)alb=mix(ivory,vec3(.24,.212,.208),smoothstep(.23,.50,flank+.41*abs(p.x)+.32*(1.-smoothstep(.4,1.5,p.z))));
-   float nz=p.z+(pet>8.5?.165:0.);
+   float nz=p.z+(ham()?.165:0.);
    float muzzle=smoothstep(1.65,2.14,nz)*.72;
    alb=mix(alb,pet>1.5?vec3(.6,.453,.42):vec3(.87,.74,.701),muzzle);
    if(pet>1.5&&pet<2.5){
@@ -208,7 +246,8 @@ export const COMMON_GLSL = `
      alb=mix(vec3(.80,.72,.61),mix(vec3(.37,.275,.19),vec3(.72,.55,.355),tick),smoothstep(.2,.58,flank));
      alb=mix(alb,vec3(.62,.5,.4),muzzle*.6);
    }
-   if(pet>8.5){
+   if(mark>.5)alb=chosen(p,flank,hood,stripe,bib,muzzle);
+   if(ham()){
      float cheek=smoothstep(.76,1.12,p.z)*(1.-smoothstep(.62,1.,flank+.16*smoothstep(1.35,1.8,p.z)));
      float moon=exp(-square((p.z-.80-.16*square(p.y-.75))/.17))*smoothstep(.3,.7,flank)*(1.-smoothstep(.86,1.26,flank));
      float spine=1.-smoothstep(.05,.13,abs(p.x+.02*sin(p.z*11.)));
@@ -227,11 +266,11 @@ export const COMMON_GLSL = `
      }
      alb=mix(alb,vec3(1.02,.9,.85),.4*muzzle);
    }
-   vec3 eyeAt=pet>8.5?vec3(.555,1.01,1.5):vec3(.435,1.01,1.618);
+   vec3 eyeAt=ham()?vec3(.555,1.01,1.5):vec3(.435,1.01,1.618);
    float eyes=spot(vec3(abs(p.x),p.y,p.z)-eyeAt,vec3(.165,.16,.166));
    float ears=spot(vec3(abs(p.x)-.575,p.y-1.23,p.z-1.01),vec3(.185,.2,.207));
    float d=length(vec3(p.x,(p.y-.63)*1.14,nz-2.08));
-   alb*=1.-(pet>8.5?.14:pet>4.5&&pet<5.5?.1:.24)*smoothstep(.195,.29,d)*(1.-smoothstep(.29,.51,d));
+   alb*=1.-(ham()?.14:pet>4.5&&pet<5.5?.1:.24)*smoothstep(.195,.29,d)*(1.-smoothstep(.29,.51,d));
    return alb*(1.-.39*eyes-.44*ears-.1*spot(vec3(abs(p.x)-.79,p.y-.42,p.z-.98),vec3(.16,.38,.52)));
  }
  vec3 shade(vec3 albedo,vec3 norm,vec3 world,float fuzz){
@@ -243,7 +282,7 @@ export const COMMON_GLSL = `
    vec3 light=vec3(.804,.769,.738)+vec3(.249,.242,.221)*key+vec3(.114,.11,.105)*norm.z;
    vec3 silk=vec3(1.,.906,.744)*(.27*rim*max(0.,key+.46)+.064*pow(max(0.,key),5.));
    vec3 coat=albedo*light+silk*fuzz*.76;
-   if(pet>3.5&&pet<4.5){
+   if(satin>.5){
      float glow=pow(max(0.,dot(norm,normalize(sun+view))),12.);
      coat+=vec3(.27,.258,.245)*glow*fuzz;
    }
@@ -263,7 +302,7 @@ export const SKIN_VERT =
    vec3 pt=grow(p,n,w);
    n=settle(p,norm0,n,pt);
    vec3 world=(modelMatrix*vec4(pt,1.)).xyz;
-   colorOut=shade(pigmentation(p)*.91,normalize(mat3(modelMatrix)*n),world,.86)*underPaw(pt);
+   colorOut=shade(pigmentation(p)*(mark>.5&&curly>.5?.99:.91),normalize(mat3(modelMatrix)*n),world,.86)*underPaw(pt);
    vPos=p;gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
  }`;
 export const SKIN_FRAG = `varying vec3 vPos;varying vec3 colorOut;
@@ -295,15 +334,15 @@ export const HAIR_VERT =
    if(stocky())dir=normalize(dir-n*into*.8); else if(into<0.)dir=normalize(dir-n*into);
    vec3 shaft=dir+slide*local*1.32+n*(.34+.39*seeds.z-.31*local);
    float fold=0.;
-   if(pet>1.5&&pet<2.5){
+   if(curly>.5){
      float phase=base.z*31.+base.x*25.+1.72*sin(17.*base.y+base.x*15.+3.*sin(base.z*5.));
      float turn=sin(phase+1.21*sin(base.y*27.+8.*base.x+2.9*cos(base.z*10.))+1.5*seeds.y);
      fold=turn*(1.-smoothstep(.91,1.51,base.z));
      shaft+=fold*cross(n,dir)*.89+n*(.12+.39*fold);
      h*=.88+.18*fold;
    }
-   if(pet>9.5)h*=1.2; // 侏儒仓鼠的毛更蓬
-   if(pet>3.5&&pet<4.5){
+   if(ham()&&pet>9.5)h*=1.2; // 侏儒仓鼠的毛更蓬
+   if(satin>.5){
      shaft=.77*shaft+.35*dir-.18*n;
      h*=1.49;
    }
@@ -327,9 +366,12 @@ export const HAIR_VERT =
    #endif
    vec3 wn=mat3(modelMatrix)*n;
    float noise=(seeds.z-.5)*.39+(seeds.x-.5)*.21+.061*sin(61.*base.x+13.*base.z+3.*sin(18.*base.y));
-   vec3 albedo=pigmentation(base)*(1.+noise+.105*along+.27*fold);
+   float light=mark>.5?smoothstep(.35,.85,dot(pigmentation(base),vec3(.333)))*curly:0.;
+   vec3 albedo=pigmentation(base)*(1.+noise*(1.-.5*light)+.105*along+.27*fold*(1.-.6*light));
    #ifdef CURL
-   albedo*=.944+.25*sin(turn+.3)+.186*seeds.y;
+   float curlTone=.944+.25*sin(turn+.3)+.186*seeds.y;
+   if(mark>.5)curlTone=mix(curlTone,1.06,.6*smoothstep(.35,.85,dot(albedo,vec3(.333)))); // 浅色的卷毛，毛圈的明暗收一收，不然发脏
+   albedo*=curlTone;
    #endif
    colorOut=shade(albedo,wn,world,1.1+seeds.y*.31)+vec3(.043,.039,.032)*seeds.y*along;
    colorOut*=(1.-.185*local)*underPaw(root);
@@ -368,6 +410,9 @@ export function createCoat(i, e, table) {
     };
   n.rear = { value: 0 };
   n.pouch = { value: new Vector2() };
+  for (const k of ['mark', 'curly', 'satin', 'wide', 'ticked']) n[k] = { value: 0 };
+  for (const k of ['cTop', 'cLow', 'cBelly', 'cDark']) n[k] = { value: new Vector3(1, 1, 1) };
+  n.flecks = { value: Array.from({ length: 18 }, () => new Vector4()) };
   n.back = {
     value: new Vector3(1, 1, 1),
   };
@@ -472,7 +517,7 @@ export function createCoat(i, e, table) {
         if (want !== E.instanceCount) ((E.instanceCount = want), this.update());
       },
       update() {
-        ((b.visible = n.pet.value === 2), (C.instanceCount = Math.floor(E.instanceCount * 0.207)));
+        ((b.visible = n.curly.value === 1), (C.instanceCount = Math.floor(E.instanceCount * 0.207)));
       },
     }
   );

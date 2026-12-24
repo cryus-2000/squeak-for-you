@@ -29,26 +29,28 @@ export const arrival = {
       p.unfond(); p.script.return(); p.queue = null; p.release(); p.busy = false; p.inside = p.shed = p.cup = null; p.tidy(); p.rig.group.visible = false;
       const c = toWorld(box, this.unit, 0, -0.06); p.put(c.x, c.z, box.a, 0); p.c.y = 0.03 * this.unit + (box.y || 0); p.over = box.out ? box : null;
       p.inside = { f: box, s: box.def.spots[0], i: 0 }; p.busy = true;
-      this.joining = { p, box, done: () => { if (done) done(i); done = null; }, out: false, seen: [], met: 0, next: 0, end: 0 };
-      p.doing = 'arrive'; p.script = p.arrive(this.joining); p.lived = 0; box.stir = 0.9; this.blocking(box).forEach((o) => o.giveWay(box)); this.gather(this.joining);
+      const J = this.joining = { p, box, done: () => { if (done) done(i); done = null; }, out: false, seen: [], met: 0, next: 0, end: 0 };
+      p.doing = 'arrive'; p.script = p.arrive(this.joining); p.lived = 0; box.stir = 0.9; this.blocking(box).forEach((o) => o.giveWay(box)); if (!this.reel) this.gather(J); // 过场里等镜头定了再叫
+      J.arrived = () => { if (J.out) return; const e = box.land || toWorld(box, this.unit, 0, 1.77 + (p.rump + 0.1) / this.unit), at = this.eye(); p.busy = false; p.swap(p.linger()); p.stand(e.x, e.z, Math.atan2(at.x - e.x, at.z - e.z)); p.shed = box.out ? null : box; box.open = 1; box.down = box.out ? 0 : 1; if (!J.out) { J.out = true; J.next = this.time + 0.2; p.fresh = this.data.solo ? 0 : this.time + 24; J.done(); } }; // 跳过：已经站在箱子外面了
       this.shot = { on: true, w: 0, x: c.x * 0.8, z: c.z * 0.8, zoom: max(1.55, this.view.zoom), was: this.viewKey() };
     });
   },
   // 纸箱一响，附近几只围过来等着：站在它走出来以后的位置四周，不挡箱口
-  gather({ p, box }) {
+  // ok：过场里哪些地方站得，别挡着镜头
+  gather({ p, box }, ok) {
     const u = this.unit, E = box.land || toWorld(box, u, 0, 1.77 + (p.rump + 0.1) / u), used = [], list = this.pets.filter((o) => o !== p && !o.lv && !o.pet.hamster && !o.busy && !o.queue && !o.fond && o.mode !== 'wheel' && !o.prop && o.doing !== 'stroked');
     const far = (o) => hypot(o.c.x - E.x, o.c.z - E.z) + (o.asleep ? 9 : 0) + (o.inside || o.slot ? 3 : 0); list.sort((a, b) => far(a) - far(b)); let n = 0;
     for (const o of list) {
       if (n > 2 || (o.asleep && n > 1)) break; const R = o.nose + p.nose + 0.3; let best = null, bd = 1e9;
       for (const a of [0, 0.9, -0.9, 1.6, -1.6]) {
-        const x = E.x + sin(box.a + a) * R, z = E.z + cos(box.a + a) * R, d = hypot(o.c.x - x, o.c.z - z); if (d > bd || this.nav.clearance(x, z) < o.r + 0.06 || used.some((q) => hypot(q.x - x, q.z - z) < 1.25) || !this.nav.path(o.c, { x, z }, o.r + 0.06)) continue;
+        const x = E.x + sin(box.a + a) * R, z = E.z + cos(box.a + a) * R, d = hypot(o.c.x - x, o.c.z - z); if (d > bd || (ok && !ok({ x, z })) || this.nav.clearance(x, z) < o.r + 0.06 || used.some((q) => hypot(q.x - x, q.z - z) < 1.25) || !this.nav.path(o.c, { x, z }, o.r + 0.06)) continue;
         bd = d; best = { x, z };
       }
       if (best) { used.push(best); n++; o.interrupt(o.watch(best, E, this.joining), 'watch'); }
     }
   },
   // 箱口放倒以后占的那一块
-  apron(f) { return { ...toWorld(f, this.unit, 0, 1.34), a: f.a, w: 0.7 * this.unit, d: 0.44 * this.unit }; },
+  apron(f) { if (f.crate) return { x: f.x, z: f.z, a: 0, w: 1.3, d: 1 }; return { ...toWorld(f, this.unit, 0, 1.34), a: f.a, w: 0.7 * this.unit, d: 0.44 * this.unit }; },
   // 谁的身子、尾巴还在那一块上
   blocking(f, tails) {
     if (f.out) return [];
@@ -61,8 +63,6 @@ export const arrival = {
     if (!J.out) { this.dropBox(); J.p.evict(); if (this.editing) J.p.rig.group.visible = false; } else this.dropBox();
     J.done();
   },
-
-  viewKey() { const v = this.view; return [v.az, v.el, v.zoom, v.x, v.z, !!v.follow].join(); },
 
   setBox(now) {
     if (this.editing) return null; const f = this.nook(now); if (!f) return null;
@@ -85,6 +85,7 @@ export const arrival = {
     for (const side of this.lvs > 1 ? [0] : [0, 1]) { // 有楼的时候右边是坡道
       const L = (side ? D : W) / 2 - 1.1 * u, H = (side ? W : D) / 2, at = (s, d) => (side ? { x: H + d, z: s } : { x: s, z: H + d }), want = side ? 0.12 * D : -0.12 * W;
       for (let s = -L; s <= L; s += 0.25) for (let d = 1.3 * u; d < 3.4 * u; d += 0.25) {
+        if (this.pantry?.near(at(s, gap).x, at(s, gap).z, 1.1 * u)) continue; // 别压着桌上的储物架
         const q = 0.35 * abs(s - want) + 1.2 * d + (side === +tall ? 0 : 4); if (q >= bd || ![[0, r], [0.5, r * 0.8], [-0.6, r * 0.8]].every(([o, c]) => { const p = at(s, -d + o * u); return this.nav.clearance(p.x, p.z) >= c; })) continue;
         bd = q; best = { key: 'parcel', ...at(s, gap), r: side ? 3 : 2, a: 0, y: -0.5, def: PARCEL, out: true, land: at(s, -d) };
       }
@@ -104,8 +105,8 @@ export const arrival = {
         // 它走出来以后，四周有几个能站鼠的位置、门前宽不宽
         const E = toWorld(f, u, 0, deep + 0.9), room = this.data.solo ? 0 : [0, 0.9, -0.9, 1.6, -1.6].filter((d) => rest.clearance(E.x + sin(f.a + d) * 2 * u, E.z + cos(f.a + d) * 2 * u) >= 0.55 * u).length + 2 * min(1.4, rest.clearance(E.x, E.z));
         // 别挨着人家吃饭喝水、进门的位置
-        const busy = this.approaches.filter((q) => !q.lv && hypot(q.x - E.x, q.z - E.z) < 1.7 * u).length;
-        c.push([0.9 * busy - 0.7 * room - 1.5 * face - 0.1 * (x * sx + z * sz) + 0.3 * wall + 1.5 * front, x, z, r]);
+        const busy = this.approaches.filter((q) => !q.lv && hypot(q.x - E.x, q.z - E.z) < 1.7 * u).length, blind = this.props(az, E, 2.2); // 门前朝你这边别竖着水壶、跑轮，走出来看不见脸
+        c.push([1.2 * blind + 0.9 * busy - 0.7 * room - 1.5 * face - 0.1 * (x * sx + z * sz) + 0.3 * wall + 1.5 * front, x, z, r]);
       }
     }
     c.sort((p, q) => p[0] - q[0]); const began = performance.now();
@@ -132,7 +133,7 @@ export const arrival = {
   // 每一步：纸箱自己动，同伴挨个去闻，最后提走
   tendParcel(dt) {
     const J = this.joining; let f = this.box;
-    if (f?.stale && !J) { f.stale = false; const rest = this.deck(0, this.on(0), 0.25); if ((!f.out && this.overlaps(f)) || !this.fitsBox(f, rest)) { this.dropBox(); f = null; } }
+    if (f?.crate) f.stale = false; if (f?.stale && !J) { f.stale = false; const rest = this.deck(0, this.on(0), 0.25); if ((!f.out && this.overlaps(f)) || !this.fitsBox(f, rest)) { this.dropBox(); f = null; } }
     if (!f) { if (this.wanted && !J && this.time > (this.retry || 0)) { this.retry = this.time + 3; this.setBox(); } if (J) this.endJoin(); return; }
     const g = f.group, u = g.userData; f.t += dt;
     if (f.drop > 0) f.drop = max(0, f.drop - dt / 0.4);
@@ -141,12 +142,13 @@ export const arrival = {
     g.rotation.z = 0.045 * e * sin(f.t * 34); g.rotation.x = 0.02 * e * sin(f.t * 27); g.position.y = (f.y || 0) + this.unit * (0.05 * e * abs(sin(f.t * 17)) + 1.1 * f.drop * f.drop + 7 * (f.up || 0) ** 2);
     const o = f.open || 0, j = 0.16 * e * abs(sin(f.t * 21)); u.flaps[0].rotation.z = j + 4.5 * o; u.flaps[1].rotation.z = -j * 0.7 - 4.52 * o; u.flaps[2].rotation.x = -0.1 * j - 4.48 * o; u.front.rotation.x = 1.57 * (f.down || 0);
     // 等着没人开的时候，偶尔有一只好奇过去闻闻
+    if (f.crate) { if (f.up) { f.up = min(1, f.up + dt / 0.9); if (f.up >= 1) { this.packed = null; this.dropBox(); } } return; }
     if (!J) { if (this.time > f.nosy) { f.nosy = this.time + range(14, 26); const q = this.pets.filter((p) => p.free && !p.lv && !p.pet.hamster && p.need.energy > 0.2).sort((a, b) => hypot(a.c.x - f.x, a.c.z - f.z) - hypot(b.c.x - f.x, b.c.z - f.z))[0]; if (q) q.interrupt(q.nosy(f), 'nosy'); } return; }
     if (!J.out) return;
     if (!J.end) J.end = this.time + (this.data.solo ? 2.5 : 28);
     // 一只闻完，下一只再来；最多三只
     const p = J.p, q = J.now; if (q && (q.doing !== 'meet' || this.time > J.since + 15)) J.now = null;
-    if (!J.now && !this.data.solo && this.time > J.next && J.met < 3 && J.seen.length < 5 && p.ready && !p.held) {
+    if (!J.now && !J.wait4 /* 片子里它正看着你，等看完了再围上来 */ && !this.data.solo && this.time > J.next && J.met < 3 && J.seen.length < 5 && p.ready && !p.held) {
       const far = (o) => hypot(o.c.x - p.c.x, o.c.z - p.c.z), n = this.pets.filter((o) => o !== p && o.lv === p.lv && o.free && !J.seen.includes(o)).sort((a, b) => far(a) - far(b))[0];
       if (n) { J.seen.push(n); J.now = n; J.since = this.time; J.next = this.time + 0.5; n.interrupt(n.meet(p), 'meet'); }
     }
@@ -168,44 +170,51 @@ export const arrival = {
 export const newcomer = {
   // 纸箱里：窸窸窣窣一阵，顶开盖子，扒着箱沿左看右看，箱口放倒，走出来抖抖毛
   *arrive(J) {
-    const { box: f } = J, home = this.home, u = home.unit, a = this.action, rim = (s) => { const w = toWorld(f, u, s * 0.17, PARCEL.rim[1]); return { x: w.x, y: PARCEL.rim[0] * u + (f.y || 0), z: w.z }; };
+    const { box: f } = J, home = this.home, u = home.unit, a = this.action, q = J.quick ? 0.46 : 1, brisk = J.quick ? 0.5 : 1, rim = (s) => { const w = toWorld(f, u, s * 0.17, PARCEL.rim[1]); return { x: w.x, y: PARCEL.rim[0] * u + (f.y || 0), z: w.z }; };
     try {
-      this.status = '在小纸箱里'; this.say('rustle', 0.5); yield* this.wait(0.55); f.stir = 0.6; yield* this.wait(0.5);
+      this.status = '在小纸箱里'; this.say('rustle', 0.5); yield* this.wait(J.quick ? 0.65 : 0.55); f.stir = 0.6; yield* this.wait(J.quick ? 0.35 : 0.5);
       this.rig.setPose('crouch', 20); this.rig.tailReady = false; this.rig.feet.forEach((q) => (q.ready = false)); this.first = true;
       yield* this.wait(0.32, (t) => { f.open = ease(min(1, t / 0.32)); if (t > 0.1) this.rig.group.visible = true; });
-      this.status = '从纸箱里探出头'; a.sniff = 1; this.rig.setPose('rear', 3.4); yield* this.wait(0.4);
-      this.rest2 = [rim(-1), rim(1)]; this.leanOn = true; yield* this.wait(0.35);
+      this.status = '从纸箱里探出头'; a.sniff = 1; const R = rim(0), hang = (t, dt) => this.cling(dt); yield* this.climbOn({ x: R.x, z: R.z, h: f.a, top: R.y, thick: 0.05, glass: 0 }, { sniff: J.quick ? 0.12 : 0.4, brisk }); this.gaze = true;
       const see = (s, d = 2.5) => { const h = f.a + s; return { x: this.c.x + sin(h) * d, y: 0.5, z: this.c.z + cos(h) * d }; };
-      this.lookAt = see(0.9); yield* this.wait(0.8); this.lookAt = see(-0.9); yield* this.wait(0.8); this.lookAt = home.eye(); if (random() < 0.7) this.say('squeak', 0.35); yield* this.wait(0.8);
-      this.leanOn = false; a.paw = null; this.lookAt = null; this.rig.setPose('stand', 6); yield* this.wait(0.3);
-      if (f.out) { yield* this.leapIn(f); return; }
+      this.lookAt = see(0.9); yield* this.wait(0.8 * q, hang); if (!J.quick) { this.lookAt = see(-0.9); yield* this.wait(0.8 * q, hang); } this.lookAt = home.eye(); if (random() < 0.7) this.say('squeak', 0.35); yield* this.wait(0.8 * q, hang);
+      yield* this.climbOff(brisk);
+      if (f.out) { J.to = J.rest = f.land; yield* this.leapIn(f, J.quick); return; }
       // 箱口要放倒的那一块有谁趴着，先叫它让开
-      for (let t = 0, ask = 0; t < 14; ) { const L = home.blocking(f); if (!L.length) break; if (t >= ask) { ask = t + 2.4; f.stir = 0.4; L.forEach((o) => o.giveWay(f)); } t += yield; }
+      for (let t = 0, ask = 0; t < (J.quick ? 3 : 14); ) { const L = home.blocking(f); if (!L.length) break; if (t >= ask) { ask = t + 2.4; f.stir = 0.4; L.forEach((o) => o.giveWay(f)); } t += yield; }
       yield* this.wait(0.36, (t) => { f.down = min(1, t / 0.34) ** 2; }); f.down = 1; this.say('place', 0.25);
       this.status = '从纸箱里走出来'; a.sniff = undefined;
       const path = this.path(f, [[0, 0.03, 1], [0, 0.03, 1.66], [0, 0, 2.15]]), pts = path.filter((q) => (q.x - this.c.x) * sin(this.h) + (q.z - this.c.z) * cos(this.h) > this.front + 0.05), n = pts.length;
       pts.push(...this.clearOut(f, pts[n - 1], pts[n - 2] || this.c));
-      yield* this.run(pts, 1.15 * this.k, { yieldTo: false });
+      const to = (J.to = pts[pts.length - 1]), by = pts[pts.length - 2] || this.c, d = this.front / (hypot(to.x - by.x, to.z - by.z) || 1); J.rest = { x: to.x - (to.x - by.x) * d, z: to.z - (to.z - by.z) * d }; /* 站定以后身子中间在哪儿 */ yield* this.run(pts, (J.quick ? 2.7 : 1.15) * this.k, { yieldTo: false });
       this.c.y = 0; this.busy = false; this.inside = null; this.shed = f;
-      this.status = '抖了抖毛'; this.rig.setPose('stand', 8); yield* this.shakeOff(0.9);
-      this.status = '新来的，正到处看'; this.rig.setPose('sniff', 5); a.sniff = 1; this.lookAt = home.eye(); yield* this.wait(0.7);
+      this.status = '抖了抖毛'; this.rig.setPose('stand', 8); if (J.quick && home.data.solo) yield* this.twirl(); else yield* this.shakeOff(J.quick ? 0.6 : 0.9);
+      if (J.quick) yield* this.faceTo(home.eye(), 2);
+      this.status = '新来的，正到处看'; this.rig.setPose('sniff', 5); a.sniff = 1; this.lookAt = home.eye(); yield* this.wait(J.quick ? 0.2 : 0.7);
     } finally {
       this.rig.group.visible = !home.editing; this.leanOn = false; if (!J.out) { J.out = true; J.next = home.time + 0.2; this.fresh = home.data.solo ? 0 : home.time + 24; J.done(); }
     }
   },
+  // 自己的家自己转一圈：绕着站的地方小跑一圈回来
+  *twirl() {
+    const k = this.k, R = 0.95 * k, s = [1, -1].find((s) => { for (let i = 0; i < 8; i++) { const a = this.h + s * (i / 8) * PI * 2, x = this.c.x + sin(this.h + (s * PI) / 2) * R - sin(a + (s * PI) / 2) * R, z = this.c.z + cos(this.h + (s * PI) / 2) * R - cos(a + (s * PI) / 2) * R; if (this.nav.clearance(x, z) < this.r) return false; } return true; });
+    if (!s) { this.status = '在自己家里转了一圈'; const h = this.h; for (const a of [2.1, 4.2]) yield* this.face(h + a, 3); return; } // 地方窄，就在原地转
+    const x0 = this.c.x + sin(this.h) * this.front, z0 = this.c.z + cos(this.h) * this.front, h = this.h + (s * PI) / 2, cx = x0 + sin(h) * R, cz = z0 + cos(h) * R, pts = []; for (let i = 1; i <= 22; i++) { const a = h + (s * i * PI * 1.85) / 22; pts.push({ x: cx - sin(a) * R, y: 0, z: cz - cos(a) * R }); }
+    this.status = '在自己家里转了一圈'; yield* this.run(pts, 3 * k, { yieldTo: false });
+  },
   // 纸箱在围栏外面：蹲一下，从箱子里直接蹦过矮围栏
-  *leapIn(f) {
+  *leapIn(f, quick) {
     const home = this.home, L = f.land, a = this.action, u = home.unit; this.status = '扒着箱沿往窝里看'; this.lookAt = { x: L.x, y: 0, z: L.z }; this.rig.setPose('sniff', 6);
     for (let t = 0, ask = 0; t < 8 && !home.clearOf(this, L.x, L.z); t += yield) if (t >= ask) { ask = t + 2.4; for (const o of home.pets) if (o !== this && o.circles().some((c) => hypot(c.x - L.x, c.z - L.z) < c.r + this.r)) o.giveWay(f); }
     this.lookAt = null; a.sniff = undefined; this.status = '一下蹦进窝里'; yield* this.wait(0.3);
-    yield* this.hop(L.x, 0, L.z, f.a, 2.25 * u ** 0.5); this.c.y = 0; this.busy = false; this.inside = null; this.say('rustle', 0.4); this.rig.setPose('crouch', 12); yield* this.wait(0.35);
-    this.status = '抖了抖毛'; this.rig.setPose('stand', 8); yield* this.shakeOff(0.9);
+    yield* this.hop(L.x, 0, L.z, f.a, 2.25 * u ** 0.5); this.c.y = 0; this.busy = false; this.inside = null; this.say('rustle', 0.4); this.rig.setPose('crouch', 12); yield* this.wait(quick ? 0.2 : 0.35);
+    this.status = '抖了抖毛'; this.rig.setPose('stand', 8); yield* this.shakeOff(quick ? 0.6 : 0.9);
     this.status = '新来的，正到处看'; this.rig.setPose('sniff', 5); a.sniff = 1; yield* this.faceTo(home.eye()); this.lookAt = home.eye(); yield* this.wait(0.7);
   },
   // 挡着箱口了：走开一点。正被摸着的不催
-  giveWay(f) { if (this.busy || this.fond || this.doing === 'stroked' || (this.doing === 'aside' && this.lived < 5) || this.next === 'aside' && this.queue) return; this.interrupt(this.aside(f), 'aside'); },
+  giveWay(f) { if (this.busy || this.fond || this.doing === 'stroked' || (this.doing === 'offstage' && this.home.reel) || (this.doing === 'aside' && this.lived < 5) || this.next === 'aside' && this.queue) return; this.interrupt(this.aside(f), 'aside'); },
   *aside(f) {
-    const home = this.home, s = f.out ? { ...f.land, a: 0, w: 0.3, d: 0.3 } : home.apron(f), k = this.k, was = this.status; let best = null, bd = 1e9;
+    const home = this.home, s = f.rect || (f.out ? { ...f.land, a: 0, w: 0.3, d: 0.3 } : home.apron(f)), k = this.k, was = this.status; let best = null, bd = 1e9;
     for (let i = 0; i < 70; i++) {
       const a = random() * PI * 2, l = range(0.5, 3.6), x = this.c.x + sin(a) * l, z = this.c.z + cos(a) * l, d = rectDistance(s, x, z); if (d < 0.75 * k || this.nav.clearance(x, z) < this.r + 0.08 || !home.clearOf(this, x, z)) continue;
       const q = l + 2.2 * max(0, 2.3 * k - d) + 0.5 * abs(wrap(a - this.h)); if (q < bd) { bd = q; best = { x, z }; } // 走远一点，尾巴也得离开
@@ -226,7 +235,7 @@ export const newcomer = {
   },
   *nosy(f) {
     this.status = '去看看那只小纸箱';
-    if (f.out) { if (!(yield* this.goTo(f.land.x, f.land.z, { speed: 1.2, tries: 2 })) || f.gone) return; yield* this.faceTo(f); this.status = '扒着围栏看小纸箱'; this.action.sniff = 1; this.lookAt = f; this.rig.setPose('rear', 5); yield* this.wait(range(2, 3)); f.stir = 0.5; yield* this.wait(1); this.rig.setPose('stand', 6); yield* this.wait(0.3); return; }
+    if (f.out) { if (!(yield* this.goTo(f.land.x, f.land.z, { speed: 1.2, tries: 2 })) || f.gone) return; const side = f.r === 3; yield* this.face(side ? PI / 2 : 0); if (abs(wrap(this.h - (side ? PI / 2 : 0))) > 0.3) return; this.status = '扒着围栏看小纸箱'; yield* this.climbOn(this.board(side)); let q = 0; const T = range(3, 4); yield* this.watchOut(T, () => ({ x: f.x, y: 0.3, z: f.z }), (t) => { if (!q && t > T - 1) { q = 1; f.stir = 0.5; } }); yield* this.climbOff(); return; }
     const u = this.home.unit, s = random() < 0.5 ? 1 : -1, side = PARCEL.size[0] / 2;
     for (const [x, z, h] of [[0, PARCEL.size[1] / 2, 0], [s * side, 0.3, s], [-s * side, 0.3, -s]]) {
       const d = this.nose + 0.12, p = h ? toWorld(f, u, x + (h * d) / u, z) : toWorld(f, u, x, z + d / u); if (f.gone || this.nav.clearance(p.x, p.z) < this.r) continue;

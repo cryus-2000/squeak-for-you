@@ -2,13 +2,19 @@
 import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedBufferGeometry,
   LineBasicMaterial, LineSegments, MathUtils, Matrix4, Mesh, MeshDepthMaterial, MeshPhysicalMaterial, MeshStandardMaterial,
-  RGBADepthPacking, SphereGeometry, Vector3,
+  RGBADepthPacking, Sphere, SphereGeometry, Vector3,
 } from 'three';
+import { homeCoat } from '../looks.js';
 import { COATS, sectionAt, smooth, surfaceAt } from './species.js';
 
 const TAU = Math.PI * 2;
 const { clamp, lerp } = MathUtils;
 const v = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
+const spots = new Map();
+import { Follow } from './follow.js';
+// 窗边来的逆光，只落在毛上（浅色的少一点，免得和垫料糊在一起）：back 从哪边来（世界里的方向），halo 颜色乘强弱。小窝每帧写，别处（头像、小图）不写就没有
+export const BACKLIGHT = { back: { value: new Vector3(-0.52, 0.5, -0.69).normalize() }, halo: { value: new Color(0, 0, 0) } };
+const STRANDS = 26000;
 export const BONES = 17; // 0-4 躯干和头，之后每条腿 3 节：大腿、小腿、脚
 
 export const angleLerp = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
@@ -49,6 +55,7 @@ function buildParts(sp, coat, skin, lite) {
       const [, lo, hi] = sectionAt(S, z);
       const q = { t: (z - z0) / (z1 - z0), h: clamp((p.y - lo) / Math.max(0.02, hi - lo), 0, 1), p, limb: -1 };
       const nose = smooth(sp.nose.z - 0.02, sp.nose.z, z) * 0.7;
+      if (!spots.has(sp)) spots.set(sp, (t, a) => surfaceAt(sp, z0 + t * (z1 - z0), a)); q.at = spots.get(sp);
       push(p, coat(q).map((c, i) => lerp(c, skinPink[i], nose)), [j, j + 1, w], (1 - 0.72 * smooth(0.8, 1, q.t)) * (1 - nose));
     }
   }
@@ -179,12 +186,38 @@ const earGeometry = (sp, low) => {
   g.setIndex(idx);
   g.setAttribute('position', new Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new Float32BufferAttribute(col, 3));
-  g.addGroup(0, idx.length / 2, 0);
-  g.addGroup(idx.length / 2, idx.length / 2, 1);
   g.computeVertexNormals();
   g.scale(low ? 1.16 : 1, low ? 1.12 : 1, 1);
   return g;
 };
+
+// 头上的零件（眼睛、鼻头、耳朵）并成一个网格，一次画完。每个顶点带着自己属于哪一件、多粗糙、上不上光、自己亮多少；
+// 各件怎么动写在 parts 里，就是那几个小组自己的矩阵。影子只有耳朵投
+const PARTS = `
+ uniform mat4 parts[6]; attribute float part;
+ vec3 sit(vec3 p){return (parts[int(part+.5)]*vec4(p,1.)).xyz;}
+ vec3 lean(vec3 n){mat3 m=mat3(parts[int(part+.5)]);return normalize(m[0]*(n.x/dot(m[0],m[0]))+m[1]*(n.y/dot(m[1],m[1]))+m[2]*(n.z/dot(m[2],m[2])));}
+`;
+const still = new Matrix4();
+function rivet(material, key, parts, vertex, fragment) {
+  material.onBeforeCompile = (s) => { s.uniforms.parts = parts; s.vertexShader = vertex(s.vertexShader); if (fragment) s.fragmentShader = fragment(s.fragmentShader); };
+  material.customProgramCacheKey = () => key; return material;
+}
+const HEAD_V = (s) => s.replace('#include <common>', '#include <common>' + PARTS + 'attribute vec2 hard; attribute vec3 glow; varying vec2 vHard; varying vec3 vGlow;').replace('#include <beginnormal_vertex>', 'vec3 objectNormal=lean(normal);').replace('#include <begin_vertex>', 'vec3 transformed=sit(position); vHard=hard; vGlow=glow;');
+const HEAD_F = (s) => s.replace('#include <common>', '#include <common>\nvarying vec2 vHard; varying vec3 vGlow;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=vHard.x;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vGlow;').replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat*=vHard.y;');
+const HEAD_S = (s) => s.replace('#include <common>', '#include <common>' + PARTS).replace('#include <begin_vertex>', 'vec3 transformed=part>2.5&&part<4.5?sit(position):vec3(0.);');
+// list：[几何体, 第几件, 颜色, 粗糙, 上光, 自己亮]。颜色和几何体自带的明暗相乘
+function rivets(list) {
+  const pos = [], nor = [], col = [], part = [], hard = [], glow = [], idx = [];
+  for (const [g, p, c, r, coat = 0, e = null] of list) {
+    const o = pos.length / 3, P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color;
+    for (let i = 0; i < P.count; i++) { const k = C ? C.getX(i) : 1; pos.push(P.getX(i), P.getY(i), P.getZ(i)); nor.push(N.getX(i), N.getY(i), N.getZ(i)); col.push(c.r * k, c.g * k, c.b * k); part.push(p); hard.push(r, coat); glow.push(...(e || [0, 0, 0])); }
+    for (const i of g.index.array) idx.push(o + i);
+  }
+  const g = new BufferGeometry(); g.setIndex(idx); for (const [k, a, n] of [['position', pos, 3], ['normal', nor, 3], ['color', col, 3], ['part', part, 1], ['hard', hard, 2], ['glow', glow, 3]]) g.setAttribute(k, new Float32BufferAttribute(a, n)); return g;
+}
+const BALL = [new SphereGeometry(1, 20, 14), new SphereGeometry(1, 16, 10), new SphereGeometry(1, 8, 6)];
+const bead = (n, sx, sy, sz, x = 0, y = 0, z = 0) => BALL[n].clone().scale(sx, sy, sz).translate(x, y, z); // scale 会把法线一起改对
 
 // 姿势：每节脊柱的俯仰/偏航（弧度），hip 是尾根关节离地高度的系数
 export const POSES = {
@@ -197,14 +230,13 @@ export const POSES = {
   rear: { hip: 0.82, pitch: [0.92, 1.2, 1.25, 1.02], yaw: [0, 0, 0, 0], head: 0.28, hands: 'chest' },
   box: { hip: 0.82, pitch: [0.72, 0.95, 0.92, 0.62], yaw: [0, 0, 0, 0], head: 0.02, hands: 'chest' },
   pin: { hip: 0.94, pitch: [0.42, 0.66, 0.42, 0.06], yaw: [0, 0, 0, 0], head: -0.55, hands: 'ground' },
+  scratch: { hip: 0.84, pitch: [0.12, 0.2, 0.14, -0.04], yaw: [0.08, 0.26, 0.34, 0.34], head: -0.3, headYaw: 0.42, hands: 'ground' },
   belly: { hip: 1, pitch: [0, 0.02, 0.05, 0.16], yaw: [0, 0, 0, 0], head: 0.42, hands: 'ground' },
-  // 扒着栏杆往下看；个子小的踮起脚尖，下巴刚够着
-  rail: { hip: 0.95, pitch: [0.8, 0.92, 0.85, 0.5], yaw: [0, 0, 0, 0], head: -0.35, hands: 'chest' },
-  tiptoe: { hip: 1.02, pitch: [1.2, 1.35, 1.35, 1.15], yaw: [0, 0, 0, 0], head: -0.2, hands: 'chest' },
   bow: { hip: 1.1, pitch: [-0.1, -0.2, -0.16, 0.02], yaw: [0, 0, 0, 0], head: 0.12, hands: 'reach' },
   stretch: { hip: 1.13, pitch: [-0.12, -0.24, -0.16, 0.08], yaw: [0, 0, 0, 0], head: 0.36, hands: 'reach', shut: 0.75 },
   curl: { hip: 0.86, pitch: [0, 0, -0.03, -0.05], yaw: [0, 0, 0, 0], head: -0.2, headYaw: 0.75, hands: 'tuck', shut: 1 },
   flop: { hip: 0.84, pitch: [0, 0, -0.02, -0.02], yaw: [0.12, 0.1, -0.08, -0.12], head: -0.06, hands: 'reach', shut: 0.85 },
+  doze: { hip: 0.84, pitch: [0, 0, -0.02, -0.02], yaw: [0.12, 0.1, -0.08, -0.12], head: -0.06, hands: 'reach', shut: 1 }, // 摊着睡着了：样子和 flop 一样，眼睛闭严，算真的睡着
   drink: { hip: 0.94, pitch: [0.05, 0.14, 0.16, 0.12], yaw: [0, 0, 0, 0], head: 0.4, hands: 'ground' },
   bowl: { hip: 1, pitch: [0, -0.01, -0.05, -0.04], yaw: [0, 0, 0, 0], head: -0.45, hands: 'ground' },
   dig: { hip: 1.08, pitch: [-0.04, -0.09, -0.14, -0.06], yaw: [0, 0, 0, 0], head: -0.36, hands: 'dig' },
@@ -232,14 +264,14 @@ export class Rig {
     this.pet = pet; this.sp = sp; this.k = pet.scale;
     this.group = new Group();
     const skin = new Color(pet.skin), srgb = skin.clone().convertLinearToSRGB();
-    const coat = COATS[pet.coatId];
+    const coat = pet.look ? homeCoat(pet.look) : COATS[pet.coatId];
     const g = buildParts(sp, coat, srgb, lite);
     this.bones = Array.from({ length: BONES }, () => new Matrix4());
     this.bind = sp.joints.map((z) => v(0, sp.spineY, z));
     this.uniforms = {
       bones: { value: this.bones }, breath: { value: 0 },
       cheek: { value: { x: 0.25, y: 0.25, z: sp.joints[4] + 0.12, w: 0 } },
-      furLen: { value: sp.fur * (pet.furScale || 1) }, curl: { value: pet.curl ? 1 : 0 }, sheen: { value: pet.satin ? 1 : 0 },
+      furLen: { value: sp.fur * (pet.furScale || 1) }, curl: { value: pet.curl ? 1 : 0 }, sheen: { value: pet.satin ? 1 : 0 }, thick: { value: 1 },
     };
     const bodyVert = (s) => s
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=turn(normal,bone);')
@@ -265,25 +297,27 @@ export class Rig {
           float len=furLen*(.55+.75*iSeed.y)*iSeed.z;
           vec3 eye=normalize(cameraPosition-hp);
           vec3 side=normalize(cross(eye,shaft)+1e-5);
-          vec3 transformed=hp-hn*.004+shaft*len*position.y-hn*len*.3*position.y*position.y+side*position.x*(.0115+.007*iSeed.x);
+          vec3 transformed=hp-hn*.004+shaft*len*position.y-hn*len*.3*position.y*position.y+side*position.x*(.0115+.007*iSeed.x)*thick;
           vHair=iCol*(.74+.36*position.y+(iSeed.x-.5)*.3+curl*wave*.14);`),
-      '\nattribute vec3 iPos,iNor,iCol,iBone,iSeed;uniform float furLen,curl;varying vec3 vHair;\n',
+      '\nattribute vec3 iPos,iNor,iCol,iBone,iSeed;uniform float furLen,curl,thick;varying vec3 vHair;\n',
     );
     const pre = hairMat.onBeforeCompile;
     hairMat.onBeforeCompile = (s) => {
-      pre(s);
+      pre(s); Object.assign(s.uniforms, BACKLIGHT);
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vHair;uniform float sheen;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vHair;uniform float sheen;uniform vec3 back,halo;')
         .replace('#include <color_fragment>', 'diffuseColor.rgb*=vHair;')
         .replace('#include <normal_fragment_begin>', 'float faceDirection=1.;vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;')
         // 逆光时毛尖透亮
-        .replace('#include <opaque_fragment>', 'float rim=pow(1.-abs(dot(normalize(normal),normalize(vViewPosition))),3.);outgoingLight+=vHair*rim*(.2+.25*sheen)*(reflectedLight.directDiffuse+reflectedLight.indirectDiffuse)*1.6;\n#include <opaque_fragment>');
+        .replace('#include <opaque_fragment>', 'float rim=pow(1.-abs(dot(normalize(normal),normalize(vViewPosition))),3.);outgoingLight+=vHair*rim*(.2+.25*sheen)*(reflectedLight.directDiffuse+reflectedLight.indirectDiffuse)*1.6;\n#ifndef GRADE_PET\n{ vec3 e=normalize(vViewPosition),b=(viewMatrix*vec4(back,0.)).xyz; float k=1.-abs(dot(normal,e)); outgoingLight+=halo*(1.-.65*dot(vHair,vec3(.33)))*mix(vHair,vec3(1.),.3)*k*k*k*k*smoothstep(-.05,.8,dot(normal,b))*smoothstep(-.1,.5,-dot(e,b)); }\n#endif\n#include <opaque_fragment>');
     };
     if (!pet.bald) {
-      this.hair = new Mesh(buildStrands(g, Math.round((lite ? 9000 : 26000) * (sp.kind === 'rat' ? 1 : 0.95))), hairMat);
+      this.hair = new Mesh(buildStrands(g, Math.round((lite ? 9000 : STRANDS) * (sp.kind === 'rat' ? 1 : 0.95))), hairMat);
       this.hair.receiveShadow = true;
     }
-    for (const m of [body, this.hair]) if (m) { m.frustumCulled = false; this.group.add(m); }
+    // 骨头都在世界坐标里：在不在画面里，看身子中点这个球
+    this.ball = new Sphere(v(), ((sp.sections[sp.sections.length - 1][0] - sp.sections[0][0]) * 0.75 + 0.35) * this.k); this.strands = this.hair?.geometry.instanceCount || 0;
+    for (const m of [body, this.hair]) if (m) { m.boundingSphere = this.ball; this.group.add(m); }
 
     this.headGroup = new Group();
     this.headGroup.matrixAutoUpdate = false;
@@ -291,58 +325,48 @@ export class Rig {
     const head = new Group();
     head.position.set(0, -sp.spineY, -sp.joints[4]);
     this.headGroup.add(head);
-    const eyeMat = new MeshPhysicalMaterial({ color: pet.eye || 0x0d0808, roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.04 });
-    const rimMat = new MeshStandardMaterial({ color: pet.eyeRim || 0x2a1a16, roughness: 0.7 });
-    const glint = new MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.9 });
-    const ball = new SphereGeometry(1, 20, 14);
+    const eyeC = new Color(pet.eye || 0x0d0808), rimC = new Color(pet.eyeRim || 0x2a1a16), white = new Color(1, 1, 1), list = [];
     this.eyes = []; this.ears = []; this.whiskers = [];
-    const outer = new Color(pet.ear), inner = new Color(pet.earIn || '#d99185');
-    const earMats = [
-      new MeshStandardMaterial({ color: inner, vertexColors: true, roughness: 0.66, emissive: inner, emissiveIntensity: 0.1 }),
-      new MeshStandardMaterial({ color: outer, vertexColors: true, roughness: 0.85 }),
-    ];
-    const earGeo = earGeometry(sp, pet.dumbo);
+    const wp = [], wc = [], wn = []; // 胡须两边并成一份，也是各跟各的矩阵
+    const outer = new Color(pet.ear), inner = new Color(pet.earIn || '#d99185'), warm = [inner.r * 0.1, inner.g * 0.1, inner.b * 0.1];
+    const earGeo = earGeometry(sp, pet.dumbo), half = earGeo.index.count / 2, side = (a) => { const g = earGeo.clone(); g.setIndex([...earGeo.index.array.slice(a * half, (a + 1) * half)]); return g; }, lobes = [side(0), side(1)];
     const eyeR = sp.eye.r * (pet.eyes || 1);
     for (const s of [-1, 1]) {
       const p = surface(sp, sp.eye.z, s * sp.eye.a), n = v(p.x * 1.25, (p.y - 0.36) * 1.1, 0.075).normalize();
       const eye = new Group();
       eye.position.copy(p).addScaledVector(n, -eyeR * 0.28);
       eye.quaternion.setFromUnitVectors(v(0, 0, 1), n);
-      const rim = new Mesh(ball, rimMat); rim.scale.set(eyeR * 1.14, eyeR * 1.05, eyeR * 0.86);
-      const b = new Mesh(ball, eyeMat); b.scale.setScalar(eyeR); b.position.z = eyeR * 0.1;
-      const h = new Mesh(ball, glint); h.scale.setScalar(eyeR * 0.17); h.position.set(-0.25 * eyeR * 1.2, eyeR * 0.5, eyeR * 0.93);
-      eye.add(rim, b, h);
+      const me = s < 0 ? 0 : 1; list.push([bead(1, eyeR * 1.14, eyeR * 1.05, eyeR * 0.86), 1 + me, rimC, 0.7], [bead(0, eyeR, eyeR, eyeR, 0, 0, eyeR * 0.1), 1 + me, eyeC, 0.08, 1], [bead(2, eyeR * 0.17, eyeR * 0.17, eyeR * 0.17, -0.25 * eyeR * 1.2, eyeR * 0.5, eyeR * 0.93), 1 + me, white, 1, 0, [0.9, 0.9, 0.9]]);
       head.add(eye);
       this.eyes.push(eye);
       const ear = new Group(), ea = pet.dumbo ? sp.ear.a + 0.42 : sp.ear.a;
       const at = surface(sp, sp.ear.z, s * ea);
       ear.position.set(at.x * 0.9, at.y - 0.03, at.z);
       ear.rotation.set(-0.2, s * (pet.dumbo ? 0.5 : 0.62), -s * (pet.dumbo ? 1.12 : 0.5), 'YXZ');
-      const m = new Mesh(earGeo, earMats);
-      m.scale.setScalar(pet.earScale || 1); m.castShadow = true;
+      ear.scale.setScalar(pet.earScale || 1); list.push([lobes[0], 3 + me, inner, 0.66, 0, warm], [lobes[1], 3 + me, outer, 0.85]);
       ear.userData.z = ear.rotation.z; ear.userData.x = ear.rotation.x; ear.userData.y = ear.rotation.y;
-      ear.add(m); head.add(ear); this.ears.push(ear);
-      const wp = [], wc = [], dark = pet.coatId === 'albino' ? 0.8 : 0.93;
+      head.add(ear); this.ears.push(ear);
+      const dark = pet.coatId === 'albino' ? 0.8 : 0.93;
       for (let i = 0; i < 12; i++) {
         const row = Math.floor(i / 4), c = i % 4, len = (sp.kind === 'rat' ? 0.34 : 0.24) * (0.6 + 0.4 * ((i * 7) % 5) / 4);
         for (let q = 0; q < 6; q++) for (const e of [q / 6, (q + 1) / 6]) {
-          wp.push(s * e * len, (row - 1) * 0.02 + e * len * (0.25 - row * 0.28) - 0.1 * e * e * len, -c * 0.022 - e * len * (0.12 + c * 0.13));
+          wn.push(me); wp.push(s * e * len, (row - 1) * 0.02 + e * len * (0.25 - row * 0.28) - 0.1 * e * e * len, -c * 0.022 - e * len * (0.12 + c * 0.13));
           wc.push(dark, dark * 0.97, dark * 0.92, 0.75 * (1 - e * 0.85));
         }
       }
-      const wg = new BufferGeometry();
-      wg.setAttribute('position', new Float32BufferAttribute(wp, 3));
-      wg.setAttribute('color', new Float32BufferAttribute(wc, 4));
-      const wh = new LineSegments(wg, new LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }));
+      const wh = new Group();
       const wpz = sp.nose.z - 0.1;
       wh.position.copy(surface(sp, wpz, s * 1.75)); wh.position.x *= 0.9;
       head.add(wh); this.whiskers.push(wh);
     }
-    const noseMat = new MeshStandardMaterial({ color: pet.nose || 0xe39a90, roughness: 0.45 });
-    const nose = new Mesh(ball, noseMat);
-    nose.scale.set(sp.nose.r * 1.15, sp.nose.r * 0.82, sp.nose.r * 0.8);
+    const wg = new BufferGeometry(); wg.setAttribute('position', new Float32BufferAttribute(wp, 3)); wg.setAttribute('color', new Float32BufferAttribute(wc, 4)); wg.setAttribute('part', new Float32BufferAttribute(wn, 1));
+    const hairs = new LineSegments(wg, rivet(new LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }), 'whisk', { value: [...this.whiskers.map((o) => o.matrix), still, still, still, still] }, (s) => s.replace('#include <common>', '#include <common>' + PARTS).replace('#include <begin_vertex>', 'vec3 transformed=sit(position);')));
+    const nose = new Group(); list.push([bead(1, sp.nose.r * 1.15, sp.nose.r * 0.82, sp.nose.r * 0.8), 5, new Color(pet.nose || 0xe39a90), 0.45]);
     nose.position.set(0, sp.nose.y, sp.nose.z - 0.008);
     head.add(nose);
+    const parts = { value: [still, ...this.eyes, ...this.ears, nose].map((o) => o.matrix || o) }, bits = new Mesh(rivets(list), rivet(new MeshPhysicalMaterial({ vertexColors: true, clearcoat: 1, clearcoatRoughness: 0.04 }), 'head', parts, HEAD_V, HEAD_F));
+    bits.material.userData.pet = 1; bits.customDepthMaterial = rivet(new MeshDepthMaterial({ depthPacking: RGBADepthPacking }), 'headDepth', parts, HEAD_S); bits.castShadow = true; for (const l of [earGeo, ...lobes, ...list.map((q) => q[0])]) l.dispose();
+    for (const m of [bits, hairs]) { m.boundingSphere = new Sphere(v(0, sp.spineY, sp.joints[4]), 0.95); m.raycast = () => {}; head.add(m); }
     this.nose = nose;
     // 尾巴
     this.tailN = sp.kind === 'rat' ? 16 : 3;
@@ -351,7 +375,7 @@ export class Rig {
     const tg = new BufferGeometry();
     tg.setIndex(ti); tg.setAttribute('position', new Float32BufferAttribute(tp, 3)); tg.setAttribute('normal', new Float32BufferAttribute(tp.slice(), 3));
     this.tail = new Mesh(tg, new MeshStandardMaterial({ color: pet.tail || pet.skin, roughness: 0.7 }));
-    this.tail.castShadow = this.tail.receiveShadow = true; this.tail.frustumCulled = false;
+    this.tail.castShadow = this.tail.receiveShadow = true; this.tail.boundingSphere = new Sphere(v(), ((sp.tail.length * (pet.tailScale || 1)) * 0.7 + 0.1) * this.k);
     this.group.add(this.tail);
     this.tailPts = Array.from({ length: tn }, () => v());
     this.tailReady = false;
@@ -363,7 +387,7 @@ export class Rig {
     this.lookYaw = 0; this.lookPitch = 0; this.blink = 0; this.nextBlink = 2; this.time = Math.random() * 50;
     this.roll = 0; this.bob = 0; this.mirror = Math.random() < 0.5 ? 1 : -1; this.cheekGoal = 0; this.shut = 0; this.run = 0; this.gait = 0;
     this.rate = 0; this.swing = 0.42; this.pace = 0; this.turn = 0; this.lean = 0; this.tilt = 0; this.shift = 0; this.load = 0; this.reach = 0; this.breathe = Math.random() * 6;
-    this.earTurn = 0; this.perk = 0; this.fold = 0; this.sniff = 0.4; this.headYaw = 0; this.yaw = 0;
+    this.earTurn = 0; this.perk = 0; this.fold = 0; this.sniff = 0.4; this.headYaw = 0; this.yaw = 0; this.soft = new Follow(this);
   }
   segment(i) { return (this.sp.joints[i + 1] - this.sp.joints[i]) * this.k; }
   get length() { return (this.sp.joints[4] - this.sp.joints[0]) * this.k; }
@@ -373,18 +397,18 @@ export class Rig {
 
   // ground: 5 个关节脚下的地面点（世界坐标），由轨迹给出；root 用第 0 个
   // lean 往手那边靠、sink 往下趴一点、deep 喘得深一点、paw2 前爪往前伸一伸、flick 抖耳朵、shake 从头到尾抖毛（都是叠加在姿势上的）
-  // action 里可以给：mouth 嘴要碰到的点、paw [左,右] 前爪要搭的点、earTo 耳朵朝向的声音、sniff 0..1、fold 耳朵后抿、kick 蹬腿、air 腾空、belt 脚下在动的面
+  // action 里可以给：mouth 嘴要碰到的点、paw [左,右] 前爪要搭的点（dir、up 掌心怎么贴）、hind [左,右] 后脚踩定的地方、steep 头最多能仰多高、earTo 耳朵朝向的声音、sniff 0..1、fold 耳朵后抿、kick 蹬腿、air 腾空、belt 脚下在动的面
   update(dt, ground, action = {}) {
     const { sp, k, pose, goal } = this, e = 1 - Math.exp(-dt * (this.poseSpeed || 6));
     this.time += dt;
-    const T = this.time * (this.pet.tempo || 1);
+    const T = this.time * (this.pet.tempo || 1), soft = this.soft; soft.update(dt, ground, action); // 慢半拍跟上来的那些
     pose.hip = lerp(pose.hip, goal.hip, e); pose.head = lerp(pose.head, goal.head, e);
     pose.headYaw = lerp(pose.headYaw || 0, (goal.headYaw || 0) * this.mirror, e);
     for (let i = 0; i < 4; i++) { pose.pitch[i] = lerp(pose.pitch[i], goal.pitch[i], e); pose.yaw[i] = lerp(pose.yaw[i], goal.yaw[i] * this.mirror, e); }
     for (const h of new Set([...Object.keys(this.handW), goal.hands])) this.handW[h] = lerp(this.handW[h] || 0, h === goal.hands ? 1 : 0, e);
     const calm = goal.shut === 1 ? 1 : 0;
     this.breathe += dt * TAU * (calm ? 0.42 : 1 + 0.9 * clamp(this.run, 0, 1)); // 肚子一起一伏，跑完喘得快
-    this.uniforms.breath.value = Math.sin(this.breathe) * (calm ? 1.5 : 0.8) * (1 + 0.55 * (action.deep || 0));
+    this.uniforms.breath.value = Math.sin(this.breathe) * (calm ? 1.5 : 0.8) * (1 + 0.55 * (action.deep || 0)) + soft.breath;
     // 嘴往目标上凑：整条脖子和胸一起抬或低，不是只点头
     if (action.mouth) {
       this.headPoint(0, this.mouthY, sp.nose.z - 0.01, tmpA);
@@ -395,7 +419,7 @@ export class Rig {
     // 脊柱
     const J = this.joint, moving = clamp(this.run, 0, 1), beat = Math.sin(this.gait * TAU);
     J[0].copy(ground[0]);
-    J[0].y += sp.spineY * k * lerp(pose.hip, 1, over) + Math.abs(beat) * 0.018 * k * moving + this.bob - (action.sink || 0) * 0.03 * k + side * 0.035 * k + over * 0.03 * k - this.load * 0.035 * k;
+    J[0].y += sp.spineY * k * lerp(pose.hip, 1, over) + Math.abs(beat) * 0.018 * k * moving + this.bob - (action.sink || 0) * 0.03 * k + side * 0.035 * k + over * 0.03 * k - soft.squat.x * 0.042 * k;
     let yaw = 0;
     for (let i = 0; i < 4; i++) {
       tmpA.subVectors(ground[i + 1], ground[i]);
@@ -403,7 +427,7 @@ export class Rig {
       const gy = flat > 1e-4 ? Math.atan2(tmpA.x, tmpA.z) : yaw, gp = Math.atan2(tmpA.y, Math.max(flat, 1e-4));
       if (!i) { // 重心：抬哪边的脚就先往另一边移，起步前往后坐一点
         const s = beat * 0.022 * k * moving;
-        J[0].x += Math.cos(gy) * s + Math.sin(gy) * this.shift * k; J[0].z += -Math.sin(gy) * s + Math.cos(gy) * this.shift * k;
+        J[0].x += Math.cos(gy) * s + Math.sin(gy) * (this.shift + soft.lean) * k; J[0].z += -Math.sin(gy) * s + Math.cos(gy) * (this.shift + soft.lean) * k;
       }
       let acc = 0;
       for (let q = 0; q <= i; q++) acc += pose.yaw[q];
@@ -416,7 +440,7 @@ export class Rig {
     }
     this.yaw = yaw;
     // 关节朝向取相邻两节平均
-    const hp = clamp(pose.head + this.lookPitch + R0 * 0.22 + Math.atan2(ground[4].y - ground[3].y, 0.3 * k) * 0.6, -1.2, 0.95), hy = yaw + pose.headYaw + this.lookYaw;
+    const hp = clamp(pose.head + this.lookPitch + R0 * 0.22 + Math.atan2(ground[4].y - ground[3].y, 0.3 * k) * 0.6, -1.2, action.steep || 0.95), hy = yaw + pose.headYaw + this.lookYaw;
     this.headYaw = hy;
     this.fwd[4].set(Math.sin(hy) * Math.cos(hp), Math.sin(hp), Math.cos(hy) * Math.cos(hp));
     this.right[4].set(Math.cos(hy), 0, -Math.sin(hy));
@@ -429,18 +453,18 @@ export class Rig {
       this.up[i].crossVectors(f, r).normalize();
       r.crossVectors(this.up[i], f).normalize();
       const rl = this.roll * (i === 4 ? 1 - 0.22 * side : 1) + (beat * 0.045 * moving + this.lean) * (i < 4 ? 1 : 0.2) + (i === 4 ? this.tilt : 0)
-        + lean * (i === 4 ? 0.26 : i > 1 ? 0.09 : 0.03) + shake * Math.sin(T * 38 - (4 - i) * 0.75) * (i === 4 ? 0.3 : 0.2);
+        + lean * (i === 4 ? 0.26 : i > 1 ? 0.09 : 0.03) + shake * Math.sin(T * 38 - (4 - i) * 0.75) * (i === 4 ? 0.3 : 0.2) + (action.bank || 0);
       if (rl) { const c = Math.cos(rl), s = Math.sin(rl); tmpB.copy(r); r.multiplyScalar(c).addScaledVector(this.up[i], s); this.up[i].multiplyScalar(c).addScaledVector(tmpB, -s); }
       // 关节矩阵 = 世界框架 * 绑定原点的逆平移
-      const b = this.bind[i];
-      tmpC.copy(J[i]).addScaledVector(this.up[i], -b.y * k).addScaledVector(f, -b.z * k);
-      basis(this.bones[i], r, this.up[i], f, tmpC, k, k, k);
+      const b = this.bind[i], q = soft.jelly(i), ky = k * (1 + q); // 肚子坠一下、弹一下：上下拉长多少，左右就收多少
+      tmpC.copy(J[i]).addScaledVector(this.up[i], -b.y * ky).addScaledVector(f, -b.z * k);
+      basis(this.bones[i], r, this.up[i], f, tmpC, k * (1 - 0.6 * q), ky, k);
     }
     basis(this.headGroup.matrix, this.right[4], this.up[4], this.fwd[4], J[4], k, k, k);
     this.headGroup.matrixWorldNeedsUpdate = true;
     this.legs(dt, ground, action, T);
     this.face(dt, T, action);
-    this.moveTail(dt, ground, action, T);
+    this.moveTail(dt, ground, action, T); action.gape = 0; action.itch = null; // 这两样要一直给才算数
   }
 
   headPoint(x, y, z, out = v()) { // 绑定坐标里的头部点 → 世界
@@ -460,6 +484,7 @@ export class Rig {
       const hx = Math.sin(yaw), hz = Math.cos(yaw), ahead = front ? 0.05 : 0.07;
       const home = v(this.joint[ji].x + hz * s * L.x * 1.12 * k + hx * ahead * k, 0, this.joint[ji].z - hx * s * L.x * 1.12 * k + hz * ahead * k);
       home.y = ground[ji].y + (action.floor || 0);
+      const set = !front && action.hind?.[leg]; if (set) home.copy(set); // 后脚踩定了地方，身子怎么晃都不挪
       if (!foot.ready || air > 0.5) { foot.at.copy(home); foot.ready = true; foot.yaw = yaw; foot.t = 1; foot.swinging = false; foot.last.copy(home); foot.vel.set(0, 0, 0); }
       // 这只脚的站位自己在往哪走（转身、横移也一样），脚就提前落到那边
       if (dt > 1e-5) { tmpB.subVectors(home, foot.last).divideScalar(dt); foot.last.copy(home); if (tmpB.length() < 12 * k) foot.vel.lerp(tmpB, Math.min(1, dt * 14)); }
@@ -467,7 +492,7 @@ export class Rig {
       const vel = tmpB.copy(foot.vel); if (action.belt) vel.set(hx * this.pace, 0, hz * this.pace);
       const ph = (((this.gait + ORDER[leg]) % 1) + 1) % 1, stray = foot.at.distanceTo(home);
       if (stray > 0.9 * k) foot.at.copy(home);
-      if (stepping) {
+      if (stepping && !set) {
         foot.t = 1;
         if (ph < swing) {
           if (!foot.swinging) { foot.swinging = true; foot.from.copy(foot.at); foot.t0 = ph; }
@@ -519,13 +544,18 @@ export class Rig {
         const i = leg - 2, P = action.paw?.[i];
         foot.w = lerp(foot.w, P ? 1 : 0, 1 - Math.exp(-dt * 11));
         if (P) foot.hold.copy(P);
-        if (foot.w > 0.01) { target.lerp(foot.hold, foot.w); footF.lerp(this.fwd[3], foot.w * 0.7).normalize(); tmpC.set(0, 1, 0); footU.addScaledVector(footF, -footU.dot(footF)).normalize(); }
+        if (foot.w > 0.01) { target.lerp(foot.hold, foot.w); footF.lerp(P?.dir || this.fwd[3], foot.w * (P?.dir ? 1 : 0.7)).normalize(); if (P?.up) footU.lerp(P.up, foot.w); footU.addScaledVector(footF, -footU.dot(footF)).normalize(); }
       } else {
         const tk = Math.max(handW.tuck || 0, handW.reach || 0) * (this.goal === POSES.bow || this.goal === POSES.stretch ? 0 : 1);
         if (tk) target.lerp(tmpC.copy(home).addScaledVector(tmpB.set(hx, 0, hz), 0.1 * k), tk * 0.6);
+        const it = action.itch; if (it && it.leg === leg && it.w > 0.01) { // 抬起来往肋上挠
+          const c = it.t * 55; target.lerp(tmpC.copy(hip).addScaledVector(f, (0.25 + 0.045 * Math.cos(c)) * k).addScaledVector(u, (0.03 + 0.06 * Math.sin(c) + (this.pet.hamster ? 0.06 : 0)) * k).addScaledVector(r, s * (this.pet.hamster ? 0.25 : 0.17) * k), it.w); // 仓鼠肚子圆，脚要多伸出来一点
+          footF.lerp(tmpB.copy(f).multiplyScalar(0.4).add(u), 0.8 * it.w).normalize(); footU.lerp(tmpB.copy(r).multiplyScalar(s), 0.8 * it.w).addScaledVector(footF, -footU.dot(footF)).normalize();
+        }
       }
       if (air > 0.01) { // 跳起来时前爪往前够，后腿往后蹬
-        tmpC.copy(hip).addScaledVector(u, -(L.upper + L.lower) * 0.66 * k).addScaledVector(f, (front ? 0.13 : -0.12) * k); target.lerp(tmpC, air);
+        tmpC.copy(hip).addScaledVector(u, -(L.upper + L.lower) * 0.66 * k).addScaledVector(f, (front ? 0.13 : -0.12) * k); if (action.hang) action.hang.leg(tmpC, tmpB, hip, leg, (L.upper + L.lower) * k, front);
+        target.lerp(tmpC, air); if (action.hang) { footF.lerp(tmpB, air).normalize(); footU.set(0, 1, 0).addScaledVector(footF, -footF.y).normalize(); }
       }
       target.y += 0.012 * k;
       if (over * (front ? 1 - foot.w : 1) > 0.01) { // 肚皮朝天：四只脚在空中划拉
@@ -577,9 +607,9 @@ export class Rig {
     this.ears.forEach((ear, i) => {
       const s = i ? 1 : -1;
       const flick = Math.max(0, Math.sin(T * 1.7 + i * 2.1)) ** 24 * Math.sin(T * 30) * 0.2 + (action.flick || 0) * Math.sin(T * 34 + i * 1.3) * 0.32 + (action.shake || 0) * Math.sin(T * 38 + i * 2) * 0.35;
-      ear.rotation.x = ear.userData.x - 0.36 * this.shut - 0.85 * this.fold - 0.12 * run + 0.12 * this.perk + flick;
+      ear.rotation.x = ear.userData.x - 0.36 * this.shut - 0.85 * this.fold - 0.12 * run + 0.12 * this.perk + flick + this.soft.ear;
       ear.rotation.y = ear.userData.y + this.earTurn * (this.earTurn * s > 0 ? 0.5 : 0.28) - s * 0.25 * this.perk;
-      ear.rotation.z = ear.userData.z - s * (0.16 * this.shut + 0.3 * this.fold + 0.05 * Math.sin(T * 1.3 + i));
+      ear.rotation.z = ear.userData.z - s * (0.16 * this.shut + 0.3 * this.fold + 0.05 * Math.sin(T * 1.3 + i)) + this.soft.tilt.x;
     });
     const sniff = this.sniff = lerp(this.sniff, this.shut > 0.6 ? 0.12 : action.sniff ?? 0.35 + 0.35 * Math.sin(T * 0.9), Math.min(1, dt * 6));
     const w = Math.sin(T * 40) * sniff;
@@ -600,22 +630,27 @@ export class Rig {
     P[1].copy(root).addScaledVector(back.setY(back.y - 0.35).normalize(), L);
     const floor = action.tailFloor || ((x, z, y) => ground[0].y);
     const poise = action.poise || 0, py = this.yawAt(0); // poise：站起来往外探的时候，尾巴平着伸在后头，梢儿翘着左右找平衡
-    const curl = this.handW.tuck || 0, swing = this.turn * 0.1 + Math.sin(this.gait * TAU) * 0.12 * clamp(this.run, 0, 1);
+    const curl = this.handW.tuck || 0, swing = this.turn * 0.1 + Math.sin(this.gait * TAU) * 0.12 * clamp(this.run, 0, 1) + this.soft.wag * 0.55 * Math.sin(this.soft.wagAt), tip = this.soft.tip;
     for (let i = 1; i < n; i++) {
       const p = P[i], q = P[i - 1], r = sp.tail.r * k * (1 - 0.8 * (i / (n - 1)));
       if (i > 1) {
         p.y -= dt * 2.2 * k;
-        if (poise > 0.01) {
+        if (action.hang) { // 被托着：从尾根垂下去，梢儿翘一点，慢慢地摆
+          const t = i / (n - 1), d = smooth(0, 0.4, t), c = smooth(0.62, 1, t), a = py + 0.7 * Math.sin(T * 1.5 - t * 2.6) * t, w = 1 - 0.86 * d + 0.75 * c; tmpB.set(-Math.sin(a) * w, -0.25 - 0.95 * d + 0.95 * c, -Math.cos(a) * w).normalize().multiplyScalar(L).add(q);
+          p.y += dt * 2.2 * k * action.hang.w; p.lerp(tmpB, Math.min(1, dt * (11 - 5 * t) * action.hang.w));
+        } else if (poise > 0.01) {
           const t = i / (n - 1), a = py + (0.55 * Math.sin(T * 1.7 - t * 2.4) - this.lookYaw * 0.6) * t; tmpB.set(-Math.sin(a), 0, -Math.cos(a)).multiplyScalar(L).add(q); tmpB.y = q.y + L * 0.55 * smooth(0.35, 1, t);
           p.lerp(tmpB, Math.min(1, dt * 7 * poise)); p.y += dt * 2.2 * k * poise * smooth(0.3, 0.7, t);
-        } else        if (curl > 0.3) { // 睡觉时尾巴绕着身体
+        } else if (action.trail) { // 往后退着放下来：尾巴顺着往后捋，不堆在屁股底下
+          tmpB.set(-Math.sin(py), 0, -Math.cos(py)).multiplyScalar(L).add(q); tmpB.y = p.y; p.lerp(tmpB, Math.min(1, dt * 16 * action.trail));
+        } else if (curl > 0.3) { // 睡觉时尾巴绕着身体
           tmpA.subVectors(q, P[i - 2]).setY(0).normalize();
           const turn = -this.mirror * 0.16, c = Math.cos(turn), s = Math.sin(turn);
           tmpB.set(tmpA.x * c + tmpA.z * s, 0, -tmpA.x * s + tmpA.z * c).multiplyScalar(L).add(q); tmpB.y = p.y;
           p.lerp(tmpB, Math.min(1, dt * 3 * curl));
         } else {
           // 往左拐尾巴就往右甩，走起来跟着胯摆
-          p.addScaledVector(this.right[0], swing * dt * k * i * 0.22);
+          p.addScaledVector(this.right[0], swing * dt * k * i * 0.22); if (tip && i > n * 0.55) { const q = i - n * 0.55; p.addScaledVector(this.right[0], tip * dt * k * q * 0.24); p.y += Math.abs(tip) * dt * k * q * 0.16; }
           if (this.run > 0.35) p.y += dt * 1.5 * k * Math.min(1, this.run) * (1 - i / n);
         }
         tmpA.subVectors(p, q);
@@ -623,9 +658,9 @@ export class Rig {
         tmpB.subVectors(q, P[i - 2]).normalize();
         const len = tmpA.length() || 1; tmpA.divideScalar(len);
         const dot = tmpA.dot(tmpB);
-        if (dot < 0.8) tmpA.addScaledVector(tmpB, 0.8 - dot).normalize();
+        const least = action.hang ? 0.91 : 0.8; if (dot < least) tmpA.addScaledVector(tmpB, least - dot).normalize();
         // 尾根有劲，斜着往后拖下去；直直垂到地上的话，尾巴梢就不知道该往哪边倒了
-        const steep = i < 9 ? 0.6 : 0.92; if (tmpA.y < -steep) { let x = tmpA.x, z = tmpA.z, l = Math.hypot(x, z); if (l < 0.25) { x = x * 0.5 + this.right[0].z * 0.3; z = z * 0.5 - this.right[0].x * 0.3; l = Math.hypot(x, z) || 1; } const f = Math.sqrt(1 - steep * steep) / l; tmpA.set(x * f, -steep, z * f); }
+        const steep = action.hang ? 1 : i < 9 ? 0.6 : 0.92; if (tmpA.y < -steep) { let x = tmpA.x, z = tmpA.z, l = Math.hypot(x, z); if (l < 0.25) { x = x * 0.5 + this.right[0].z * 0.3; z = z * 0.5 - this.right[0].x * 0.3; l = Math.hypot(x, z) || 1; } const f = Math.sqrt(1 - steep * steep) / l; tmpA.set(x * f, -steep, z * f); }
         p.copy(q).addScaledVector(tmpA, L);
       }
       const fy = floor(p.x, p.z, p.y) + r + 0.004;
@@ -644,7 +679,11 @@ export class Rig {
         nor.setXYZ(o, nx, ny, nz); pos.setXYZ(o, P[i].x + nx * r, P[i].y + ny * r, P[i].z + nz * r);
       }
     }
-    pos.needsUpdate = nor.needsUpdate = true;
+    pos.needsUpdate = nor.needsUpdate = true; this.tail.boundingSphere.center.copy(P[n >> 1]); this.ball.center.copy(this.joint[2]);
+  }
+  // 在画面里有多大（一个身位占多少像素）：离得远时毛少画些、画粗些，看着一样密。毛的先后本来就是打乱的，取前面一截正好匀
+  detail(px) {
+    if (!this.hair) return; const n = Math.min(this.strands, Math.round(STRANDS * clamp((px / 170) ** 1.25, 0.14, 1))); this.hair.geometry.instanceCount = n; this.uniforms.thick.value = Math.sqrt(this.strands / n);
   }
   // 整个身子平移一点（被挤开时当场就让开，不等下一帧）；脚掌留在原地
   slide(x, z) {

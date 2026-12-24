@@ -86,4 +86,5 @@ export const HOMES = [
   { key: 'rats', name: '鼠鼠家', size: [15, 9.5], pets: PETS.map((p, i) => (p.home === 'rats' ? i : -1)).filter((i) => i >= 0) },
   ...PETS.map((p, i) => ({ p, i })).filter(({ p }) => p.hamster).map(({ p, i }) => ({ key: p.home, name: p.name + '家', size: p.scale < 0.9 ? [10, 6.25] : [12, 7.5], pets: [i], solo: true })),
 ];
-export const ALL_PETS = (1 << PETS.length) - 1;
+export const CORE = 12; // 原来的十二只。12 往后是玩家自己接回家的，见 own.js
+export const ALL_PETS = (1 << CORE) - 1;

@@ -1,6 +1,7 @@
 // 图鉴：一本自己缝的养鼠小册子。宽的地方摊开两页，手机上一页一页翻。字从 sim.book() 来，这里只管怎么摆、怎么翻
 import { PETS } from '../pets.js';
-import { ICONS, SKETCH, shade } from '../icons.js';
+import { OWN_SAY } from '../sim/copy.js';
+import { SKETCH, shade } from '../icons.js';
 import { dots, face } from './markup.js';
 
 const { max, min, abs, floor } = Math;
@@ -11,7 +12,7 @@ const paras = (a) => a.map((t) => `<p>${esc(t)}</p>`).join('');
 export function createAlbum({ ui, sim, sound }) {
   const { $ } = ui, box = $('#album'), L = $('#album .page.l'), R = $('#album .page.r'), spread = $('#album .spread');
   const roomy = matchMedia('(min-width:740px)');
-  let book = null, sec = 'pets', at = -1, turning = 0; // at：第几张，-1 是目录
+  let book = null, sec = 'pets', at = -1, turning = 0, renaming = -1, oops = ''; // at：第几张，-1 是目录；renaming：正在给谁改名
 
   const opened = () => book.habits.filter((h) => h.open);
   // 这一章有几张。它们一只占一张（左右两页），别的一条一页，宽的时候两条拼一张
@@ -41,9 +42,11 @@ export function createAlbum({ ui, sim, sound }) {
   }
 
   // —— 一张一张 ——
+  // 自己接回家的可以改名
+  const naming = (p) => (!PETS[p.i].own ? '' : renaming === p.i ? `<form class="rename"><input type="text" aria-label="${OWN_SAY.name}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" maxlength="24" value="${esc(p.name)}"><button class="main">${OWN_SAY.save}</button><button type="button" data-rename="-1">${OWN_SAY.cancel}</button><small role="status">${esc(oops)}</small></form>` : `<button class="rename" data-rename="${p.i}">${OWN_SAY.rename}</button>`);
   function pet(p) {
     const known = p.likes.filter((l) => l.known), next = p.likes.find((l) => !l.known);
-    const top = `<div class="me"><div class="photo" style="--c:${PETS[p.i].coat}">${face(p.i)}</div><div><h3>${p.name}<small>${p.type}</small></h3><p class="trait">${p.trait}。</p></div></div>
+    const top = `<div class="me"><div class="photo" style="--c:${PETS[p.i].coat}">${face(p.i)}</div><div><h3>${p.name}<small>${p.type}</small></h3><p class="trait">${p.trait}。</p></div></div>${naming(p)}
       <div class="facts"><p><span>${p.bond.title}</span>${dots(p.bond)}</p><p><span>体重</span>${p.weight}</p></div>`;
     const likes = `<div class="fond"><h4>慢慢发现的</h4><ul class="likes">${known.map((l) => `<li>${esc(l.text)}</li>`).join('')}${next ? `<li class="dim">${next.text}</li>` : ''}</ul></div>`;
     const go = `<button class="main pat" data-pat="${p.i}">摸摸${p.name}</button>`, know = `<h4>怎么认</h4><p>${esc(p.spot)}</p><h4>翻资料看到的</h4>${paras(p.facts)}`;
@@ -80,7 +83,7 @@ export function createAlbum({ ui, sim, sound }) {
   function settle() { clearTimeout(turning); turning = 0; spread.querySelectorAll('.leaf,.under').forEach((e) => e.remove()); }
   function copy(e, cls) { const c = document.createElement('div'); c.className = `page ${cls}${e.classList.contains('contents') ? ' contents' : ''}`; c.innerHTML = e.innerHTML; c._top = e.scrollTop; return c; }
   function turn(dir, change) {
-    settle(); const wide = roomy.matches, old = [copy(L, ''), copy(R, '')];
+    settle(); renaming = -1; const wide = roomy.matches, old = [copy(L, ''), copy(R, '')];
     change(); draw(); sound.play('page', null, 0.6);
     if (ui.calm) return;
     const fresh = [copy(L, ''), copy(R, '')], leaf = document.createElement('div'), under = document.createElement('div');
@@ -98,7 +101,7 @@ export function createAlbum({ ui, sim, sound }) {
 
   // 从别处翻开：哪一章，要不要直接翻到某一页
   function open(s = sec, key) {
-    settle(); book = sim.book(); sec = s; at = key === undefined ? -1 : max(-1, where(key));
+    settle(); renaming = -1; book = sim.book(); sec = s; at = key === undefined ? -1 : max(-1, where(key));
     draw(); ui.show('#album', settle); requestAnimationFrame(more);
   }
 
@@ -106,10 +109,17 @@ export function createAlbum({ ui, sim, sound }) {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.sec) { if (b.dataset.sec !== sec || at >= 0) go(b.dataset.sec); }
     else if (b.dataset.open) go(sec, b.dataset.open);
+    else if (b.dataset.rename) { renaming = +b.dataset.rename; oops = ''; const i = items()[at].i; draw(); const f = L.querySelector('.rename input') || L.querySelector(`[data-rename="${i}"]`); f?.focus({ preventScroll: true }); f?.select?.(); }
     else if (b.dataset.pat) { box.close(); ui.toClose(+b.dataset.pat); }
     else if (b.className.includes('prev')) step(-1); else if (b.className.includes('fwd')) step(1); else if (b.className.includes('toc')) go(sec);
   });
+  box.addEventListener('submit', (e) => {
+    e.preventDefault(); const v = e.target.querySelector('input').value, r = v.trim() === PETS[renaming].name ? { ok: true } : sim.rename(renaming, v); oops = r.ok ? '' : r.why;
+    if (r.ok) { if (r.name) ui.renamed(r.name); renaming = -1; book = sim.book(); draw(); return L.querySelector('[data-rename]')?.focus({ preventScroll: true }); }
+    draw(); const f = L.querySelector('.rename input'); f.value = v; f.focus({ preventScroll: true });
+  });
   box.addEventListener('keydown', (e) => {
+    if (e.target.matches('input')) { if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); renaming = -1; draw(); } return; }
     const d = { ArrowRight: 1, ArrowLeft: -1, PageDown: 1, PageUp: -1 }[e.key]; if (!d) return; e.preventDefault();
     if (e.target.dataset?.sec) { const s = SECS[(SECS.indexOf(sec) + d + 3) % 3]; go(s); box.querySelector(`[data-sec="${s}"]`).focus(); } else step(d);
   });

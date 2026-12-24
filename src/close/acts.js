@@ -204,7 +204,7 @@ export function createActs({ root, spine, front, head, muzzle, hamster, noseZ })
       return m;
     };
     const dish = makeDish(), card = makeCard(), scale = makeScale(blob);
-    const shell = std(0x8d6a4e, 0.55), stripe = std(0xf6e6cd, 0.6), seeds = [];
+    const shell = std(0x5b4f46, 0.55), stripe = std(0xf6e6cd, 0.6), seeds = [];
     for (let i = 0; i < 6; i++) {
       const s = new Group(), a = new Mesh(BALL, shell), b = new Mesh(BALL, stripe);
       a.scale.set(0.06, 0.036, 0.115);
@@ -336,6 +336,25 @@ export function createActs({ root, spine, front, head, muzzle, hamster, noseZ })
       n.hands = [-1, 1].map((i) => ({
         goal: toFront(fromChest(i * 0.44, tall + 0.075 + card.position.y, d - 0.075)), turn: CHEST_TURN.clone().multiply(aim(v3(-i * 0.05, -0.1, 0.99), v3(0, 0.99, 0.1))), reach: grab, bend: 0.98, fan: 0.09, arc: 0.12, low: 1 - pop,
       }));
+    },
+
+    // 熟到头了：先闻闻你 → 撑起一点凑近 → 鼻尖轻轻碰一下 → 眯着眼待一会儿 → 坐回去
+    kiss(t, a, n) {
+      const near = win(t, 0.55, 1.15, 2.2, 2.85), touch = win(t, 1.12, 1.32, 1.4, 1.7), bliss = win(t, 1.15, 1.4, 2.25, 2.6);
+      const far = viewer(0, 3) - FACING, you = clamp(far, -0.42, hamster ? 0.1 : 0.28) * (1 - ss(far, 0.4, 1.1));
+      n.hold = win(t, 0.05, 0.45, 2.7, 3.2);
+      n.rear = 0.2 * near + 0.035 * touch;
+      n.floor = -0.35 * near;
+      n.pitch = 0.05 * near - 0.12 * touch;
+      n.z = 0.09 * near + 0.05 * touch;
+      n.yaw = you * near;
+      n.roll = 0.07 * bliss;
+      n.sniff = win(t, 0.15, 0.35, 0.95, 1.15) + 0.4 * win(t, 1.7, 1.8, 2.0, 2.2);
+      n.squint = 0.9 * bliss;
+      n.wide = 0.5 * win(t, 0.3, 0.5, 0.95, 1.1);
+      n.ears = 0.12 * bliss - 0.2 * win(t, 0.3, 0.55, 1.0, 1.2);
+      n.jaw = 0.5 * win(t, 1.7, 1.78, 1.86, 1.96);
+      n.hands = [-1, 1].map((i) => tucked(i, 0.8 * near));
     },
 
     // 蹲一下 → 站起来，前爪收在胸前 → 朝看的人闻 → 左边看看、右边看看 → 落回来
@@ -511,6 +530,13 @@ export function createActs({ root, spine, front, head, muzzle, hamster, noseZ })
     },
   };
 
+  // 刚抱到跟前：耳朵抖两下，鼻子动一动。手一放上来就收
+  function hello(k, t) {
+    out.sniff = Math.max(out.sniff, k * win(t, 0.12, 0.3, 0.85, 1.25));
+    out.ears += k * 0.34 * Math.sin(t * 27) * win(t, 0.18, 0.26, 0.4, 0.58);
+    out.wide = Math.max(out.wide, 0.35 * k * win(t, 0.1, 0.25, 0.8, 1.2));
+  }
+
   return {
     setPet(p) {
       size = p.size;
@@ -529,6 +555,7 @@ export function createActs({ root, spine, front, head, muzzle, hamster, noseZ })
       out.washTime = 0;
       const a = ae.act || 0;
       hide();
+      if (ae.hello > 0) hello(ae.hello, ae.helloTime);
       if (!(a > 0) || !play[ae.actKind]) return out;
       play[ae.actKind](ae.actTime, a, out, ae, dt);
       if (a < 1) {

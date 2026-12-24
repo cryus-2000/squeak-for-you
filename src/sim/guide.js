@@ -203,11 +203,11 @@ export const CARE = [
   },
   { key: 'treats', title: '零食给多少',
     text: [
-      '瓜子油大，真养的时候只能偶尔给几颗。甜的、奶做的，比如酸奶溶豆，更要少。',
+      '葵花籽油大，真养的时候只能偶尔给几颗。甜的、奶做的，比如酸奶溶豆，更要少。',
       '给仓鼠的零食，一份跟它耳朵差不多大，一星期几回就够。',
       '银狐、三线这类小仓鼠容易得糖尿病，甜水果和酸奶溶豆最好别给，换一小块西兰花。',
     ],
-    game: '瓜子随便撒，它们不会胖。真的会。',
+    game: '葵花籽随便撒，它们不会胖。真的会。',
   },
   { key: 'never', title: '这些别给',
     text: [
@@ -271,6 +271,9 @@ export const SOURCES = [
   ['PetMD：宠物大鼠的种类', 'https://www.petmd.com/exotic/types-pet-rats'],
   ['PetMD：给仓鼠洗澡', 'https://www.petmd.com/exotic/care/evr_ex_hm_how-to-give-your-hamster-a-bath'],
   ['AFRMA：大鼠的毛型和耳型', 'https://afrma.org/ratvar.htm'],
+  ['AFRMA：大鼠的花纹', 'https://afrma.org/ratmkd.htm'],
+  ['AFRMA：大鼠的纯色', 'https://afrma.org/ratselfs.htm'],
+  ['AFRMA：大鼠毛色的基因名', 'https://afrma.org/geneticnamesrat.htm'],
   ['AFRMA：暹罗大鼠', 'https://afrma.org/siameserat.htm'],
   ['AFRMA：俄罗斯蓝', 'https://afrma.org/russianblue.htm'],
   ['AFRMA：迷你鼠和小个子大鼠', 'https://afrma.org/c-c_dwarfsmallrat.htm'],

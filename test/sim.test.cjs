@@ -3,11 +3,11 @@
 const assert = require('assert'), fs = require('fs'), path = require('path'), Module = require('module');
 const root = path.join(__dirname, '..');
 const code = require('esbuild').buildSync({
-  stdin: { contents: `export * from './src/sim/sim.js'; export * as store from './src/store.js'; export * as goods from './src/sim/goods.js'; export * as copy from './src/sim/copy.js'; export * as pages from './src/sim/guide.js'; export * as levels from './src/home/levels.js'; export { PETS, HOMES } from './src/pets.js';`, resolveDir: root },
+  stdin: { contents: `export * from './src/sim/sim.js'; export * as store from './src/store.js'; export * as goods from './src/sim/goods.js'; export * as look from './src/sim/styles.js'; export * as copy from './src/sim/copy.js'; export * as pages from './src/sim/guide.js'; export * as levels from './src/home/levels.js'; export { PETS, HOMES } from './src/pets.js';`, resolveDir: root },
   bundle: true, format: 'cjs', platform: 'node', write: false, charset: 'utf8',
 }).outputFiles[0].text;
 const m = new Module('sim'); m._compile(code, path.join(root, 'sim.bundle.cjs'));
-const { createSim, STEPS, store, goods, copy, pages, levels, PETS, HOMES } = m.exports;
+const { look: dress, createSim, STEPS, store, goods, copy, pages, levels, PETS, HOMES } = m.exports;
 const { readSave, loadSave, writeSave, SAVE_KEY } = store;
 
 const rng = (n) => () => { n = (n + 0x6d2b79f5) | 0; let t = Math.imul(n ^ (n >>> 15), 1 | n); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -35,9 +35,63 @@ const said = (s) => [s.visit(), s.hello().line, ...HOMES.flatMap((h) => s.comfor
 const clean = (s, more = []) => { const gone = PETS.filter((_, i) => !s.here(i)); for (const t of [...said(s), ...more]) for (const p of gone) assert(!t.includes(p.name), `${p.name}还没来：${t}`); };
 
 const tests = {
+  '款式表没有写错的'() {
+    const { TABLES, SETS, CATS, STYLES, TONES, catOf, itemOf } = dress;
+    for (const type in TABLES) for (const of in TABLES[type]) {
+      const L = TABLES[type][of]; assert(L.length, of); assert(!L[0].cost && !L[0].gift, `${of} 的第一项得是白送的`); assert.equal(new Set(L.map((q) => q.k)).size, L.length); assert.equal(new Set(L.map((q) => q.name)).size, L.length);
+      for (const q of L) { assert(/^[a-z]+$/.test(q.k) && q.name && q.sw.length > 1 && q.sw.every((c) => /^#[0-9a-f]{6}$/.test(c)), `${of}.${q.k}`); assert((q.cost || 0) <= (q.old ? 8 : 4)); assert(q.tone.split(' ').every((x) => TONES.includes(x))); assert(!/治愈|梦幻|ins/.test(q.name)); }
+    }
+    for (const type in SETS) for (const q of SETS[type]) { assert(q.name && TONES.includes(q.tone)); for (const p in q.parts) assert(itemOf(type, p, q.parts[p]), `${q.k}.${p}`); }
+    for (const k in STYLES) assert(goods.FURNITURE[k], k);
+    for (const g of goods.GOODS) assert(CATS.some((c) => c.key === catOf(g)), g.key);
+  },
+  '旧存档推出特写布置，旧开关还照原样'() {
+    const s = (owned, equipped) => readSave({ version: 1, owned, equipped });
+    let t = s({ blanket: true, lamp: true }, { blanket: true, lamp: true, nest: true }); assert.deepEqual(t.scene, { blanket: 'green', cushion: 'linen', light: 'lamp', shelter: 'nest', back: 'room', toy: 'none' }); assert(t.equipped.blanket && t.equipped.lamp && t.equipped.nest && !t.equipped.hood);
+    t = s({}, { nest: true, hood: true }); assert.equal(t.scene.shelter, 'both'); assert(t.equipped.nest && t.equipped.hood);
+    t = s({}, {}); assert.deepEqual(t.scene, { blanket: 'white', cushion: 'linen', light: 'none', shelter: 'none', back: 'room', toy: 'none' });
+  },
+  '坏数据当缺省，已经有的不丢'() {
+    for (const bad of [null, 3, [], 'x', { rats: 4, zz: { wall: 'sky' } }, { rats: { wall: 'nope', roof: ['sky'], __proto__: 1 } }]) {
+      const t = readSave({ version: 1, look: bad, scene: bad, wear: bad }); assert.deepEqual(t.look.rats, {}); assert.equal(t.scene.blanket, 'white'); assert.deepEqual(t.wear, { got: { style: {}, look: {}, scene: {} }, kept: {} });
+    }
+    const t = readSave({ version: 1, look: { rats: { wall: 'cloud', floor: 'zz' } }, wear: { got: { style: { house: ['berry', 'berry', 'zz'], no: ['a'] } } } });
+    assert.deepEqual(t.look.rats, { wall: 'cloud' }); assert.deepEqual(t.wear.got.look, { wall: ['cloud'] }); assert.deepEqual(t.wear.got.style, { house: ['berry'] }); assert.deepEqual(readSave(JSON.parse(JSON.stringify(t))), t);
+  },
+  '换款式：买、换回、收起来再拿出来'() {
+    const w = make({ version: 1, seeds: 9, guide: 99, pats: 1 }), s = w.sim, at = (k) => s.layout('rats').findIndex((p) => p.key === k); assert(s.setLayout('rats', goods.GROUND.map((p) => ({ ...p }))));
+    const n = at('house'), c = s.styles('house').find((q) => q.k === 'berry'); assert(!c.owned && c.cost); assert.equal(s.setStyle('rats', n, 'berry').ok, false); assert(s.buyStyle('style', 'house', 'berry').ok); assert.equal(s.state.seeds, 9 - c.cost); assert(s.buyStyle('style', 'house', 'berry').cost === 0);
+    assert(s.setStyle('rats', n, 'berry').ok); assert.equal(s.styleOf('rats', n), 'berry'); assert.equal(s.setStyle('rats', n, 'nope').ok, false);
+    const v = again(w).sim; assert.equal(v.styleOf('rats', n), 'berry'); assert(v.setStyle('rats', n, dress.STYLES.house[0].k).ok); assert(!('s' in v.layout('rats')[n])); assert(v.styles('house').find((q) => q.k === 'berry').owned);
+    v.store('house', 'rats', 'berry'); assert.equal(v.keptStyle('house'), 'berry'); const z = make(JSON.parse(JSON.stringify(v.state))).sim; const r = z.buy('house', 'rats'); assert(r.ok && !r.cost); assert.equal(r.style, 'berry');
+  },
+  '整套：付一次，名下都有了，每家各穿各的'() {
+    const w = make({ ...FULL, seeds: 40 }), s = w.sim, q = s.sets('look', 'rats').find((x) => x.k === 'berry'), before = s.state.seeds, r = s.buySet('look', 'berry', 'rats'); assert(r.ok); assert.equal(s.state.seeds, before - q.cost);
+    assert.equal(s.look('rats').wall, 'berry'); assert.equal(s.look('syrian').wall, dress.LOOK.wall.items[0].k); assert(s.sets('look', 'rats').find((x) => x.k === 'berry').use); assert(s.setLook('rats', { wall: dress.LOOK.wall.items[0].k }).ok); assert(!('wall' in s.state.look.rats));
+    const p = s.buySet('scene', 'peach'); assert(p.ok); assert(s.state.equipped.nest && s.state.equipped.cushion && s.state.owned.cushion); assert.equal(make({ version: 1, seeds: 0 }).sim.buySet('scene', 'peach').ok, false); assert.equal(s.setScene({ blanket: 'nope' }).ok, false);
+  },
+  '随手一搭只用已经有的'() {
+    const w = make({ ...FULL, seeds: 5 }), s = w.sim, slots = [...s.lookParts('rats').map((p) => ({ type: 'look', of: p.part })), { type: 'style', of: 'house' }, { type: 'scene', of: 'cushion' }]; let prev = slots.map(({ type, of }) => dress.itemOf(type, of).k); const seen = new Set();
+    for (let i = 0; i < 40; i++) { const m = s.mix(slots, prev); slots.forEach(({ type, of }, k) => assert(s.owns(type, of, m.picks[k]), `${of} ${m.picks[k]}`)); seen.add(m.picks.join()); prev = m.picks; } assert(seen.size > 1); assert.equal(s.state.seeds, 5);
+  },
+  '过场：存档里记着看过哪些，老存档不补开场'() {
+    const film = (raw) => readSave(raw).film;
+    assert.deepEqual(film(null), { mode: 'full', seen: { open: false, finale: false } });
+    assert.deepEqual(film(V1).seen, { open: true, finale: false }); assert.deepEqual(film({ ...FULL, finale: 2 }).seen, { open: true, finale: true });
+    assert.deepEqual(film({ ...FULL, film: { mode: 'brief', seen: { open: false, finale: true } } }), { mode: 'brief', seen: { open: false, finale: true } });
+    for (const bad of [7, 'x', null, [], { mode: 9, seen: 3 }, { mode: 'no', seen: { open: 1, finale: 'y' } }]) assert.deepEqual(film({ ...FULL, film: bad }), { mode: 'full', seen: { open: true, finale: false } });
+    const w = make({ ...FULL, film: { mode: 'brief', seen: { open: true, finale: true } } }); w.sim.restart(); assert.deepEqual(w.sim.state.film, { mode: 'brief', seen: { open: false, finale: false } });
+  },
+  '过场：熟到头的那一下每只只有一回，早就熟到头的不补'() {
+    const pets = PETS.map((_, i) => ({ xp: i === 5 ? STEPS[5] - 0.5 : i === 1 ? STEPS[5] + 9 : 0 }));
+    const w = make({ ...FULL, pets }), s = w.sim; assert(!s.kissDue(1)); assert(!s.kissDue(5)); assert(!s.kissDue(99));
+    for (let k = 0; k < 40 && s.bond(5).level < 5; k++) { s.stroke(5, 5, true); w.t += 5000; } assert.equal(s.bond(5).level, 5); assert(s.kissDue(5));
+    assert(again(w).sim.kissDue(5)); // 没来得及演就关了页面，下回还欠着
+    s.kissed(5); assert(!s.kissDue(5)); assert(!again(w).sim.kissDue(5)); assert.equal(readSave({ ...FULL, pets, kissed: 'x' }).kissed, 2); assert.equal(readSave({ ...FULL, kissed: 1e6 }).kissed & ~4095, 0);
+  },
   '家具表和小窝的 CATALOG 一致'() {
     const src = fs.readFileSync(path.join(root, 'src/home/furniture.js'), 'utf8'), cat = {};
-    const body = src.slice(src.indexOf('export const CATALOG'), src.indexOf('export function makeFurniture'));
+    const extra = fs.readFileSync(path.join(root, 'src/home/pieces-sleep.js'), 'utf8'), body = src.slice(src.indexOf('export const CATALOG'), src.indexOf('export function makeFurniture')) + extra.slice(extra.indexOf('export const SLEEP_NEW'));
     for (const q of body.matchAll(/^ {2}(\w+): \{\s*(?:\/\/[^\n]*\s*)?name: '([^']+)', cost: (\d+)([^\n]*)/gm)) cat[q[1]] = { name: q[2], cost: +q[3], only: q[4].match(/only: '(\w+)'/)?.[1], keep: /keep: true/.test(q[4]) || undefined };
     assert.deepEqual(Object.keys(cat).sort(), goods.GOODS.map((g) => g.key).sort());
     assert.deepEqual(Object.fromEntries(goods.GOODS.map((g) => [g.key, { name: g.name, cost: g.cost, only: g.only, keep: g.keep }])), cat);
@@ -74,12 +128,24 @@ const tests = {
     // 很大的数不会加出圈
     const big = make({ ...V1, seeds: Number.MAX_SAFE_INTEGER }); big.sim.stroke(0, 5); assert.equal(big.sim.state.seeds, Number.MAX_SAFE_INTEGER);
   },
+  '留下的痕迹：啃过的、铺的、地上的都存得住，坏的丢掉'() {
+    const bowl = { key: 'bowl', x: 3, z: 1.5, r: 0 }, bottle = { key: 'bottle', x: 6, z: 1.5, r: 3 }, chew = { key: 'chew', x: 0, z: 3, r: 0, worn: 12 }, house = { key: 'house', x: -4, z: -2, r: 0, nest: 9 };
+    const s = readSave({ ...V1, layouts: { rats: [bowl, bottle, chew, house], syrian: [{ ...bowl, x: 2 }, { ...bottle, x: 4 }, { ...house, x: -3, worn: 'x' }] }, marks: { rats: { husks: [[1, 2, 0], [99, 0, 0], ['a', 1], null], papers: [[0, 0]], treats: [['seed', 1, 1, 0], ['ghost', 1, 1, 0], 'x'] }, syrian: 5, ghost: {} } });
+    assert.equal(s.layouts.rats[2].worn, 12); assert.equal(s.layouts.rats[3].nest, 9); assert.equal(s.layouts.syrian[2].worn, undefined);
+    assert.deepEqual(s.marks.rats, { husks: [[1, 2, 0]], papers: [[0, 0, 0]], treats: [['seed', 1, 1, 0]] }); assert.deepEqual(s.marks.syrian, { husks: [], papers: [], treats: [] }); assert.deepEqual(readSave(JSON.parse(JSON.stringify(s))), s);
+    assert.deepEqual(readSave(V1).marks.rats, { husks: [], papers: [], treats: [] }); // 老存档
+  },
   '布置的检查：坏家具丢掉，花钱的收回柜子'() {
     const bowl = { key: 'bowl', x: 3, z: 1.5, r: 0 }, bottle = { key: 'bottle', x: 6, z: 1.5, r: 3 };
     let s = readSave({ ...V1, layouts: { rats: [bowl, bottle, { key: 'dig', x: 99, z: 0, r: 0 }, { key: 'sand', x: 0, z: 0, r: 0 }, { key: 'ghost', x: 0, z: 0 }, { key: 'house', x: 0, z: -2, r: 7, nest: 99 }] } });
-    assert.deepEqual(s.layouts.rats.map((p) => p.key), ['bowl', 'bottle', 'house']); assert.equal(s.stock.dig, 1); assert.equal(s.layouts.rats[2].r, 3); assert.equal(s.layouts.rats[2].nest, 16);
+    assert.deepEqual(s.layouts.rats.map((p) => p.key), ['bowl', 'bottle', 'house']); assert.equal(s.stock.dig, 1); assert.equal(s.layouts.rats[2].r, 3); assert.equal(s.layouts.rats[2].nest, 36);
     s = readSave({ ...V1, layouts: { rats: [bowl, { key: 'peas', x: 0, z: 0, r: 0 }] } }); assert.equal(s.layouts.rats, null); assert.equal(s.stock.peas, 1);
     const w = make(V1); assert.equal(w.sim.setLayout('rats', [bowl]), false); assert.equal(w.sim.setLayout('nowhere', []), false); assert(w.sim.setLayout('rats', [bowl, bottle])); assert.equal(w.sim.layout('rats').length, 2);
+  },
+  '款式：认得的留着，认不出的回到原来那款，一件不丢'() {
+    const L = [{ key: 'bowl', x: 3, z: 1.5, r: 0, s: 'daisy' }, { key: 'bottle', x: 6, z: 1.5, r: 3, s: 'ears' }, { key: 'wheel', x: 4, z: -3, r: 0, s: 'constructor' }, { key: 'dig', x: -4, z: 2, r: 0, s: 7 }, { key: 'rug', x: 0, z: 3, r: 0, s: 'patch' }, { key: 'bridge', x: 0, z: 0, r: 0 }];
+    const s = readSave({ ...V1, layouts: { rats: L } }); assert.deepEqual(s.layouts.rats.map((p) => [p.key, p.s]), [['bowl', 'daisy'], ['bottle', undefined], ['wheel', undefined], ['dig', undefined], ['rug', 'patch'], ['bridge', undefined]]);
+    assert.deepEqual(readSave(JSON.parse(JSON.stringify(s))).layouts.rats, s.layouts.rats);
   },
   '瓜子：每 5 秒一颗，碎步也不丢'() {
     const w = make({}); let n = 0; for (let i = 0; i < 6000; i++) n += w.sim.stroke(3, 1 / 60, false);
@@ -178,7 +244,7 @@ const tests = {
     assert(days < 60); return `全是最熟的话 ${days} 天集齐`;
   },
   '新玩家引导一句一句走，做了就过'() {
-    const w = make({}), s = w.sim; assert.match(s.visit(), /五只大鼠/); assert.equal(s.guide().id, 'refill'); s.refill('rats', 'food'); assert.equal(s.guide().id, 'close'); assert.match(s.guide().text, /摸摸可可/); s.closeAct(0, 'wave'); s.stroke(0, 3, false); assert.equal(s.guide().id, 'close'); s.stroke(0, 2.1, false); assert.equal(s.guide().id, 'treat'); s.event('treat', { pet: 1, food: 'seed' }); assert.equal(s.guide().id, 'touch'); s.event('petted', { pet: 0, sec: 6 }); assert.equal(s.guide().id, 'task'); s.state.daily.tasks[0].have = 9; s.take('care'); assert.equal(s.guide(), null); assert.equal(again(w).sim.guide(), null);
+    const w = make({}), s = w.sim; assert.match(s.visit(), /五只大鼠/); assert.equal(s.guide().id, 'refill'); s.refill('rats', 'food'); assert.equal(s.guide().id, 'close'); assert.match(s.guide().text, /摸摸可可/); s.closeAct(0, 'wave'); s.stroke(0, 3, false); assert.equal(s.guide().id, 'close'); s.stroke(0, 2.1, false); assert.equal(s.guide(), null); /* 开头只教两件，别的用到再说，见 own.test.cjs */ assert.equal(again(w).sim.guide(), null);
     s.restartGuide(); assert.equal(s.guide().id, 'refill'); s.passGuide(); assert.equal(s.guide().id, 'close'); s.skipGuide(); assert.equal(s.guide(), null); s.passGuide(); assert.equal(s.guide(), null);
   },
   '抱着摸过的一定进日记，满了也挤得进去'() {
@@ -253,6 +319,11 @@ const tests = {
     assert.equal(plus(() => { for (let i = 0; i < 9; i++) s.closeAct(0, 'berry'); }), 4); assert.equal(plus(() => { for (let i = 0; i < 9; i++) s.event('toy', { pet: 0 }); }), 5);
     const a = st.steps; w.t += DAY; s.tick(1); assert.equal(st.steps, a + 10); s.tick(1); assert.equal(st.steps, a + 10); assert.equal(plus(() => s.closeAct(0, 'berry')), 2);
     const t = s.today(); const b = st.steps; st.daily.tasks[1] = { kind: 'wave', home: null, pet: 0, have: 0, taken: false }; s.closeAct(0, 'wave'); assert.equal(st.steps, b + 4); s.take('play'); assert.equal(st.steps, b + 4); assert.equal(t.length, 3);
+  },
+  '托起来：亲密一天头几回算得多，后面越来越少；写得进日记'() {
+    const w = make(null), s = w.sim, st = s.state, xp = (n, item) => { const a = st.pets[0].xp; for (let i = 0; i < n; i++) s.event('carry', { pet: 0, item }); return st.pets[0].xp - a; };
+    const first = xp(3, 'house'), more = xp(3, 'house'), late = xp(30, 'house'); assert(first > 1.4 && first < 3, `${first}`); assert(more < first * 0.6); assert(late < 4.5, `${late}`); assert.equal(st.pets[0].counts.carry, 36);
+    w.t += DAY; s.tick(1); assert(xp(1) < xp(1, 'wheel')); assert(st.diary.filter((q) => /^carry:/.test(q.id)).every((q) => !/[{}]/.test(q.text)));
   },
   '一位一位来：欢迎只有一次，同时只有一位，不看也不丢'() {
     for (let n = 0; n < 12; n++) {
@@ -360,7 +431,7 @@ const tests = {
     const w = make(null), s = w.sim, st = s.state; assert.deepEqual(s.floors(), { open: 1, built: 1, shown: 1, want: 0, due: false, stowed: 0 }); assert.equal(s.raise(), null); assert.equal(st.layouts.rats, null);
     for (const [n, open] of [[1, 1], [2, 2], [3, 2], [5, 2], [6, 3], [7, 3]]) { while (s.arrived().length < 5 + n) { st.steps = 200; s.welcome(); } assert.equal(s.floors().open, open, n); assert.equal(s.floors().shown, 1); } // 布丁是仓鼠，不算
     assert.equal(s.floors().due, true); assert.equal(s.layout('rats'), null); const r = s.raise(); assert.deepEqual([r.from, r.to, r.shown, r.quiet, r.text], [1, 3, 3, false, copy.FLOORS.both]); assert.deepEqual(r.kit, [...levels.KITS[1], ...levels.KITS[2]]); assert.equal(s.raise(), null);
-    const l = s.layout('rats'); assert.deepEqual(l, [...goods.GROUND, ...levels.KITS[1], ...levels.KITS[2]]); assert.equal(s.floors().due, false); assert.deepEqual(again(w).sim.layout('rats'), l); assert.equal(s.diary().filter((q) => /二楼|阁楼/.test(q.text)).length, 2);
+    const l = s.layout('rats'); assert.deepEqual(l, [...goods.GROUND, ...levels.KITS[1], ...levels.KITS[2]]); assert.equal(s.floors().due, false); assert.deepEqual(again(w).sim.layout('rats'), l); assert.equal(s.diary().filter((q) => /二楼|三楼/.test(q.text)).length, 2);
     // 一层一层来
     const v = make(null), a = v.sim; for (let k = 0; k < 3; k++) { a.state.steps = 200; a.welcome(); if (k === 1) assert.equal(a.raise().text, copy.FLOORS.two); } assert.equal(a.raise(), null); while (a.next()) { a.state.steps = 200; a.welcome(); } assert.equal(a.raise().text, copy.FLOORS.three); assert.deepEqual(a.layout('rats'), l);
     // 从头开始又是一层
@@ -466,6 +537,7 @@ const tests = {
   },
   ...require('./levels.test.cjs'),
   ...require('./nest.test.cjs'),
+  ...require('./own.test.cjs'),
 };
 
 if (!process.argv.includes('--play')) {

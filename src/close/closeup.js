@@ -2,14 +2,20 @@ import { MathUtils, NoToneMapping, PCFShadowMap, PerspectiveCamera, Raycaster, S
 import { createBackdrop } from './backdrop.js';
 import { createPet } from './pet.js';
 import { TICKLE } from './acts.js';
+import { createJar } from './jar.js';
+import { createCrumbs } from './crumbs.js';
 import { PETS } from '../pets.js';
+import { partOf, sceneOf } from './scene.js';
 
 const { damp, clamp, smoothstep } = MathUtils;
 const v3 = (...i) => new Vector3(...i);
 const DISTANCE = 10.7;
+const LAND = 0.12; // 接过来的那一下，比平常近多少
 const FAR = -1e5;
-const HOOKS = ['touch', 'stroke', 'brux', 'release', 'silence', 'hint', 'sleep', 'act', 'tickle'];
+const HOOKS = ['touch', 'stroke', 'brux', 'release', 'silence', 'hint', 'sleep', 'act', 'tickle', 'crumb'];
 const SNACK_KINDS = ['feed', 'apple', 'berry'];
+// 吃到第几秒掉一点渣，掉的是什么（见 crumbs.js）
+const CRUMBS = { feed: [[1.02, 's'], [1.7, 's']], apple: [[1.0, 'a'], [1.4, 'a'], [1.75, 'a']], berry: [[1.4, 'b'], [1.75, 'b']], yogurt: [[1.9, 'c'], [3.4, 'c']] };
 
 // 每只鼠鼠最喜欢被摸的地方，跟 pets.js 里的 cue 一一对应。点是在鼠鼠自己的坐标里：y 向上，z 朝前。
 // 脸平时是转向人的（约 0.57 弧度），要分左右时先转回来。
@@ -29,8 +35,18 @@ export const FAVOURITE = [
   (i) => i.y < 1.15 && i.z > 1.0, // 团子 脸蛋
 ];
 
+// 自己接回家的，喜欢哪儿见 own.js 的 SPOTS。at 是不是那一块，key 按空格时摸的点（在毛面上，来回划也不出这一块）
+export const SPOTS = {
+  ear: { at: (i) => i.y > 1 && i.z > 0.35 && i.z < 1, key: [0.48, 1.56, 0.65] },
+  back: { at: (i) => i.y > 1.3 && i.z < 0.45, key: [0.25, 1.73, -0.32] },
+  rump: { at: (i) => i.z < -0.55 && i.y > 0.35, key: [0.88, 1.35, -1.18] },
+  pit: { at: (i) => i.y < 0.95 && i.z > -0.35 && i.z < 0.75, key: [0.95, 0.63, 0.3] },
+  whisker: { at: (i) => ahead(i) > 0.98 && i.y > 0.35 && i.y < 0.98 && Math.abs(across(i)) > 0.1, key: [1, 0.63, 1.46] },
+  eye: { at: (i) => i.y > 0.82 && i.y < 1.3 && i.z > 0.95 && Math.abs(across(i)) > 0.2, key: [1, 1.11, 1.3] },
+};
+
 // 新动作的总时长（秒）
-export const ACT_TIME = { yogurt: 5.4, peek: 3.9, stand: 4.6, scale: 4.8, pouch: 6.2, tickle: TICKLE };
+export const ACT_TIME = { yogurt: 5.4, peek: 3.9, stand: 4.6, scale: 4.8, pouch: 6.2, kiss: 3.2, tickle: TICKLE };
 
 export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
   const on = Object.fromEntries(HOOKS.map((k) => [k, (...a) => hooks[k]?.(...a)]));
@@ -38,6 +54,8 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
   const scene = new Scene();
   const raycaster = new Raycaster();
   const backdrop = createBackdrop(scene);
+  const jar = createJar(scene), crumbs = createCrumbs(scene);
+  let near = 0, crumbed = 9, full = false; // 这一口掉到第几点渣了；吃饱了就剩一颗
   const bodies = [null, null]; // 大鼠一副身子，仓鼠一副身子，用到才做
   let pet = null;
   let active = false;
@@ -47,7 +65,7 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
   const state = {
     hover: v3(), hit: v3(), slide: v3(), depth: 0, side: 1, rub: 0, chin: 0, nuzzle: 0, brux: 0,
     boggling: 0, feed: 0, wave: 0, wash: 0, sleep: 0, chirp: 0, grip: 0, food: 0, returnAmount: 1,
-    act: 0, actKind: '', actTime: 0, grams: null, pouch: [0, 0], scratch: 0,
+    act: 0, actKind: '', actTime: 0, grams: null, pouch: [0, 0], scratch: 0, hello: 0, helloTime: 0,
   };
   let aspect = W / H, turn = 0, angle = -0.805, character = 0, pointer = null, pose = {};
   let bruxAt = FAR, chirpAt = FAR, releasedAt = FAR, eatAt = FAR, waveAt = FAR, washAt = FAR, gripAt = FAR, actAt = FAR;
@@ -57,7 +75,8 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
   let pressSpeed = 0, pressGoal = 0, touchAt = 0, moveAt = 0, hoverAt = 0, latency = 0;
   const pouches = {};
   const slideGoal = v3(), hoverGoal = v3(), hitGoal = v3();
-  let quality = 1, downgrades = 0, slow = 0, fast = 0, floor = 0, raised = false, hasHood = false, hasNest = false, zoomOut = 0;
+  let quality = 1, downgrades = 0, slow = 0, fast = 0, floor = 0, raised = false, hasHood = false, hasNest = false, tall = false, zoomOut = 0;
+  let landing = 0, landAt = FAR; // 刚接过来：镜头从近一点的地方落定，还剩多少
   let snack = 0, asleep = false, blend = null, nextWash = performance.now() + 9300;
   let startedAt = performance.now(), lastFrame = startedAt, fpsAt = startedAt, frames = 0, fpsFrames = 0, fps = 0;
 
@@ -86,11 +105,12 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
     blend = { start: now, end: now + 241, state: { feed, wave, wash, act, food, eatTime, waveTime, cleanTime, grip, actKind: kind, actTime } };
     return blend.end;
   }
-  const viewHeight = () => Math.max(H < 550 ? 4.17 : 3.92, (lite ? 4.52 : 4.81) / aspect) * (1 + zoomOut);
+  const viewHeight = () => Math.max(H < 550 ? 4.17 : 3.92, (lite ? 4.52 : 4.81) / aspect) * (1 + zoomOut) * (1 - landing);
   function lens() {
     camera.fov = (2 * Math.atan(viewHeight() / 2 / DISTANCE) * 180) / Math.PI;
     camera.updateProjectionMatrix();
   }
+  const shelve = () => jar.layout((viewHeight() / (1 + zoomOut) / (1 - landing) / 2) * aspect, 1 + near);
   function layout() {
     aspect = W / H;
     camera.aspect = aspect;
@@ -100,6 +120,7 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
     camera.lookAt(0, 0.873, 0);
     lens();
     camera.updateMatrixWorld();
+    shelve();
     if (!active) return;
     renderer.setPixelRatio(Math.min(lite ? 2 : 1.55, devicePixelRatio, Math.sqrt(235e4 / (W * H))) * quality);
     renderer.setSize(W, H, false);
@@ -138,7 +159,7 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
     const hit = raycaster.intersectObjects(pet.pick, false)[0];
     if (hit) return pet.spine.worldToLocal(hit.point);
   }
-  const isFavourite = (p) => FAVOURITE[character](p);
+  const isFavourite = (p) => (SPOTS[PETS[character].spot]?.at || FAVOURITE[character])(p);
 
   // 正在挠痒痒：手放上去不打断它，照样算摸
   function tickling(now = performance.now()) {
@@ -156,6 +177,7 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
     chirpAt = touchAt = moveAt = performance.now();
     onFur = true;
     strokeTime = strokeLength = strokeSpeed = latency = 0;
+    if (!keep) crumbed = 9; // 吃到一半被摸，就不掉了
     state.depth = Math.max(state.depth, 0.11);
     state.rub = Math.max(state.rub, 0.14);
     pressGoal = 0.84;
@@ -252,7 +274,7 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
     if (!e || e.pointerId === undefined || pointer === e.pointerId) endTouch(true);
   }
   // 汤圆怕手从头顶来，空格也改成摸它侧脸
-  const keySpot = () => (character === 10 ? [1.2, 0.9, 0.95] : [0.21, 1.21, 1.22]);
+  const keySpot = () => SPOTS[PETS[character].spot]?.key || (character === 10 ? [1.2, 0.9, 0.95] : [0.21, 1.21, 1.22]);
   // 空格＝摸一下耳根，按住算一直摸着。处理了就返回 true
   function key(e) {
     if (!active || e.code !== 'Space') return false;
@@ -274,6 +296,8 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
       return { delay: 0, waking: false, skipped: true };
     endTouch(true);
     asleep = false;
+    crumbed = 0;
+    full = !!data.full;
     const at = Math.max(performance.now(), blend?.end || 0);
     if (SNACK_KINDS.includes(kind)) {
       eatAt = at;
@@ -340,7 +364,7 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
       return f > 0 && f < 1 ? Math.sin(f * Math.PI) ** 1.45 : 0;
     }));
     n.boggling = smoothstep(l, -12, 58) * (1 - smoothstep(l, 929, 1200));
-    n.chirp = Math.max(0, 1 - (now - chirpAt) / 198);
+    n.chirp = Math.max(0, now < chirpAt ? 0 : 1 - (now - chirpAt) / 198);
     n.eatTime = (now - eatAt) / 1e3;
     n.waveTime = (now - waveAt) / 1e3;
     n.feed = pulse(n.eatTime, 0.272, 2.14, 2.58);
@@ -359,6 +383,8 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
     // 手停了，痒劲很快就过去
     scratch *= Math.exp(-dt * (stroking ? 4.5 : 9));
     n.scratch = scratch;
+    n.helloTime = (now - landAt) / 1e3;
+    n.hello = landAt === FAR || n.helloTime > 1.4 ? 0 : 1 - Math.min(1, n.rub * 2.4 + (stroking ? 0.5 : 0));
     if (tickling(now)) {
       telling = true;
       on.tickle(pet.acts.tickle.level);
@@ -388,19 +414,39 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
       n.act *= d;
     }
     // 个子小的凑近一点看
-    const size = PETS[character].size, close = PETS[character].hamster ? (size - 1) * 0.5 : 0;
-    const wide = (hasHood ? 0.31 : hasNest ? 0.213 : 0) + close;
+    const size = PETS[character].size, wide = restZoom(character);
+    if (Math.abs(near - wide) > 1e-3) { near = wide; shelve(); }
     // 站起来、蹦起来时镜头稍微退一点，耳朵别出画
-    const roomy = n.act === 1 && now < actAt + ACT_TIME[actKind] * 780 && (size > 0.8 || PETS[character].hamster) ? { stand: 0.26, scale: 0.1, tickle: 0.07, peek: 0.05 }[actKind] || 0 : 0;
+    const roomy = n.act === 1 && now < actAt + ACT_TIME[actKind] * 780 && (size > 0.8 || PETS[character].hamster) ? { stand: 0.26, kiss: -0.15, scale: 0.1, tickle: 0.07, peek: 0.05 }[actKind] || 0 : 0;
     // 颊囊里的存货过一会儿慢慢消下去
     const pack = (n.pouch = pouches[character] ||= [0, 0]);
-    if (!(n.act && actKind === 'pouch')) for (const k of [0, 1]) pack[k] = Math.max(0, pack[k] - dt / 32);
+    if (!(n.act && actKind === 'pouch')) for (const k of [0, 1]) pack[k] = Math.max(0, pack[k] - dt / 1200); // 存货一直鼓着，回了家才掏出来
+    const step = landAt === FAR ? 0 : LAND * (1 - clamp((now - landAt) / 620, 0, 1)) ** 3, moved = step !== landing;
+    landing = step;
     if (Math.abs(zoomOut - wide - roomy) > 5e-4) {
       zoomOut = damp(zoomOut, wide + roomy, roomy ? 4 : 5.5, dt);
       lens();
-    }
+    } else if (moved) lens();
+    backdrop.busy(n.act ? actKind : '');
+    backdrop.width((viewHeight() / (1 - landing) / 2) * aspect); // 落定的那一下，身边的东西不跟着挪
     pet.h.uniforms.night.value = backdrop.update(angle, aspect, dt, pet.root.scale.x, pose.air, PETS[character].hamster ? 0 : 1, pose.rear);
     pose = pet.tick((now - startedAt) * 0.001, n, dt);
+    litter(n, dt);
+  }
+  // 嘴边掉渣、罐子、碟子底下的渣让开。只看，不碰鼠鼠
+  function litter(n, dt) {
+    const eating = n.act === 1 ? actKind : n.feed > 0 ? SNACK_KINDS[snack] : '', due = CRUMBS[eating], t = n.act === 1 ? n.actTime : n.eatTime, size = pet.root.scale.x, face = PETS[character].hamster ? 1.9 : 2.069;
+    if (due && !blend && crumbed < due.length && t >= due[crumbed][0]) {
+      const last = crumbed === due.length - 1, k = full && last && eating === 'berry' ? 'o' : due[crumbed][1], r = (face - 0.05) * size; crumbed++;
+      crumbs.add(k, { x: Math.sin(0.525) * r, y: 0.42 * size, z: Math.cos(0.525) * r });
+      on.crumb(k);
+    }
+    const dish = eating === 'yogurt', d = (2.35 + (face - 2.069) * 0.92) * size;
+    crumbs.plate(dish ? { x: Math.sin(0.525) * d, z: Math.cos(0.525) * d, r: 0.52 * size } : null);
+    crumbs.tick(dt, angle);
+    backdrop.ripple(crumbs.wave);
+    // 秤、碟子、纸板要用地方的时候，罐子往边上挪一挪
+    jar.tick(dt, n.act === 1 && (actKind === 'scale' ? !jar.wide || turn < -0.2 : (['yogurt', 'peek'].includes(actKind) && !jar.wide) || (['yogurt', 'peek', 'pouch'].includes(actKind) && turn < -0.1)));
   }
   function frame(now = performance.now()) {
     if (!active || !pet) return;
@@ -450,6 +496,7 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
     }
     pet.setPet(i);
     pet.root.rotation.y = angle;
+    crumbs.fit((PETS[i].hamster ? 1.78 : 1.95) * PETS[i].size, hasNest);
   }
 
   // 编好的着色器和毛的数据要到头一回真画出来才送进显卡，全挤在进门那一下会顿。
@@ -483,8 +530,25 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
     priming = setTimeout(prime, 120);
   }
 
+  // 平常看它的时候镜头退多少：棚子、窝垫要多留点地方，个子小的凑近一点看
+  function restZoom(i) {
+    return (tall ? 0.36 : hasHood ? 0.31 : hasNest ? 0.213 : 0) + (PETS[i].hamster ? (PETS[i].size - 1) * 0.5 : 0);
+  }
+  // 第 i 只坐好以后，脑袋（连耳朵）在屏幕上的方框，窝里的镜头照着它推过来。还没换成它也问得到
+  const eye = new PerspectiveCamera(30, 1, 0.1, 52);
+  function headRect(i = character, near = 0) {
+    eye.copy(camera, false);
+    eye.fov = (2 * Math.atan(((viewHeight() / ((1 + zoomOut) * (1 - landing))) * (1 + restZoom(i)) * (1 - near)) / 2 / DISTANCE) * 180) / Math.PI;
+    eye.updateProjectionMatrix();
+    const { size, hamster } = PETS[i], p = v3(0, 0.27, hamster ? 0.5 : 0.62).applyAxisAngle(v3(0, 1, 0), 0.59).add(v3(0, 0.853, 0.54)).multiplyScalar(size).applyAxisAngle(v3(0, 1, 0), -0.805 + turn);
+    const r = 0.74 * size, side = v3(r, 0, 0).applyQuaternion(eye.quaternion).add(p).project(eye), q = p.project(eye);
+    const w = Math.abs(side.x - q.x) * W, x = ((q.x + 1) * W) / 2, y = ((1 - q.y) * H) / 2;
+    return { x: x - w / 2, y: y - w / 2, w, h: w };
+  }
+
   const saved = {};
-  function start() {
+  // land：从窝里推过来的，镜头再往后落一点点站稳
+  function start(land = false) {
     if (active) return;
     clearTimeout(priming);
     active = true;
@@ -504,6 +568,8 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
     lastFrame = fpsAt = startedAt = now;
     fpsFrames = frames;
     nextWash = now + 9300;
+    landAt = land ? now : FAR;
+    landing = land ? LAND : 0;
     if (!pet) setPet(character);
     layout();
   }
@@ -515,6 +581,8 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
     blend = null;
     state.sleep = 0;
     active = false;
+    landing = 0;
+    landAt = FAR;
     if (telling) on.tickle(null);
     telling = false;
     canvas.style.cursor = '';
@@ -533,14 +601,44 @@ export function createCloseup({ renderer, canvas, lite = false, hooks = {} }) {
       turn = a;
     },
     setDecor(d) {
+      const g = partOf('shelter', sceneOf(d).shelter); // d：新的六格，或者旧的五个开关
+      backdrop.aspect(aspect);
       backdrop.decor(d);
-      hasNest = !!d.nest;
-      hasHood = !!d.hood;
+      hasNest = !!g.shows?.includes('nest');
+      hasHood = !!g.shows?.includes('hood');
+      tall = !!g.tall;
+      crumbs.fit((PETS[character].hamster ? 1.78 : 1.95) * PETS[character].size, hasNest);
     },
-    setLight(night) {
-      backdrop.light(night);
+    // 身边的布置换了：鼻子嘴巴动一下
+    notice() {
+      if (!asleep && pointer === null) chirpAt = performance.now() + 120;
     },
+    // secs：多久变过去；0 立刻；不说就是平常那样快快地过去
+    setLight(night, secs) {
+      backdrop.light(night, secs);
+    },
+    headRect,
     act,
+    jar,
+    crumbs,
+    // 抖一抖垫子，渣就滚下去了。鼠鼠跟着一激灵
+    shake() {
+      if (!crumbs.shake()) return false;
+      if (pointer === null) chirpAt = performance.now() + 180;
+      return true;
+    },
+    // 点的是不是垫子上的渣
+    onCrumbs(e, reach = 30) {
+      const box = canvas.getBoundingClientRect(), x = e.clientX - box.left, y = e.clientY - box.top;
+      let near = Infinity;
+      crumbs.each((a, b, c) => { const p = toScreen(crumbs.root, v3(a, b, c)); near = Math.min(near, Math.hypot(p[0] - x, p[1] - y)); });
+      return near < reach && !pick(e);
+    },
+    // 颊囊里有多少（0..1）；给了 v 就改成 v
+    pouch(i, v) {
+      if (v !== undefined) pouches[i] = [v, v];
+      return pouches[i] ? (pouches[i][0] + pouches[i][1]) / 2 : 0;
+    },
     start,
     stop,
     frame,

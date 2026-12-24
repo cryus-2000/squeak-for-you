@@ -2,6 +2,7 @@
 import { WebGLRenderer } from 'three';
 import { createUI } from './ui/ui.js';
 import { renewLight } from './home/home.js';
+import { GRADE } from './home/grade.js';
 
 if (!window.HTMLDialogElement || !HTMLDialogElement.prototype.showModal) throw Object.assign(new Error('old browser'), { old: true }); // iOS 15.4 以前
 const canvas = document.querySelector('#stage'), gate = document.querySelector('#gate');
@@ -29,7 +30,7 @@ const ui = createUI({ renderer, canvas, lite, gate, onView(v) { view = v; canvas
 // 影子隔一帧画一次。后来才打开的家也要跟着
 function easy(on) { ui.slow = on; ui.home.each((h) => { h.lite = lite || on; if (h.live) { renderer.shadowMap.autoUpdate = !h.lite; renderer.shadowMap.needsUpdate = true; } }); }
 // 改画布大小会把画面清空，所以先记着，下一帧动笔之前再改
-function turn() { step += due; due = slow = quick = 0; easy(step > 1); fit(); }
+function turn() { step += due; due = slow = quick = 0; easy(step > 1); GRADE.tier = step > 2 ? 0 : 2; fit(); }
 
 function loop(now) {
   requestAnimationFrame(loop);
@@ -38,9 +39,9 @@ function loop(now) {
   const dt = last ? Math.min(0.05, Math.max(0.001, (now - last) / 1000)) : 1 / 60;
   last = now; if (due) turn();
   ui.frame(now, dt);
-  shown++;
+  if (!ui.home.home?.grade.brewing) shown++;
   if (shown === 4) ui.opened(); // 窝画出来了，开始界面的按钮这时候才亮
-  if (chill && view === 'home' && now > chill && now - ui.touchedAt > 700) { chill = 0; idle(() => { if (view === 'home' && !lost && ui.warm()) chill = performance.now() + 600; last = 0; seen = seenAt = 0; }); }
+  if (chill && view === 'home' && now > chill && now - ui.touchedAt > 700) { chill = 0; idle(() => { const more = view === 'home' && !lost && ui.warm(); if (more) chill = performance.now() + (more === 'later' ? 2000 : 600); if (more !== 'later') last = seen = seenAt = 0; }); } // later：还没进门，进了门再备
   if (view !== 'home' || now < settled) return;
   seenAt ||= now; seen++;
   if (now - seenAt < 2500) return;
@@ -69,14 +70,14 @@ addEventListener('blur', () => ui.away());
 addEventListener('pagehide', () => ui.away());
 document.addEventListener('visibilitychange', () => (document.hidden ? ui.away() : ui.back()));
 
-canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; ui.away(); ui.note('画面歇了一下，马上回来。', 60000, 1); });
+canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; ui.lost(); ui.away(); if (!ui.scenes.on) ui.note('画面歇了一下，马上回来。', 60000, 1); }); // 正放着片子就不说了，排到放完已经是旧话
 canvas.addEventListener('webglcontextrestored', () => {
   lost = false; last = 0;
   renewLight(renderer); ui.home.each((h) => h.relight()); ui.thumbs.dispose();
   if (view === 'home') { ui.home.home.stop(); ui.home.home.start(); }
-  fit(); ui.note('好了，接着玩。', 1800, 1);
+  fit(); ui.scenes.rehold(); if (!ui.scenes.on) ui.note('好了，接着玩。', 1800, 1);
 });
 
 ui.begin();
 requestAnimationFrame(loop);
-window.__loft = { ui, renderer, get fps() { return seenAt ? (seen * 1000) / Math.max(1, performance.now() - seenAt) : 0; }, get step() { return step; } };
+window.__loft = { ui, renderer, grade: GRADE, get fps() { return seenAt ? (seen * 1000) / Math.max(1, performance.now() - seenAt) : 0; }, get step() { return step; } };

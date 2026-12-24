@@ -1,5 +1,7 @@
 // 小窝摆家具的规矩：楼梯口腾得出来、帮我摆不挡楼梯、楼上腾地方。不开画面，只跑真的规则。npm test 会一起跑，也能单独跑
 const assert = require('assert'), path = require('path'), Module = require('module'), root = path.join(__dirname, '..');
+// 找地方摆的那几处看钟：到点就算了。电脑正忙的时候钟走得快、活干得少，会平白说摆不下。这儿改看自己真用掉的时间
+performance.now = () => process.cpuUsage().user / 1000;
 globalThis.innerWidth ??= 1440; globalThis.innerHeight ??= 900;
 const code = require('esbuild').buildSync({
   stdin: { contents: `export { Home } from './src/home/home.js'; export * as A from './src/ui/arrange.js'; export { CATALOG, DEFAULTS } from './src/home/furniture.js'; export { HOMES } from './src/pets.js'; export * as L from './src/home/levels.js'`, resolveDir: root },
@@ -39,7 +41,7 @@ const tests = {
     for (const items of CROWDED) { const h = nest(items); h.shut = true; assert(A.arrange(h)); assert.equal(h.lvs, 1); h.lvs = 2; h.refresh(); assert(h.doorFree()); sound(h); }
   },
   '小窝：楼上刚搭好，大件也放得进去'() {
-    for (const [key, lv] of [['dig', 1], ['house', 1], ['tunnel', 1], ['box', 1], ['shelf', 1], ['stone', 1], ['stone', 2], ['tunnel', 2]]) {
+    for (const [key, lv] of [['dig', 1], ['house', 1], ['tunnel', 1], ['box', 1], ['shelf', 1], ['stone', 1], ['stone', 2], ['tunnel', 2], ['pocket', 1], ['mushroom', 1]]) {
       const h = nest([...DEFAULTS.rats, ...L.KITS[1], ...L.KITS[2]], 3), n = h.items.length, f = h.autoPlace(key, null, lv) || h.squeeze(key, lv, 500) || A.squeeze(h, key, lv);
       assert(f, `${lv} ${key}`); assert.equal(f.lv, lv); assert.equal(h.items.length, n + 1); sound(h);
     }

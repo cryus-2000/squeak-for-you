@@ -4,8 +4,8 @@ import { KITS } from '../home/levels.js';
 
 const { abs, max, min, random, round, PI, hypot } = Math;
 // 高的靠后墙和左墙，不挡视线；矮的放前面和中间
-const TALL = { house: 1, wheel: 1, hammock: 1, shelf: 1.2, box: 0.7, tunnel: 0.35, millet: 0.4 };
-const ORDER = ['house', 'shelf', 'wheel', 'hammock', 'box', 'dig', 'peas', 'sand', 'tunnel', 'bed', 'bowl', 'bottle', 'stone', 'chew', 'millet', 'lantern'];
+const TALL = { house: 1, wheel: 1, hammock: 1, shelf: 1.2, box: 0.7, mushroom: 0.9, teapot: 0.8, pocket: 0.5, tunnel: 0.35, millet: 0.4, bridge: 0.5, cart: 0.4 };
+const ORDER = ['house', 'shelf', 'wheel', 'hammock', 'mushroom', 'teapot', 'box', 'pocket', 'dig', 'peas', 'sand', 'bridge', 'tunnel', 'bed', 'rug', 'bowl', 'bottle', 'stone', 'cart', 'chew', 'millet', 'flower', 'lantern'];
 
 // 默认的镜头从哪边看过来（竖屏时转过去一些）。跑轮的开口要冲着看的人，不然只看得见轮子背面
 const facing = (home) => (home.lvs > 1 ? 0.34 : 0.42 + (innerWidth / innerHeight < 0.85 ? 0.95 : 0));
@@ -91,7 +91,7 @@ function lay(home, { fresh = true, budget = 650, stay = null, all: every = false
         if (n > 20) step = 5;
       }
       if (!ok) { home.items.pop(); out.push(f); if (f.def.keep || every) return null; }
-      if (performance.now() - began > budget * 2) return null;
+      if (performance.now() - began > budget * (stay || best ? 2 : 5)) return null; // 机器慢、一种都还没摆成的时候多等一会儿，不然会说摆不下
     }
     return { cost: cost + out.length * 100, out, places: home.on(lv).map((f) => [f, f.x, f.z, f.r]) };
   };
@@ -99,7 +99,7 @@ function lay(home, { fresh = true, budget = 650, stay = null, all: every = false
   const fit = home.data.solo ? home.unit / 0.9 : 1;
   const preset = lv ? KITS[lv] : DEFAULTS[home.data.solo ? 'hamster' : 'rats'].map((p) => ({ ...p, x: round(p.x * fit * 4) / 4, z: round(p.z * fit * 4) / 4 }));
   if (!fresh) best = attempt(0, preset);
-  for (let n = 0; n < 40 && performance.now() - began < budget; n++) {
+  for (let n = 0; n < 40 && performance.now() - began < budget * (stay || best || n > 5 ? 1 : 4); n++) {
     const t = attempt(1.2 + n * 0.25);
     if (t && (!best || t.cost < best.cost || (t.out.length < best.out.length))) best = t;
     if (best && !best.out.length && (n >= 5 || stay)) break;
@@ -118,5 +118,5 @@ function lay(home, { fresh = true, budget = 650, stay = null, all: every = false
   for (const f of best.out) home.remove(f);
   home.refresh();
   home.mark();
-  return { out: best.out.map((f) => f.key), ms: performance.now() - began };
+  return { out: best.out.map((f) => f.key), left: best.out, ms: performance.now() - began };
 }

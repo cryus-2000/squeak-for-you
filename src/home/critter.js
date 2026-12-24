@@ -12,6 +12,12 @@ import { clamp, ease, range, wrap } from './util.js';
 import { acts } from './acts.js';
 import { social } from './social.js';
 import { newcomer } from './parcel.js';
+import { hoarder } from './hoard.js';
+import { leaning } from './lean.js';
+import { handled } from './carry.js';
+import { idleActs } from './idle.js';
+import { player } from './film.js';
+import { walker } from './ways.js';
 
 const { hypot, atan2, sin, cos, min, max, random, PI, abs } = Math;
 export { TREATS, treatMesh } from './treats.js';
@@ -50,7 +56,7 @@ export class Critter {
   // 能被叫去一起玩的：站在地上、没在忙，也没有谁正走过来找它
   get free() { return !this.held && this.ready && !(this.fresh > this.home.time); }
   freeFor(o) { return (!this.held || this.held === o) && this.ready && (!(this.fresh > this.home.time) || o.doing === 'meet'); } // 刚来的那只先留给排着队来闻它的
-  get ready() { return !this.fond && this.bound === null && this.onFloor && this.mode === 'still' && !this.slot && !this.asleep && !this.duet && !this.queue && !this.prop && this.doing !== 'stroked' && this.rig.group.visible; }
+  get ready() { return !this.cast && !this.fond && this.bound === null && this.onFloor && this.mode === 'still' && !this.slot && !this.asleep && !this.duet && !this.queue && !this.prop && this.doing !== 'stroked' && this.rig.group.visible; }
   get energy() { return this.need.energy; }
   get hunger() { return 1 - this.need.food; }
   get thirst() { return 1 - this.need.water; }
@@ -62,7 +68,7 @@ export class Critter {
   // 换事情做之前把手脚收好
   tidy() {
     if ((this.reachOut || this.backing) && this.slot?.s.reach) this.graze = { f: this.slot.f, max: 9 }; // 脑袋还在碗上就被叫走，慢慢让开
-    const a = this.action; a.mouth = a.paw = a.earTo = a.belt = a.surface = null; a.sniff = undefined; a.fold = a.kick = a.air = 0; a.boggle = false; this.jam = 0; this.backing = false; this.dodge = null; this.seeking = null; this.unbend = 0;
+    const a = this.action; a.mouth = a.paw = a.hind = a.earTo = a.belt = a.surface = null; a.steep = 0; a.sniff = undefined; a.fold = a.kick = a.air = 0; a.boggle = false; this.jam = 0; this.backing = false; this.dodge = null; this.giving = this.heading = this.claim = null; this.yielding = this.trekking = false; this.gave = 0; this.seeking = null; this.unbend = 0;
     this.shutTo = undefined; this.lookAt = null; this.bendTo = 0; this.rollTo = 0; this.pitchTo = 0; this.rig.bob = 0; this.rig.tilt = 0; this.rig.load = 0; this.reachOut = this.leanOn = false; this.pillow = this.pal = this.nestle = null; this.speed = 0; this.duet = null; this.buddy = null; this.guest = null;
     if (this.rig.roll > PI) this.rig.roll -= PI * 2; if (this.rig.roll < -PI) this.rig.roll += PI * 2;
     if (this.prop) { const t = this.prop.userData.treat; if (t && !this.inside) { const m = this.rig.mouthPoint(); this.home.lay(t, m.x, m.z, m.y, this.lv); } this.drop(); }
@@ -70,20 +76,22 @@ export class Critter {
 
   // 身子在地上的投影：五个圆，跟着真实的骨头走
   circles() { return this.balls; }
-  trace() { for (const b of this.balls) { skin(this.rig, 0, this.pet.body.spineY, b.at, V); b.x = V.x; b.z = this.lean ? min(V.z, this.lean.z - b.r) : V.z; } } // 探到栏杆外面的脑袋不算撞着护栏
+  trace() { for (const b of this.balls) { skin(this.rig, 0, this.pet.body.spineY, b.at, V); b.x = V.x; b.z = V.z; const g = this.lean; if (g) { const o = min(0, -0.02 - b.r - this.aheadOf(g.W, V)); b.x += g.n.x * o; b.z += g.n.z * o; } } } // 探到栏杆外面的脑袋不算撞着护栏
 
   // —— 每帧 ——
   update(dt) {
     const n = this.need, rig = this.rig, hard = this.pace > 1.8 * this.k ? 1 : 0;
     n.energy = this.asleep ? min(1, n.energy + dt / 70) : max(0, n.energy - dt * (hard ? 1 / 100 : 1 / 280));
     const far = this.home.lvs > 1 ? 0.6 : 1; n.food = max(0, n.food - (far * dt) / 300); n.water = max(0, n.water - (far * dt) / 260); /* 粮和水都在一楼，楼高了就耐一点，不然老在路上跑 */ n.fun = max(0, n.fun - dt / 150);
-    const a = this.action; a.boggle = false; a.lean = a.sink = a.deep = a.paw2 = a.flick = a.shake = a.meek = a.poise = 0; this.dt = dt; this.lived += dt;
+    const a = this.action; a.boggle = false; a.lean = a.sink = a.deep = a.paw2 = a.flick = a.shake = a.meek = a.poise = a.trail = 0; this.dt = dt; this.lived += dt;
     if (this.queue && !this.busy) this.swap(this.queue);
     if (this.script.next(dt).done) { this.halt(); this.tidy(); this.script = this.live(); }
-    if (this.leanOn && this.rest2) this.paws(...this.rest2);
+    if (this.leanOn && this.rest2) { // 够得着了先搭一只，另一只慢一点跟上
+      const r = this.rest2; r.first ??= random() < 0.5 ? 0 : 1; this.paws(...r); const p = this.action.paw; if (p[r.first] || r.t) r.t = (r.t || 0) + dt; if (!(r.t > 0.17)) p[1 - r.first] = null;
+    }
     if (this.pillow && (this.pillow.lv !== this.lv || hypot(this.pillow.c.x - this.c.x, this.pillow.c.z - this.c.z) > 2.4)) { this.pillow = null; this.action.mouth = null; this.reachOut = false; } // 枕着的那只醒来走远了，不追着它挪
     if (this.pillow?.asleep) { this.action.mouth = this.chinOn(this.pillow, 0.13); this.reachOut = true; }
-    if (this.lean) a.poise = this.lean.w;
+    if (this.lean && this.lean.dir !== -1) a.poise = this.lean.w;
     this.action.shut = this.shutTo; this.melt(dt);
     this.pose(dt);
   }
@@ -219,19 +227,22 @@ export class Critter {
     if (this.asleep) { if (this.fond) { y = this.fond.lean * 0.3 * this.fond.w; p = 0.13 * this.fond.w; } }
     else if (this.turning) y = clamp(this.turning, -0.8, 0.8); // 先转头，身子再跟
     else if (this.mode === 'track' && !this.sitting) { const a = this.at(min(this.len[this.len.length - 1], this.s + 0.55 * this.k)); this.at(this.s); y = clamp(wrap(atan2(a[0] + this.off.x - this.shown[4].x, a[2] + this.off.z - this.shown[4].z) - rig.yaw), -0.5, 0.5); if (hypot(a[0] + this.off.x - this.shown[4].x, a[2] + this.off.z - this.shown[4].z) < 0.2 * this.k) y = 0; }
-    else if (t) { y = wrap(atan2(t.x - g.x, t.z - g.z) - rig.yaw); if (abs(y) > 2.3) y = 0; y = clamp(y, -0.85, 0.85); p = this.gaze ? clamp(atan2((t.y ?? this.y0 + 0.4) - g.y, hypot(t.x - g.x, t.z - g.z)), this.lean ? (this.lean.up === 'rail' ? -0.4 : -0.16) : -0.95, this.lean ? 0.3 : 0.85) - rig.pose.head : clamp(((t.y ?? this.y0 + 0.4) - g.y) * 0.35, -0.35, 0.5); }
+    else if (t) { y = wrap(atan2(t.x - g.x, t.z - g.z) - rig.yaw); if (abs(y) > 2.3) y = 0; y = clamp(y, -0.85, 0.85); p = this.gaze ? clamp(atan2((t.y ?? this.y0 + 0.4) - g.y, hypot(t.x - g.x, t.z - g.z)), this.lean ? (this.lean.kind === 'rail' ? -0.4 : this.lean.kind === 'tiptoe' ? -0.16 : 0.3) : -0.95, this.lean ? (this.lean.kind === 'glass' ? 1.05 : 0.3) : 0.85) - rig.pose.head : clamp(((t.y ?? this.y0 + 0.4) - g.y) * 0.35, -0.35, 0.5); }
     else if (this.mode === 'still' && this.pace < 0.2 && rig.goal.hands !== 'mouth' && !this.action.mouth) y = sin(rig.time * 0.7) * 0.25;
+    if (this.action.hang) { p = min(p, 0.06); y = clamp(y, -0.5, 0.5); } // 仰得太厉害，耳朵会压进布里
     rig.lookYaw += (y - rig.lookYaw) * min(1, dt * (this.turning ? 11 : 5)); rig.lookPitch += (p - rig.lookPitch) * min(1, dt * 5);
     this.action.earTo = hear || this.earsTo || null;
   }
   hear(x, z, y = 0.8, delay = 0, hold = 1.6) { this.heard = { x, y: y + this.y0, z, on: hold, t: hold + delay }; }
 
   tailFloor(x, z, y) {
+    if (this.action.hang) return this.home.under(x, z, y + 0.3) + 0.02;
     const w = this.mode === 'wheel' || this.perched ? this.wheeling : null;
     if (w) { const R = w.R * this.home.unit, d = (x - this.c.x) * sin(this.h) + (z - this.c.z) * cos(this.h); return this.c.y + R - Math.sqrt(max(0.01, R * R - d * d)); }
     if (this.over && max(x - this.home.size[0] / 2, z - this.home.size[1] / 2) > 0) return this.over.y; // 还在围栏外面
-    if (this.home.lvs > 1) { const L = this.link?.L || this.wake; return L ? underfoot(L.i, x, z, y, 'tail') : this.lv ? this.y0 + 0.008 : underfoot(0, min(x, 7.5), z, 0, 'tail'); }
-    return floorHeight(x, z) - 0.03; // 家具的面在 home.tailPush 里挡
+    const deep = this.home.deep && !this.lv && !this.link && !this.wake ? 0.026 : 0; // 高一点的垫料里，尾巴搁在面上，别陷进去
+    if (this.home.lvs > 1) { const L = this.link?.L || this.wake; return L ? underfoot(L.i, x, z, y, 'tail') : this.lv ? this.y0 + 0.008 : underfoot(0, min(x, 7.5), z, 0, 'tail') + deep; }
+    return floorHeight(x, z) - 0.03 + deep; // 家具的面在 home.tailPush 里挡
   }
 
   // —— 基本动作 ——
@@ -287,7 +298,7 @@ export class Critter {
       const m = min(1, step / (p.l || 1)); c.x += p.x * m; c.z += p.z * m; this.h += dh * q; this.bend += db * q; return q;
     }
   }
-  *faceTo(p) { yield* this.face(atan2(p.x - this.c.x, p.z - this.c.z)); }
+  *faceTo(p, quick) { yield* this.face(atan2(p.x - this.c.x, p.z - this.c.z), quick); }
   begin(points, tall) { // tall：路有高有低，按真正走的长度算
     const g = this.ground; this.lineUp();
     const back = { x: 2 * g[0].x - g[1].x, y: g[0].y, z: 2 * g[0].z - g[1].z };
@@ -303,7 +314,7 @@ export class Critter {
     const end = this.len[this.len.length - 1]; let stuck = 0, mark = this.s, idle = 0;
     while (this.s < end - 0.01) {
       const dt = yield; let v = speed * min(1, max(0.22, (end - this.s) / (0.5 * this.k)));
-      if (give() && this.blocked()) { v = 0; stuck += dt; if (stuck > 0.9 + this.index * 0.13) { this.halt(); return false; } } else stuck = max(0, stuck - dt);
+      if (give() && this.blocked()) { v = 0; stuck += dt; if (stuck > (this.cast ? 0.4 : 0.9 + this.index * 0.13)) { this.halt(); return false; } } else stuck = max(0, stuck - dt);
       this.speed += (v - this.speed) * min(1, dt * (v ? 6 : 16));
       this.s = min(end, this.s + this.speed * dt);
       if (until?.()) { this.halt(); return true; }
@@ -323,23 +334,29 @@ export class Critter {
   // lv：要去的楼层，不说就是这一层
   *goTo(x, z, { speed = 1.25, until, near = 0, tries = 6, rush = false, lv = this.lv } = {}) {
     if (lv !== this.lv && !(yield* this.travel(lv, { speed, until }, { x, z }))) return false;
+    const was = this.heading; this.heading = { x, z }; try { return yield* this.wend(x, z, { speed, until, near, tries, rush }); } finally { this.heading = was; this.claim = null; } // heading：正往哪儿去，迎面的要看
+  }
+  *wend(x, z, { speed, until, near, tries, rush }) {
+    let holds = 0;
     speed *= this.k * (this.pet.tempo || 1);
     for (let n = 0; n < tries; n++) {
-      if (hypot(x - this.c.x, z - this.c.z) < 0.25 + near) return true;
+      if (hypot(x - this.c.x, z - this.c.z) < 0.25 + near) return true; if (this.giving && !this.trekking) yield* this.giveTo(until);
       const others = this.home.pets.filter((o) => o !== this && o !== this.guest && o.stands(this.lv) && (n || rush || o.mode === 'still')).flatMap((o) => o.circles().map((c) => ({ x: c.x, z: c.z, r: c.r * 0.95 })));
       let p = this.nav.path(this.c, { x, z }, this.r + 0.06, others);
       if (!p && n > (rush ? 0 : 1)) p = this.nav.path(this.c, { x, z }, this.r + 0.06);
+      if (p && this.home.lvs > 1 && !rush && !this.cast) { const g = this.gorge(p), o = g && this.oncoming(g); if (o && holds++ < 3) { yield* this.holdBack(g, o, speed, until); n--; if (until?.()) return true; continue; } this.claim = g; } // 前面是只容一只过的窄道，对面有来的：先在外头等
       if (!p || p.length < 2) { yield* this.wait(rush ? 0.12 : range(0.4, 1.1)); if (until?.()) return true; continue; }
       const { h, rest } = this.ahead(p);
       this.rig.setPose('stand', 8);
       if (abs(wrap(h - this.h)) > 0.35 || rest.length < 2) yield* this.face(h, rush ? 1.7 : 1);
+      if (until?.()) return true; // 转身的工夫已经不用去了
       // 夹在窄缝里转不过来：不拧着身子走，先顺着缝走到宽敞点的地方
       if (n < 4 && abs(wrap(h - this.h)) > 0.9) { yield* this.edge(h); continue; }
       if (this.home.lvs > 1 && abs(wrap(h - this.h)) > 1.2) return false; // 怎么都转不过来，不去了
       // 起头的点要是落在脑袋后面，丢掉它：不然身子会对折着走
       const hx = this.c.x + sin(this.h) * this.front, hz = this.c.z + cos(this.h) * this.front, off = (q) => abs(wrap(atan2(q.x - hx, q.z - hz) - this.h)); while (rest.length > 1 && off(rest[0]) > 1.2) rest.shift();
       if (!rest.length || (off(rest[0]) > 1.6 && hypot(rest[0].x - hx, rest[0].z - hz) < 0.6 * this.k)) return true;
-      if (yield* this.run(rest, speed, { until })) return true;
+      const ok = yield* this.run(rest, speed, { until: () => this.giving || until?.() }); if (this.giving && !this.trekking && !until?.()) { if (this.gave < 4) n--; continue; } if (ok) return true; // 有谁请我让一让：让完了接着走
       yield* this.wait(rush ? 0.05 : range(0.1, 0.6));
     }
     return false;
@@ -350,7 +367,7 @@ export class Critter {
     for (let d = 0.2; d < 3.4 && !to; d += 0.2) for (const s of [d, -d]) { const x = this.c.x + sx * s * k, z = this.c.z + sz * s * k; if ([0, 0.5, 1].every((q) => { const o = this.fit(x, z, this.h + wrap(h - this.h) * q, 0); return o.left < 0.02 && o.l < 0.3; })) { to = s * k; break; } }
     if (!to) return yield* this.wait(0.4);
     const lead = to > 0 ? this.front + 0.4 * k : -this.rump - 0.3 * k;
-    for (let t = 0, v = 0; abs(to) > 0.02 && t < 5;) {
+    for (let t = 0, v = 0; abs(to) > 0.02 && t < (this.cast ? 1.5 : 5);) {
       const dt = yield; t += dt; v = this.home.clearOf(this, this.c.x + sx * lead, this.c.z + sz * lead) ? min(v + 3 * dt, (to > 0 ? 1.1 : 0.75) * k) : 0;
       const m = Math.sign(to) * min(abs(to), v * dt); to -= m; this.c.x += sx * m; this.c.z += sz * m;
     }
@@ -393,7 +410,7 @@ export class Critter {
     return here.length && (this.home.time < this.climbAt || random() < 0.6) ? here : [...here, ...far];
   }
   spots(act, filter) {
-    return this.home.items.flatMap((f) => f.spots.filter((s) => s.act === act && (!filter || filter(f))).flatMap((s) => (s.seats || [[0, 0, 0, 0]]).map((seat, i) => ({ f, s, seat, i }))))
+    return (this.only ? [this.only] : this.home.items).flatMap((f) => f.spots.filter((s) => (s.act === act || s.also === act) && (!filter || filter(f))).flatMap((s) => (s.seats || [[0, 0, 0, 0]]).map((seat, i) => ({ f, s, seat, i }))))
       .filter(({ f, s, i }) => !s.taken[i] && this.home.usable(f, s) && !(s.act === 'sleep' && s.inside && this.home.data.solo && i > 0));
   }
   path(f, list) { const u = this.home.unit, b = yOf(f.lv); return list.map(([x, y, z]) => ({ ...toWorld(f, u, x, z), y: y * u + b })); }
@@ -449,11 +466,11 @@ export class Critter {
     this.halt();
     const slot = this.inside;
     if (!slot) { this.release(); this.bendTo = 0; return; }
-    const { f, s, i } = slot, u = this.home.unit, from = toWorld(f, u, ...s.from);
+    const { f, s, i } = slot, u = this.home.unit, gate = s.to || s.from, from = toWorld(f, u, ...gate); // 小桥从另一头下
     for (let t = 0; s.door && s.door !== this && t < 9;) t += yield;
     s.door = this; this.bendTo = this.bend;
     // 门口、再往前半个身子有人挡着就等一下，老不走就请它让让
-    const a0 = toWorld(f, u, s.from[0] * 1.35, s.from[1] * 1.35), room = [from, { x: from.x + clamp(a0.x - from.x, -0.6, 0.6) * this.k, z: from.z + clamp(a0.z - from.z, -0.6, 0.6) * this.k }]; yield* this.clearAhead(room, 5, from);
+    const a0 = toWorld(f, u, gate[0] * 1.35, gate[1] * 1.35), room = [from, { x: from.x + clamp(a0.x - from.x, -0.6, 0.6) * this.k, z: from.z + clamp(a0.z - from.z, -0.6, 0.6) * this.k }]; yield* this.clearAhead(room, 5, from);
     this.rig.setPose('stand', 6); this.busy = true;
     const way = s.ways?.[i];
     if (way) {
@@ -492,7 +509,7 @@ export class Critter {
     if (!this.inside && random() < 0.5) { this.rig.setPose('stretch', 4.5); this.shutTo = 0.7; yield* this.wait(0.7); this.shutTo = undefined; this.rig.setPose('stand', 5); yield* this.wait(0.25); }
   }
   // 打断手里的事，先从窝里出来再说
-  interrupt(gen, name) { const self = this; this.next = name; this.queue = (function* () { if (name) self.doing = name; if (self.lean) yield* self.getDown(); if (self.asleep) yield* self.rouse(); if (self.inside) yield* self.leave(); else self.release(); yield* gen; })(); }
+  interrupt(gen, name) { if (this.cast) return; const self = this; this.next = name; this.queue = (function* () { if (name) self.doing = name; if (self.lean) yield* self.climbOff(); if (self.asleep) yield* self.rouse(); if (self.inside) yield* self.leave(); else self.release(); yield* gen; })(); }
   // 家具被搬走了：抱到空地上
   evict(lv = this.lv) {
     this.home.evicted = (this.home.evicted || 0) + 1; this.lv = min(lv, this.home.lvs - 1);
@@ -501,5 +518,6 @@ export class Critter {
     this.put(q.x, q.z, random() * 6); this.rig.tailReady = false; this.rig.feet.forEach((f) => (f.ready = false)); this.pose(1 / 60); this.script = this.setDown();
   }
 }
-Object.assign(Critter.prototype, acts, social, newcomer);
+Object.assign(Critter.prototype, acts, social, newcomer, hoarder, leaning, idleActs, player); Object.defineProperties(Critter.prototype, Object.getOwnPropertyDescriptors(walker));
 for (const k in climber) Critter.prototype[k] = climber[k];
+Object.defineProperties(Critter.prototype, Object.getOwnPropertyDescriptors(handled));

@@ -1,28 +1,35 @@
 // 纯数据：能买的东西。家具的 name / cost / only 必须和 src/home/furniture.js 的 CATALOG 一致（test/sim.test.cjs 会比对）。
 // kind: furniture 家具 | treat 零食 | bedding 垫料款式 | decor 特写画面的布置
-// level: 那个家的交情到几级才买得到；max: 一个家最多摆几个（rats: 大鼠家另算）；more: 大鼠家每多一层楼多放一个；sleep: 睡位
+// level: 那个家的交情到几级才买得到；max: 一个家最多摆几个（rats: 大鼠家另算）；more: 大鼠家每多一层楼多放一个；sleep: 睡位；cat: 货架上归哪一类，不写就看 tags（见 styles.js）
 export const GOODS = [
   { key: 'house', name: '小木屋', cost: 0, tags: ['hide', 'sleep'], sleep: 2, level: 0, max: 2, more: true },
   { key: 'bed', name: '绒布圆窝', cost: 0, tags: ['sleep'], sleep: 1, level: 0, max: 2, more: true },
   { key: 'bowl', name: '粮碗', cost: 0, tags: ['food'], level: 0, max: 1, keep: true },
   { key: 'bottle', name: '水壶', cost: 0, tags: ['water'], level: 0, max: 1, rats: 2, keep: true },
   { key: 'wheel', name: '静音跑轮', cost: 0, tags: ['run'], level: 0, max: 1 },
-  { key: 'tunnel', name: '软木隧道', cost: 0, tags: ['hide'], level: 0, max: 2, more: true },
-  { key: 'hammock', name: '格子吊床', cost: 0, only: 'rats', tags: ['sleep', 'climb'], sleep: 2, level: 0, max: 2, more: true },
+  { key: 'tunnel', name: '隧道', cost: 0, tags: ['hide'], level: 0, max: 2, more: true },
+  { key: 'hammock', name: '吊床', cost: 0, only: 'rats', tags: ['sleep', 'climb'], sleep: 2, level: 0, max: 2, more: true },
   { key: 'sand', name: '浴沙盆', cost: 0, only: 'hamster', tags: ['bath'], level: 0, max: 1 },
   { key: 'dig', name: '挖挖盆', cost: 6, tags: ['dig'], level: 2, max: 1 },
   { key: 'shelf', name: '瞭望台', cost: 10, only: 'rats', tags: ['climb'], level: 3, max: 1 },
-  { key: 'box', name: '快递纸箱', cost: 3, tags: ['hide', 'chew'], level: 0, max: 2, more: true },
+  { key: 'box', name: '纸箱', cost: 3, tags: ['hide', 'chew'], level: 0, max: 2, more: true },
+  { key: 'pocket', name: '绒布洞窝', cost: 5, only: 'rats', tags: ['hide', 'sleep'], sleep: 1, level: 1, max: 1, more: true },
+  { key: 'mushroom', name: '蘑菇小屋', cost: 8, tags: ['hide', 'sleep'], sleep: 1, level: 0, max: 1, more: true },
+  { key: 'teapot', name: '茶壶屋', cost: 8, only: 'hamster', tags: ['hide', 'sleep'], sleep: 1, level: 1, max: 1 },
   { key: 'chew', name: '苹果枝', cost: 2, tags: ['chew'], level: 0, max: 2 },
   { key: 'peas', name: '捞豌豆水盆', cost: 8, only: 'rats', tags: ['forage'], level: 2, max: 1 },
   { key: 'millet', name: '谷穗盆栽', cost: 4, tags: ['forage'], level: 1, max: 2 },
   { key: 'stone', name: '乘凉石板', cost: 3, tags: ['cool'], level: 1, max: 1, more: true },
   { key: 'lantern', name: '小夜灯', cost: 5, tags: ['light'], level: 0, max: 2, more: true },
+  { key: 'bridge', name: '小木桥', cost: 8, tags: ['climb'], level: 1, max: 1, more: true },
+  { key: 'cart', name: '干花小推车', cost: 6, tags: ['forage'], cat: 'deco', level: 1, max: 1 },
+  { key: 'rug', name: '小地毯', cost: 3, tags: ['rest'], level: 0, max: 2, more: true },
+  { key: 'flower', name: '小花盆', cost: 3, tags: ['forage'], cat: 'deco', level: 0, max: 2, more: true },
 ].map((g) => ({ kind: 'furniture', only: undefined, sleep: 0, ...g }));
 
-// 瓜子随便撒；别的零食按小包买，一包 pack 份
+// 葵花籽随便撒，和攒来换东西的瓜子是两回事；别的零食按小包买，一包 pack 份
 export const SNACKS = [
-  { key: 'seed', name: '瓜子', cost: 0, pack: Infinity, level: 0 },
+  { key: 'seed', name: '葵花籽', cost: 0, pack: Infinity, level: 0 },
   { key: 'corn', name: '玉米粒', cost: 2, pack: 10, level: 0 },
   { key: 'berry', name: '蓝莓', cost: 3, pack: 10, level: 0 },
   { key: 'yogurt', name: '酸奶溶豆', cost: 3, pack: 8, level: 1 },
@@ -63,7 +70,7 @@ export const most = (g, solo, floors = 1) => (solo ? g.max : (g.rats || g.max) +
 export const GIFTS = [
   { key: 'button', name: '一颗纽扣', from: [5, 8, 1], text: '四个眼，边上有牙印。不知道是哪件衣服上的。' },
   { key: 'yarn', name: '一小截毛线', from: [6, 4], text: '奶茶色的，打了个死结。已经替它收好了，线头不能留在窝里。' },
-  { key: 'shell', name: '半个瓜子壳', from: [1, 9, 3], text: '仁已经吃掉了，壳给你。' },
+  { key: 'shell', name: '半个葵花籽壳', from: [1, 9, 3], text: '仁已经吃掉了，壳给你。' },
   { key: 'seashell', name: '一片贝壳', from: [10, 7, 9], text: '薄薄一片，对着灯看是粉的。' },
   { key: 'bell', name: '小铃铛', from: [3, 8], text: '不响了，里面的珠子早就掉了。' },
   { key: 'cap', name: '一个笔帽', from: [0, 8, 2], text: '蓝色圆珠笔的。笔你可能找了很久。' },
@@ -82,4 +89,6 @@ export const GIFTS = [
 ];
 
 // 常见体重（克）。大鼠里黑豆、芋圆是绝育过的公鼠，其余是母鼠，栗子是迷你鼠
+// 最馋哪样
+export const FAVOURITE = ['berry', 'yogurt', 'yogurt', 'seed', 'berry', 'yogurt', 'corn', 'berry', 'corn', 'seed', 'seed', 'seed'];
 export const WEIGHTS = [330, 315, 545, 165, 290, 300, 505, 310, 280, 138, 42, 40];

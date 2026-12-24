@@ -1,28 +1,32 @@
 // 围栏、垫料、桌面和光
 import {
-  AmbientLight, BoxGeometry, BufferGeometry, CanvasTexture, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, Group, HemisphereLight, InstancedMesh,
+  BoxGeometry, BufferGeometry, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, Group, HemisphereLight, InstancedMesh,
   MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, Quaternion, Shape, ShapeGeometry, Vector3,
 } from 'three';
-import { fuse } from './furniture.js';
+import { fuse, materials } from './furniture.js';
 import { createHouse } from './house.js';
-import { bedding, reseed, rnd, wood } from './textures.js';
+import { createLitter } from './litter.js';
+import { createLooks, dyed } from './looks.js';
+import { airy } from './sway.js';
+import { createParlour } from './parlour.js';
+import { canvas, gingham, reseed, rnd, wood } from './textures.js';
 
+const { max } = Math, CLEAR = { grey: 0, snow: 0, rain: 0, gold: 0, low: 0 };
 export function floorHeight(x, z) { return 0.018 * Math.sin(x * 2.1 + z) * Math.cos(z * 2.7 - x * 0.6); }
 
-export function createRoom(scene, home, lite) {
+export function createRoom(scene, home, lite, renderer) {
   reseed(home.key.length * 991 + 7);
   const [W, D] = home.size, group = new Group(), flat = new Group(); // flat：只有一层时才有的那几面矮墙
   scene.add(group); group.add(flat);
   const std = (o) => new MeshStandardMaterial({ roughness: 0.8, ...o });
   // 桌面
-  const table = new Mesh(new PlaneGeometry(139.09, 116.67), std({ map: wood('#8f5f38', '#3f2110', [17, 15], 5), roughness: 0.62 }));
-  table.rotation.x = -Math.PI / 2; table.position.y = -0.5; table.receiveShadow = true; group.add(table);
+  const parlour = createParlour(), table = parlour.desk(std({ map: wood('#8f5f38', '#3f2110', [17, 15], 5), roughness: 0.62 }), -D / 2 - 4.4); group.add(table); // 桌子后沿露一点出来，再往后是屋里的地板
   // 垫料
   const g = new PlaneGeometry(W, D, Math.round(W * 6), Math.round(D * 6)); g.rotateX(-Math.PI / 2);
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, floorHeight(x, z) - 0.03 + 0.012 * Math.sin(x * 11) * Math.sin(z * 13)); }
   g.computeVertexNormals();
-  const floorMat = std({ map: bedding([W / 4.2, D / 4.2]), roughness: 1 });
+  const floorMat = std({ roughness: 1 }); // 贴图和碎料的样子归 litter.js
   const floor = new Mesh(g, floorMat); floor.receiveShadow = true; group.add(floor);
   // 散落的刨花
   const n = lite ? 900 : 2600, curl = new BufferGeometry(), cp = [], ci = [];
@@ -37,22 +41,20 @@ export function createRoom(scene, home, lite) {
   }
   shavings.receiveShadow = true; group.add(shavings);
   // 木框 + 两面亚克力（朝镜头的两边矮而透明）
-  const frame = std({ map: wood('#d9ae76', '#8d5a2c', [4, 1], 1) }), panel = std({ map: wood('#e2bd88', '#a06c3a', [2.5, 1], 3) });
-  const glass = new MeshPhysicalMaterial({ color: 0xf2fbfa, roughness: 0.05, transparent: true, opacity: 0.12, depthWrite: false, side: DoubleSide });
+  const frame = dyed({}, wood('#d3a376', '#8a5636', [1, 1], 1), [4, 1]), panel = dyed({}, wood('#ddb48a', '#9b6745', [1, 1], 3), [0.466, home.solo ? 1.36 : 1.02]);
+  const glass = new MeshPhysicalMaterial({ color: 0xf2fbfa, roughness: 0.05, transparent: true, opacity: 0.12, depthWrite: false, forceSinglePass: true, side: DoubleSide });
   const box = (w, h, d, mat, x, y, z, to = group) => { const b = new Mesh(new BoxGeometry(w, h, d), mat); b.position.set(x, y, z); b.castShadow = !mat.transparent; b.receiveShadow = true; to.add(b); return b; };
   const T = 0.16, H = home.solo ? 2.1 : 2.8;
   box(W + 2 * T, 0.42, D + 2 * T, frame, 0, -0.3, 0);
-  box(W + 2 * T, H, T, panel, 0, H / 2 - 0.1, -D / 2 - T / 2, flat); box(T, H, D, panel, -W / 2 - T / 2, H / 2 - 0.1, 0, flat);
+  for (const b of [box(W + 2 * T, H, T, panel, 0, H / 2 - 0.1, -D / 2 - T / 2, flat), box(T, H, D, panel, -W / 2 - T / 2, H / 2 - 0.1, 0, flat)]) { const { width: w, depth: d } = b.geometry.parameters, uv = b.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * max(w, d) * 0.35, uv.getY(i) * H * 0.35); } // 按真实尺寸铺，墙上的图案才不会拉长
   box(W + 2 * T, 0.14, 0.26, frame, 0, H - 0.04, -D / 2 - T / 2, flat); box(0.26, 0.14, D + 2 * T, frame, -W / 2 - T / 2, H - 0.04, 0, flat);
   for (const [w, d, x, z] of [[W + 2 * T, T, 0, D / 2 + T / 2], [T, D + 2 * T, W / 2 + T / 2, 0]]) {
     const to = w > d ? group : flat; box(w, 0.42, d, frame, x, 0.04, z, to); const s = box(Math.max(0.05, w - (w > d ? 0.2 : 0.11)), 0.85, Math.max(0.05, d - (d > w ? 0.2 : 0.11)), glass, x, 0.66, z, to); s.receiveShadow = false; s.renderOrder = 5;
     box(w, 0.07, d, frame, x, 1.1, z, to);
   }
   for (const [x, z] of [[-1, 1], [1, 1], [1, -1]]) box(0.24, x > 0 && z > 0 ? 1.3 : H, 0.24, frame, x * (W / 2 + T / 2), (x > 0 && z > 0 ? 1.3 : H) / 2 - 0.12, z * (D / 2 + T / 2), x > 0 && z > 0 ? group : flat);
-  // 墙上的小三角旗
-  const flags = new Shape(); flags.moveTo(-0.2, 0); flags.lineTo(0.2, 0); flags.lineTo(0, -0.42);
-  const colors = [0xd98a72, 0xf0cf9a, 0x9db08a, 0xf3e6d2], count = Math.floor(W / 0.62), cloth = colors.map((c) => std({ color: c, side: DoubleSide, roughness: 1 }));
-  for (let i = 0; i < count; i++) { const f = new Mesh(new ShapeGeometry(flags), cloth[i % 4]); const t = (i + 0.5) / count; f.position.set((t - 0.5) * (W - 0.4), H - 0.32 - 0.32 * Math.sin(((t * 3) % 1) * Math.PI), -D / 2 + 0.04); flat.add(f); }
+  // 小三角旗的布（挂在哪儿见 looks.js）
+  const colors = [0xd98a72, 0xf0cf9a, 0x9db08a, 0xf3e6d2], cloth = colors.map((c) => std({ color: c, side: DoubleSide, roughness: 1 }));
 
   // 光：白天从左后方窗户斜进来，带树影
   const hemi = new HemisphereLight(0xfff4e2, 0xb58a62, 1), sun = new DirectionalLight(0xffe2b8, 3), fill = new DirectionalLight(0xfff0dd, 0.5);
@@ -61,30 +63,37 @@ export function createRoom(scene, home, lite) {
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.018; sun.shadow.radius = 3.2;
   fill.position.set(6, 5, 9); group.add(hemi, sun, sun.target, fill);
   const branch = new Group(), leafShape = new Shape(); leafShape.moveTo(0, 0); leafShape.quadraticCurveTo(0.34, 0.35, 0, 1); leafShape.quadraticCurveTo(-0.34, 0.35, 0, 0);
-  const leaf = new MeshBasicMaterial({ side: DoubleSide, colorWrite: false, depthWrite: false });
+  // 叶影淡掉不是一下子没：叶子上的小孔越来越大（alphaTest）。一直大于 0，着色器只有一份
+  const holes = canvas(32, 32, (g) => { for (let i = 0; i < 1024; i++) { const v = 20 + rnd() * 235; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(i % 32, i >> 5, 1, 1); } }), leaf = new MeshBasicMaterial({ side: DoubleSide, colorWrite: false, depthWrite: false, alphaMap: holes, alphaTest: 0.01 });
   for (let i = 0; i < 42; i++) { const l = new Mesh(new ShapeGeometry(leafShape), leaf); l.position.set((rnd() - 0.5) * 7, rnd() * 1.4, (rnd() - 0.5) * 3); l.rotation.set(rnd() * 3, rnd() * 3, rnd() * 6); l.scale.setScalar(0.55 + rnd() * 0.7); l.castShadow = true; branch.add(l); }
   branch.position.set(-6.4, 9.2, 0.2); group.add(branch);
   fuse(group);
-  let dim = null, house = null; const tint = new Color(1, 1, 1);
+  const curls = shavings.instanceMatrix.array.slice(), roofMat = dyed({}, materials().roof.map), drapeMat = dyed({ side: DoubleSide, roughness: 1 }, gingham('#fff4e2', '#d99a80'), [5, 5]);
+  let house = null; const amber = new Color(1, 0.43, 0.16), rose = new Color(1, 0.62, 0.45);
   const room = {
-    group, floor, sun, fill, branch, table, flat, shavings, frame, glass, cloth,
+    group, floor, sun, fill, branch, table, parlour, flat, shavings, frame, glass, cloth, roofMat, drapeMat, wire: std({ color: 0xb08a5a, roughness: 1 }), looks: null,
+    // 刨花收一收：垫子（door）和毯子（bare）底下的，免得戳出来
+    door: null, bare: null, air: 0, // air：这会儿风多大，见 ambient.js
+    sweep() { const v = new Vector3(), a = shavings.instanceMatrix.array; a.set(curls); if (room.door || room.bare) for (let i = 0; i < shavings.count; i++) { shavings.getMatrixAt(i, m); v.setFromMatrixPosition(m); if (room.door?.(v.x, v.z) || room.bare?.(v.x, v.z)) shavings.setMatrixAt(i, m.makeScale(0, 0, 0)); } shavings.instanceMatrix.needsUpdate = true; room.litter?.remap(); },
     // 楼房（见 house.js）。只有一层的时候什么都不建
     get house() { return house; },
     floors(n, how) { if (!house && n < 2) return 0; house ||= createHouse(scene, room, lite); return house.build(n, how); },
     ready() { return !!(house ||= createHouse(scene, room, lite)); }, // 趁空先把木纹和背后的房间画好，开楼层那一下就不卡
-    dispose() { house?.dispose(); },
-    // 换垫料：同一张贴图，换个底色
-    setBedding(b) { tint.set(b.tint).convertLinearToSRGB(); const m = Math.max(tint.r, tint.g, tint.b); tint.multiplyScalar(1 / m).lerp(new Color(1, 1, 1), b.key === 'aspen' ? 1 : 0.25); shavings.material.color.copy(tint); },
-    update(t, dt, night, dirt) {
-      const goal = night ? 1 : 0; dim = dim === null ? goal : MathUtils.damp(dim, goal, 3, dt);
-      const d = dim;
+    dispose() { room.looks.dispose(); house?.dispose(); parlour.dispose(); room.litter.dispose(); for (const q of [holes, roofMat, drapeMat, room.wire]) q.dispose(); },
+    setBedding(key, still) { room.litter.set(key, still); },
+    // d 0 白天 1 夜里，由窝里慢慢变；sky 见 sky.js：云、雪、雨、斜阳；lamps(u)：排在第几的灯亮到几成
+    update(t, dt, d, dirt, sky = CLEAR, lamps) {
       hemi.intensity = 0.8 - 0.33 * d; hemi.color.setRGB(1 - 0.35 * d, 0.95 - 0.3 * d, 0.87 - 0.02 * d); hemi.groundColor.setRGB(0.55 - 0.3 * d, 0.38 - 0.18 * d, 0.24 - 0.04 * d);
       sun.intensity = 2.45 - 1.6 * d; sun.color.setRGB(1 - 0.38 * d, 0.88 - 0.16 * d, 0.7 + 0.3 * d); fill.intensity = 0.3 - 0.2 * d;
-      branch.rotation.z = 0.03 * Math.sin(t * 0.6); branch.rotation.x = 0.05 * Math.sin(t * 0.43); branch.visible = d < 0.6;
-      floorMat.color.setRGB((1 - 0.16 * dirt) * tint.r, (1 - 0.22 * dirt) * tint.g, (1 - 0.32 * dirt) * tint.b);
-      house?.update(t, dt, d);
+      const g = sky.grey * (1 - d), e = sky.low, w = sky.gold * (1 - d) * (1 - e); sun.intensity *= 1 - 0.36 * g; sun.color.r *= 1 - 0.1 * g; sun.color.b *= 1 + 0.2 * g - 0.3 * w; sun.color.g *= 1 - 0.09 * w; hemi.intensity *= 1 + 0.1 * g; hemi.color.r *= 1 - 0.05 * g; hemi.color.b *= 1 + 0.05 * g; // 阴天影子淡、光冷一点；傍晚黄一点。鼠一直看得清
+      if (e) { sun.intensity += 0.9 * e; sun.color.lerp(amber, 0.95 * e); hemi.intensity *= 1 - 0.45 * e; hemi.color.lerp(rose, 0.8 * e); } // 片子里的傍晚：太阳快挨着地平线了，光是橘的。平时那一点斜阳就让给它，不染两遍
+      { const a = room.air; branch.rotation.z = (0.03 + 0.3 * a) * Math.sin(t * 0.6); branch.rotation.x = (0.05 + 0.4 * a) * Math.sin(t * 0.43); } { const k = (1 - MathUtils.smoothstep(d, 0.35, 0.6)) * (1 - MathUtils.smoothstep(sky.grey, 0.15, 0.5)); branch.visible = k > 0.01; leaf.alphaTest = 0.01 + 0.99 * (1 - k); }
+      parlour.update(sky, d, sky.t || 0); house?.update(t, dt, d, sky, lamps); room.looks.update(t, dt, d, lamps ? lamps(0.3) : d);
       return d;
     },
   };
+  room.litter = createLitter(room, home, lite);
+  for (const q of [...cloth, drapeMat, room.wire]) airy(q); // 挂着的会随风动
+  room.looks = createLooks({ scene, room, home, lite, renderer, ground: floorHeight }); for (const [k, q] of [['wall', panel], ['frame', frame], ['roof', roofMat], ['drape', drapeMat]]) room.looks.own(k, q); room.looks.mount(null);
   return room;
 }

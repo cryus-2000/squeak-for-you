@@ -22,6 +22,7 @@ export const social = {
   *accompany(d) {
     this.duet = d; this.buddy = d.a;
     try { while (d.on) { if (d.task) { const g = d.task; d.task = null; yield* g; } else yield; } } finally { d.on = false; }
+    if (d.next) { const g = d.next; d.next = null; this.duet = null; this.buddy = null; yield* g(); } // 顺顺当当演完了，还有后半段：接着演（这时候它还不算“有空”，别人叫不动，得它自己来）
   },
   *beat(t, d, each) { for (let q = 0; q < t && d.on;) { const dt = yield; q += dt; each?.(q, dt); } return d.on; },
   // 有同伴正走过来找：停下手里的事看着它过来；它不来了就算了。turn：整个身子也转过去迎
@@ -87,12 +88,15 @@ export const social = {
     this.status = '去找' + o.pet.name;
     const side = sign(sin(wrap(atan2(this.c.x - o.c.x, this.c.z - o.c.z) - o.h))) || 1, R = this.nose + o.r + 0.12;
     if (!(yield* this.approach(o, R, 1.2, [side, -side].flatMap((s) => [1.25, 1.6, 0.95].map((a) => o.h + s * a))))) return;
-    if (!(yield* this.groomTurn(o))) return;
-    // 礼尚往来
-    if (random() < 0.45 && o.free && dist(this, o) < R + 0.4) { this.status = '等着' + o.pet.name + '回礼'; o.interrupt(o.giveBack(this), 'groom'); this.rig.setPose('crouch', 4); this.doing = 'groom'; yield* this.wait(1.4); }
+    const back = random() < 0.45; // 礼尚往来
+    if (!(yield* this.groomTurn(o, back && (() => o.giveBack(this))))) return;
+    if (back) { this.status = '等着' + o.pet.name + '回礼'; this.rig.setPose('crouch', 4); this.doing = 'groom'; for (let t = 0; t < 2.5 && (t < 0.3 || o.doing === 'groom');) t += yield; }
   },
-  *giveBack(o) { if (!o.free) return; const side = sign(sin(wrap(atan2(this.c.x - o.c.x, this.c.z - o.c.z) - o.h))) || 1; if (yield* this.approach(o, this.nose + o.r + 0.12, 1.2, [1.3, 1.7, 0.9].map((a) => o.h + side * a))) yield* this.groomTurn(o); },
-  *groomTurn(o) {
+  *giveBack(o) {
+    for (let t = 0; !o.free && t < 0.4;) t += yield; if (!o.free || dist(this, o) > this.nose + o.nose + 1.2) return; this.doing = 'groom'; this.status = '要给' + o.pet.name + '舔回去';
+    const side = sign(sin(wrap(atan2(this.c.x - o.c.x, this.c.z - o.c.z) - o.h))) || 1; if (yield* this.approach(o, this.nose + o.r + 0.12, 1.2, [1.3, 1.7, 0.9].map((a) => o.h + side * a))) return yield* this.groomTurn(o);
+  },
+  *groomTurn(o, next) {
     return yield* this.together(o, 'groom', function* (o, d) {
       const s = sign(sin(wrap(atan2(this.c.x - o.c.x, this.c.z - o.c.z) - o.h))) || 1, J = o.J;
       this.status = '在给' + o.pet.name + '舔毛'; o.status = '被' + this.pet.name + '舔得眯起眼睛';
@@ -104,7 +108,7 @@ export const social = {
         const w = this.handsOn(o, z - 0.05, a * 1.25); this.paws(w[0], w[1]);
       });
       if (!d.on) return false; this.endNose(); this.action.paw = null; o.action.fold = 0; o.rig.tilt = 0; o.rig.bob = 0; o.shutTo = undefined;
-      this.tell('groom', { with: [o.index] }); this.need.fun = min(1, this.need.fun + 0.3); o.need.fun = min(1, o.need.fun + 0.3); return true;
+      this.tell('groom', { with: [o.index] }); this.need.fun = min(1, this.need.fun + 0.3); o.need.fun = min(1, o.need.fun + 0.3); if (next) d.next = next; return true;
     });
   },
   // 两只前爪搭在对方身上的落点（按自己的左右分）
@@ -117,6 +121,7 @@ export const social = {
   *play() {
     const o = this.nearest(this.mates((q) => q.need.energy > 0.15 && dist(q, this) < 9)); if (!o) return yield* this.popcorn();
     this.status = '找' + o.pet.name + '玩'; if (!(yield* this.approach(o, this.nose + o.nose + 0.45, 2))) return;
+    const more = random() < 0.6; // 打完还接着追
     const ok = yield* this.together(o, 'play', function* (o, d) {
       this.status = '和' + o.pet.name + '打闹'; o.status = '和' + this.pet.name + '打闹'; this.need.energy -= 0.04; o.need.energy -= 0.04;
       yield* this.arena(o, d); if (!d.on) return false;
@@ -126,10 +131,13 @@ export const social = {
       const flips = 1 + (random() < 0.55); let A = this, B = o;
       if (random() < 0.4) [A, B] = [o, this];
       for (let n = 0; n < flips; n++, [A, B] = [B, A]) if (!(yield* this.pinDown(A, B, d))) return false;
-      this.tell('play', { with: [o.index] }); this.need.fun = o.need.fun = 1; return true;
+      this.tell('play', { with: [o.index] }); this.need.fun = o.need.fun = 1; if (more) d.next = () => o.poised(this); return true;
     });
-    if (ok && o.free && random() < 0.6) yield* this.tagWith(o); else if (ok && random() < 0.5) { this.rig.setPose('stand', 6); yield* this.popHere(); }
+    if (ok && more) for (let t = 0; !o.free && t < 0.4;) t += yield;
+    if (ok && more && o.free) yield* this.tagWith(o); else if (ok && random() < 0.5) { this.rig.setPose('stand', 6); yield* this.popHere(); }
   },
+  // 打完还没过瘾：压低身子盯着对方，等它先动
+  *poised(o) { this.rig.setPose('bow', 8); this.lookAt = o.rig.joint[4]; this.status = '还想接着玩'; yield* this.wait(0.8); this.lookAt = null; },
   // 翻来滚去要地方：这儿太挤就一起挪到旁边的空地
   *arena(o, d) {
     const nav = this.nav, gap = (this.nose + o.nose + 0.45) / 2, mx = (this.c.x + o.c.x) / 2, mz = (this.c.z + o.c.z) / 2;
@@ -221,7 +229,7 @@ export const social = {
         if (up) { if (!(yield* this.goTo(up.x, up.z, { lv: to, speed: 2, tries: 2, until: () => !d.on }))) { d.lost = true; break; } d.legs++; d.climbed = true; for (let t = 0; t < 16 && d.on && (o.lv !== this.lv || o.link);) t += yield; if (o.lv !== this.lv) { d.lost = true; break; } for (let t = 0; t < 4 && d.on && dist(this, o) > 2.6;) t += yield; /* 到了新的一层，等它跟上来再跑 */ }
         const p = this.farSpot(o); if (p && (yield* this.goTo(p.x, p.z, { speed: 2.2, tries: 2, rush: true, until: () => !d.on || dist(this, o) > 3.8 }))) d.legs++;
         this.rig.setPose('crouch', 9); this.lookAt = o.rig.joint[4]; const near = this.rump + o.nose + 0.75;
-        yield* this.beat(0.12, d); for (let t = 0; t < 2.6 && d.on && dist(this, o) > near;) t += yield; this.lookAt = null;
+        yield* this.beat(0.12, d); const was = this.status; this.status = '停下来等' + o.pet.name; for (let t = 0; t < 2.6 && d.on && dist(this, o) > near;) t += yield; this.status = was; this.lookAt = null;
         if (dist(this, o) > 4.6) { d.lost = true; break; }
       }
     } finally { d.run = null; this.lookAt = null; }
@@ -356,7 +364,7 @@ export const social = {
     const pile = random() < 0.55; this.rig.setPose(pile ? 'sniff' : 'crouch', 4); this.touching = 0;
     if (pile) { // 下巴搁到同伴背上，再慢慢趴下去
       for (let t = 0; t < 2.4 && o.asleep;) { t += yield; this.action.mouth = this.chinOn(o, 0.16); this.reachOut = true; }
-      this.pillow = o; yield* this.nap(range(24, 55), 'flop'); this.pillow = null; this.action.mouth = null; this.reachOut = false;
+      this.pillow = o; yield* this.nap(range(24, 55), 'doze'); this.pillow = null; this.action.mouth = null; this.reachOut = false;
     } else { // 侧着贴过去，蜷成一团
       const s = random() < 0.5 ? 1 : -1; yield* this.face(this.h + s * 1.45); const goal = () => { const l = dist(this, o); return { x: (o.rig.joint[2].x - this.rig.joint[2].x) / l, z: (o.rig.joint[2].z - this.rig.joint[2].z) / l }; };
       this.rig.mirror = -s; this.bendTo = -s * 2.9; this.rig.setPose('curl', 2.2); this.nestle = goal; yield* this.wait(3, (t, dt) => { if (this.touching < 0.002 && o.asleep) { const g = goal(); this.nudge(g.x * 0.35 * dt, g.z * 0.35 * dt); } }); this.nestle = null;

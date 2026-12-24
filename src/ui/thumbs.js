@@ -3,6 +3,8 @@ import { AmbientLight, Box3, CylinderGeometry, Group, DirectionalLight, Mesh, Me
 import { makeFurniture } from '../home/furniture.js';
 import { TREATS, treatMesh } from '../home/treats.js';
 import { trinket } from '../home/trinkets.js';
+import { listLooks } from '../home/samples.js';
+import { LOOK } from '../sim/styles.js';
 
 // 西兰花一朵就够：短梗上挤着一团小球
 function floret() {
@@ -19,10 +21,13 @@ function pile(key) {
   return g;
 }
 
+// 特写的布置想要拍出来的小图：THINGS['scene:toy:ball'] = () => 一个 Object3D。没登记的画色卡（见 swatch.js）
+export const THINGS = {}; listLooks(THINGS, LOOK);
+
 export function createThumbs(renderer) {
-  const N = 176, done = new Map();
+  const N = 208, done = new Map(), BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='; let filling = 0;
   let kit;
-  function shoot(kind, key) {
+  function shoot(kind, key, id) {
     kit ||= (() => {
       const scene = new Scene(), sun = new DirectionalLight(0xfff0d8, 2.9), rim = new DirectionalLight(0xffe2c4, 0.7);
       sun.position.set(-3, 6, 5); rim.position.set(5, 3, -2);
@@ -30,12 +35,12 @@ export function createThumbs(renderer) {
       return { scene, camera: new PerspectiveCamera(20, 1, 0.05, 200), target: new WebGLRenderTarget(N, N, { samples: 4, colorSpace: SRGBColorSpace }) };
     })();
     const { scene, camera, target } = kit;
-    const thing = kind === 'furniture' ? makeFurniture(key, 1) : kind === 'treat' ? pile(key) : trinket(key);
+    const [what, style] = key.split(':'), thing = THINGS[id]?.() || (kind === 'furniture' ? makeFurniture(what, 1, style) : kind === 'treat' ? pile(key) : trinket(key));
     if (thing.userData.food) thing.userData.food.forEach((k) => (k.visible = true));
     scene.add(thing);
     thing.updateMatrixWorld(true);
     const box = new Box3().setFromObject(thing), mid = box.getCenter(new Vector3()), r = box.getSize(new Vector3()).length() / 2;
-    const dir = kind === 'gift' ? new Vector3(0.35, 1.1, 1) : new Vector3(0.62, 0.62, 1), d = (r / Math.sin((10 * Math.PI) / 180)) * (kind === 'treat' ? 0.8 : 0.93);
+    const view = thing.userData.view, dir = view ? new Vector3(...view) : kind === 'gift' ? new Vector3(0.35, 1.1, 1) : new Vector3(0.62, 0.62, 1), d = (r / Math.sin((10 * Math.PI) / 180)) * (kind === 'treat' ? 0.8 : thing.userData.close || 0.93);
     camera.position.copy(mid).addScaledVector(dir.normalize(), d);
     camera.near = d / 20; camera.far = d * 4; camera.lookAt(mid); camera.updateProjectionMatrix();
     const kept = [renderer.toneMapping, renderer.shadowMap.enabled, renderer.getClearAlpha(), renderer.shadowMap.needsUpdate];
@@ -46,7 +51,7 @@ export function createThumbs(renderer) {
     renderer.setRenderTarget(null); renderer.setClearAlpha(kept[2]);
     renderer.toneMapping = kept[0]; renderer.shadowMap.enabled = kept[1]; renderer.shadowMap.needsUpdate = true;
     scene.remove(thing);
-    thing.traverse((o) => { if (!o.userData.shared) o.geometry?.dispose(); if (kind === 'gift') o.material?.dispose(); });
+    thing.traverse((o) => { if (!o.userData.shared) o.geometry?.dispose(); if (kind === 'gift' || o.material?.userData.once) o.material?.dispose(); });
     // 上下翻过来；边缘的颜色是预乘过透明度的，还原一下才不发黑
     const canvas = document.createElement('canvas'), c = canvas.getContext('2d');
     canvas.width = canvas.height = N;
@@ -60,12 +65,19 @@ export function createThumbs(renderer) {
     return canvas.toDataURL();
   }
   return {
+    has: (id) => id in THINGS,
     url(kind, key) {
       const id = `${kind}:${key}`;
-      if (!done.has(id)) { try { done.set(id, shoot(kind, key)); } catch (e) { console.warn(e); return ''; } }
+      if (!done.has(id)) { try { done.set(id, shoot(kind, key, id)); } catch (e) { console.warn(e); return ''; } }
       return done.get(id);
     },
     img(kind, key) { const u = this.url(kind, key); return `<img class="thumb" src="${u}" alt="" draggable="false">`; },
+    // 一屏的小图别一口气拍完：先把格子摆出来，再一张一张补上
+    later(kind, key) { const id = `${kind}:${key}`; return done.has(id) ? this.img(kind, key) : `<img class="thumb" data-shoot="${id}" src="${BLANK}" alt="" draggable="false">`; },
+    fill(box) {
+      cancelAnimationFrame(filling); const step = () => { const e = box.querySelector('[data-shoot]'); if (!e) return; const id = e.dataset.shoot, i = id.indexOf(':'); delete e.dataset.shoot; e.src = this.url(id.slice(0, i), id.slice(i + 1)) || BLANK; filling = requestAnimationFrame(step); };
+      filling = requestAnimationFrame(step);
+    },
     dispose() { kit?.target.dispose(); kit = null; }, // 显卡重置后要重做
   };
 }
