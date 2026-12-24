@@ -74,7 +74,7 @@ export const wallWithHole = (p, w, h, t, holes, m, x, y, z, ry = 0) => {
 // 吊床没人时的垂度
 const sag = (x, z) => 0.7 + 0.6 * Math.min(1.1, Math.abs(x) / 1.45) ** 2.6 * (0.5 + 0.5 * (z / 0.9) ** 2) + 0.06 * (z / 0.9) ** 2;
 // 方盆：从右前角翻进去，在里面打个弯，再从左前角翻出来
-const trayFloor = (h, y) => (x, z) => { const a = Math.abs(x), b = Math.abs(z); return a > 1.36 || b > 1.11 ? 0 : a > 1.25 || b > 1.0 ? h + 0.01 : y; };
+const trayFloor = (h, y) => Object.assign((x, z) => { const a = Math.abs(x), b = Math.abs(z); return a > 1.36 || b > 1.11 ? 0 : a > 1.25 || b > 1.0 ? h + 0.01 : y; }, { rim: true }); // rim：有沿，翻过去时脚要踩在沿上，见 footing.js
 const trayWay = (h, y) => ({ from: [0.6, 1.85], seats: [[0, y, 0, -PI / 2]], ways: [{
   curl: 0, in: [[0.6, 0, 1.75], [0.6, 0.26, 1.42], [0.6, h + 0.05, 1.14], [0.6, h + 0.05, 0.95], [0.54, y + 0.06, 0.55], [0.32, y, 0.18], [-0.05, y, 0], [-0.44, y, 0]],
   out: [[-0.7, y, 0.06], [-0.84, y, 0.32], [-0.82, y + 0.14, 0.66], [-0.74, h + 0.05, 0.98], [-0.68, h + 0.05, 1.16], [-0.62, 0.24, 1.45], [-0.6, 0, 1.8]],
@@ -87,7 +87,7 @@ const PARTS = { get M() { return M; }, box, tilt: WHEEL - PI / 2 }, play = (key)
 export const CATALOG = {
   house: {
     name: '小木屋', cost: 0, size: [3.5, 3], tip: '点一下掀开屋顶',
-    solids: [[0, 0, 1.75, 1.46]], room: [1.58, 1.27, 0.46], floor: () => 0.07,
+    solids: [[0, 0, 1.75, 1.46]], room: [1.58, 1.27, 0.46], floor: () => 0.07, climb: (x, z) => (z < 1.46 ? 0.07 : 0),
     spots: [{ act: 'sleep', from: [0, 2.15], inside: true, seats: [[-0.79, 0.07, -0.7, PI / 2], [0.79, 0.07, -0.7, -PI / 2]], ways: [-1, 1].map((s) => ({
       curl: s, in: [[0, 0, 1.55], [s * 0.05, 0.07, 1.1], [s * 0.4, 0.07, 0.7], [s * 0.9, 0.07, 0.35], [s * 1.12, 0.07, -0.1], [s * 1.1, 0.07, -0.45], [s * 0.77, 0.07, -0.72], [s * 0.46, 0.07, -0.58], [s * 0.39, 0.07, -0.25]],
       out: [[s * 0.33, 0.07, 0.25], [s * 0.1, 0.07, 0.85], [0, 0.07, 1.3], [0, 0, 1.6], [0, 0, 2.15]],
@@ -95,7 +95,7 @@ export const CATALOG = {
     build: SLEEP_LOOKS.house,
   },
   bed: {
-    name: '绒布圆窝', cost: 0, size: [3, 3], solids: [[0, 0, 1.4, 1.4]],
+    name: '绒布圆窝', cost: 0, size: [3, 3], climb: true, solids: [[0, 0, 1.4, 1.4]],
     floor: (x, z) => { const q = Math.hypot(x, z); return q < 0.88 ? 0.17 : q < 1.42 ? 0.24 + Math.sqrt(Math.max(0, 0.0784 - (q - 1.14) ** 2)) : 0; },
     spots: [{ act: 'sleep', from: [0, 2.0], seats: [[0, 0.17, -0.4, -PI / 2]], ways: [{
       // 圈沿是圆鼓鼓的，要整个肚子都翻得过去
@@ -137,26 +137,26 @@ export const CATALOG = {
     build: SLEEP_LOOKS.tunnel,
   },
   hammock: {
-    name: '吊床', cost: 0, size: [3.5, 2.5], only: 'rats', solids: [[0, 0, 1.65, 1.05]],
+    name: '吊床', cost: 0, climb: true, size: [3.5, 2.5], only: 'rats', solids: [[0, 0, 1.65, 1.05]],
     floor: (x, z) => (Math.abs(x) < 1.5 && Math.abs(z) < 0.92 ? sag(x, z) : 0),
-    spots: [-1, 1].map((s) => ({ act: 'hammock', from: [s * 0.8, 1.8], seats: [[s * 0.77, 0.8, -0.4, -s * PI / 2]], ways: [{
-      curl: s, leap: true, in: [[s * 0.8, 0, 1.72], [s * 0.8, 0.42, 1.36], [s * 0.82, 0.88, 1.06], [s * 0.9, 1.04, 0.82], [s * 1.05, 0.95, 0.48], [s * 1.14, 0.82, 0.05], [s * 1.03, 0.8, -0.28], [s * 0.77, 0.8, -0.41], [s * 0.5, 0.8, -0.28], [s * 0.39, 0.8, 0]],
+    spots: [-1, 1].map((s) => ({ act: 'hammock', from: [s * 0.6, 1.8], seats: [[s * 0.77, 0.8, -0.4, -s * PI / 2]], ways: [{
+      curl: s, leap: true, in: [[s * 0.6, 0, 1.72], [s * 0.6, 0.42, 1.36], [s * 0.62, 0.86, 1.06], [s * 0.7, 1.0, 0.82], [s * 0.9, 0.92, 0.46], [s * 1.06, 0.82, 0.05], [s * 1.0, 0.8, -0.28], [s * 0.77, 0.8, -0.41], [s * 0.5, 0.8, -0.28], [s * 0.39, 0.8, 0]],
       out: [[s * 0.33, 0.86, 0.35], [s * 0.4, 1.02, 0.72], [s * 0.46, 1.04, 0.95], [s * 0.54, 0.72, 1.28], [s * 0.6, 0.2, 1.66], [s * 0.6, 0, 1.9]],
     }] })),
     build: SLEEP_LOOKS.hammock,
   },
   sand: {
-    name: '浴沙盆', cost: 0, size: [3, 2.5], only: 'hamster', solids: [[0, 0, 1.4, 1.15]],
+    name: '浴沙盆', cost: 0, climb: true, size: [3, 2.5], only: 'hamster', solids: [[0, 0, 1.4, 1.15]],
     floor: trayFloor(0.42, 0.18), spots: [{ act: 'bath', ...trayWay(0.42, 0.18) }],
     build: play('sand'),
   },
   dig: {
-    name: '挖挖盆', cost: 6, size: [3, 2.5], solids: [[0, 0, 1.4, 1.15]],
+    name: '挖挖盆', cost: 6, climb: true, size: [3, 2.5], solids: [[0, 0, 1.4, 1.15]],
     floor: trayFloor(0.46, 0.22), spots: [{ act: 'dig', ...trayWay(0.46, 0.22) }],
     build: play('dig'),
   },
   shelf: {
-    name: '瞭望台', cost: 10, size: [4.5, 2.5], only: 'rats', solids: [[0, 0, 2.15, 1.1]],
+    name: '瞭望台', cost: 10, climb: true, size: [4.5, 2.5], only: 'rats', solids: [[0, 0, 2.15, 1.1]],
     floor: (x, z) => (Math.abs(z) > 1.04 || x < -2.12 || x > 2.2 ? 0 : x < 0.2 ? 1.25 : Math.abs(z - 0.45) < 0.5 ? 1.29 - 0.58 * (x - 0.17) : 0),
     spots: [{ act: 'lookout', from: [2.85, 0.45], seats: [[-0.68, 1.25, -0.05, 0.25]], ways: [{
       curl: 0, in: [[2.42, 0, 0.45], [2.1, 0.17, 0.45], [0.2, 1.28, 0.45], [-0.5, 1.25, 0.45], [-1.1, 1.25, 0.4], [-1.48, 1.25, 0.1], [-1.4, 1.25, -0.3], [-1.05, 1.25, -0.48], [-0.72, 1.25, -0.3], [-0.6, 1.25, 0.1], [-0.55, 1.25, 0.36]],
@@ -189,7 +189,7 @@ export const CATALOG = {
     build: play('millet'),
   },
   stone: {
-    name: '乘凉石板', cost: 3, size: [2.5, 2], solids: [[0, 0, 1.15, 0.9]],
+    name: '乘凉石板', cost: 3, climb: true, size: [2.5, 2], solids: [[0, 0, 1.15, 0.9]],
     floor: (x, z) => ((x / 1.12) ** 2 + (z / 0.86) ** 2 < 1 ? 0.17 : 0),
     spots: [{ act: 'cool', from: [0.45, 1.6], seats: [[0, 0.17, 0, -PI / 2]], ways: [{
       curl: 0, in: [[0.45, 0, 1.4], [0.45, 0.1, 1.05], [0.44, 0.18, 0.75], [0.32, 0.17, 0.3], [0, 0.17, 0.05], [-0.45, 0.17, 0]],
@@ -202,7 +202,7 @@ export const CATALOG = {
     build: play('lantern'),
   },
   bridge: {
-    name: '小木桥', cost: 8, size: [4.5, 1.5], solids: [[0, 0, 1.86, 0.7]],
+    name: '小木桥', cost: 8, climb: true, size: [4.5, 1.5], solids: [[0, 0, 1.86, 0.7]],
     floor: (x, z) => (abs(x) < 1.84 && abs(z) < 0.6 ? bridgeY(x) : 0),
     // 从一头上去，在顶上站一会儿，从另一头下来。to 是下桥的那头
     spots: [1, -1].map((s) => ({ act: 'cross', from: [s * 2.6, 0], to: [-s * 2.6, 0], seats: [[0, bridgeY(0), 0, (-s * PI) / 2]], ways: [{
@@ -339,7 +339,7 @@ export const BUILT = {
     build(g) { herbs(g); },
   },
   plot: {
-    name: '翻土床', cost: 0, size: [5, 2.5], only: 'rats', fixed: true, solids: [[0, 0, 2.4, 1.15]],
+    name: '翻土床', cost: 0, climb: true, size: [5, 2.5], only: 'rats', fixed: true, solids: [[0, 0, 2.4, 1.15]],
     floor: (x, z) => { const a = Math.abs(x), b = Math.abs(z); return a > 2.41 || b > 1.11 ? 0 : a > 2.28 || b > 1.0 ? 0.47 : 0.22; },
     clear: 0.32, // 离开时多走这一截，屁股才不蹭着木板
     spots: [-1.1, 1.1].map((o) => { const w = trayWay(0.46, 0.22), m = (L) => L.map(([x, y, z]) => [x + o, Math.abs(z) > 0.9 && y > 0.4 ? y + 0.09 : Math.abs(z) > 1.4 && y > 0.2 ? y + 0.1 : y, z]); /* 木板厚，翻过去时抬高一点，肚子不碰沿 */ return { act: 'dig', going: '翻进土床里', doing: '在刨土', from: [w.from[0] + o, w.from[1]], seats: [[o, 0.22, 0, -PI / 2]], ways: [{ curl: 0, in: m(w.ways[0].in), out: m(w.ways[0].out) }] }; }),

@@ -63,18 +63,22 @@ export function createJar(scene) {
     const first = !spot; spot = { x: -Math.min(2.55, w - (wide ? 0.62 : 0.48)) * near, z: z * near, k: (wide ? 1 : 0.86) * near, wide }; if (first) now = { ...spot };
   }
   function set(n, quiet) { // quiet：刚进门，不用一颗颗长出来
-    want = shown(n); if (quiet) { falls.length = 0; size.fill(0); size.fill(1, 0, want); } dirty = true;
+    want = shown(n); if (quiet) { falls.length = 0; size.fill(0); size.fill(1, 0, want); } else for (let i = falls.length; i--;) if (falls[i].at >= want) { size[falls[i].k] = 0; falls.splice(i, 1); } /* 正掉着就花掉了 */ dirty = true;
   }
-  // 掉一颗进去。罐子快满的时候也照样掉，落到面上就混进去了
-  function drop(n) { const k = shown(n); want = k; falls.push({ k: Math.max(0, k - 1), t: 0, spin: 5 + falls.length }); size[Math.max(0, k - 1)] = 0; dirty = true; }
+  // 掉一颗进去，原来躺着的都不动。快满的时候看得见的颗数不一定涨：照样掉一颗，落到最上面那颗的位子上就算混进去了
+  function drop(n) {
+    const k = shown(n), more = k > want; want = k; dirty = true; if (!k) return;
+    if (more) { size[k - 1] = 0; falls.push({ k: k - 1, at: k - 1, t: 0, spin: 5 + falls.length }); return; }
+    for (const g of [MOST - 1, MOST - 2]) if (!falls.some((f) => f.k === g)) { falls.push({ k: g, at: k - 1, t: 0, spin: 5 + falls.length }); return; } // 罐里最多躺 MOST - 2 颗，末尾两个空位给半路上的用
+  }
   function tick(dt, away) {
     aside = damp(aside, away ? 1 : 0, 7, dt); for (const q of ['x', 'z', 'k']) now[q] = damp(now[q], spot[q], 5.5, dt); root.scale.setScalar(now.k); root.position.set(now.x - aside * 2.2, 0, now.z); root.visible = !hidden && aside < 0.96;
     if (!dirty && !falls.length) return;
     dirty = false;
     const top = 0.1 + Math.floor(want / PER) * LAYER * 0.78;
-    for (let i = falls.length; i--;) { falls[i].t += dt; if (falls[i].t > 0.62) { size[falls[i].k] = 1; falls.splice(i, 1); } }
+    for (let i = falls.length; i--;) { falls[i].t += dt; if (falls[i].t > 0.62) { const { k, at } = falls[i]; size[k] = k === at ? 1 : 0; dirty = true; falls.splice(i, 1); } }
     for (let k = 0; k < MOST; k++) {
-      const q = rest[k], f = falls.find((o) => o.k === k), to = k < want ? 1 : 0;
+      const f = falls.find((o) => o.k === k), q = rest[f ? f.at : k], to = k < want ? 1 : 0;
       if (!f) { if (Math.abs(size[k] - to) > 0.01) { size[k] = damp(size[k], to, 9, dt); dirty = true; } else size[k] = to; }
       dummy.position.set(q.x, q.y, q.z); dummy.rotation.set(q.p, q.a, q.p * 0.6); dummy.scale.setScalar(q.s * size[k]);
       if (f) {

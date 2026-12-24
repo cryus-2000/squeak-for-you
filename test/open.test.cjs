@@ -6,7 +6,7 @@ const make = (raw) => { const save = readSave(raw), no = () => {}; return create
 const OLD = { version: 1, which: 5, here: 47, steps: 15, pats: 47, guide: 99, seeds: 0 }, BASE = ['care', 'play', 'arrange', 'memory', 'diary', 'guidebook', 'films', 'next'];
 const T = {
   '新玩家看到的'() { const s = make(null); assert.deepEqual(on(s), BASE); assert.deepEqual(s.state.told, { moved: true, dress: false, seen: [] }); },
-  '还没做的，一样都不露'() { for (const raw of [null, OLD, { ...OLD, here: ALL, steps: 999, seeds: 999, floors: { want: 3, seen: 3 } }]) { const o = open(make(raw)); for (const k of ['photo', 'album', 'lesson', 'outing']) assert.equal(o[k], false); } },
+  '还没做的，一样都不露'() { for (const raw of [null, OLD, { ...OLD, here: ALL, steps: 999, seeds: 999, floors: { want: 3, seen: 3 } }]) { const o = open(make(raw)); for (const k of ['photo', 'album', 'lesson', 'outing']) assert.equal(o[k], false); /* 相册要等第一张照片，见 photos.test.cjs */; } },
   '房子：木屋搭好三层才有；住进别的以后一直有'() {
     const T = (seen, more) => make({ ...OLD, here: ALL, steps: 999, floors: { want: 0, seen }, ...more }); assert(!open(make(null)).houses); assert(!open(T(1)).houses); assert(!open(T(2)).houses); const s = T(3); assert(open(s).houses);
     assert(s.moveTo('van').ok); assert(open(s).houses); s.state.floors.seen = 1; assert(open(s).houses);

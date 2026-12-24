@@ -1,17 +1,19 @@
 // 会走路的身体：一张蒙皮网格 + 一层实例化毛丝，关节矩阵直接放在世界坐标里。
 import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedBufferGeometry,
-  LineBasicMaterial, LineSegments, MathUtils, Matrix4, Mesh, MeshDepthMaterial, MeshPhysicalMaterial, MeshStandardMaterial,
+  LineBasicMaterial, LineSegments, MathUtils, Matrix4, Mesh, MeshDepthMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Quaternion,
   RGBADepthPacking, Sphere, SphereGeometry, Vector3,
 } from 'three';
 import { homeCoat } from '../looks.js';
 import { COATS, sectionAt, smooth, surfaceAt } from './species.js';
+import { FAT, PEAR, SHORT } from './fat.js';
 
 const TAU = Math.PI * 2;
 const { clamp, lerp } = MathUtils;
 const v = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
 const spots = new Map();
 import { Follow } from './follow.js';
+import { onSkin } from './body.js';
 // 窗边来的逆光，只落在毛上（浅色的少一点，免得和垫料糊在一起）：back 从哪边来（世界里的方向），halo 颜色乘强弱。小窝每帧写，别处（头像、小图）不写就没有
 export const BACKLIGHT = { back: { value: new Vector3(-0.52, 0.5, -0.69).normalize() }, halo: { value: new Color(0, 0, 0) } };
 const STRANDS = 26000;
@@ -63,19 +65,24 @@ function buildParts(sp, coat, skin, lite) {
   // 四肢：骨头局部坐标里 -y 是骨头方向，长度归一
   for (let leg = 0; leg < 4; leg++) {
     const front = leg > 1, L = front ? sp.shoulder : sp.hip, base = 5 + leg * 3;
+    // 腿根的颜色就是它长出来那一块身上的颜色，往爪子去才慢慢换成四肢自己的
+    const sleeve = (l, p, y, own) => {
+      const z = sp.joints[L.joint] + L.z + p.z, [w, lo, hi] = sectionAt(S, z), a = Math.atan2((leg % 2 ? 1 : -1) * L.x + p.x, (sp.spineY + L.y + Math.max(0, y) * L.upper - (lo + hi) / 2) * (w / ((hi - lo) / 2))), at = surface(sp, z, a);
+      const c = coat({ t: (z - z0) / (z1 - z0), h: clamp((at.y - lo) / (hi - lo), 0, 1), p: at, limb: -1, at: spots.get(sp) }), q = smooth(0.2, 0.8, l); return c.map((v, i) => lerp(v, own[i], q));
+    };
     const seg = (rings, b, limb0, limb1, bare) => {
       const start = pos.length / 3;
       for (const [y, rx, rz, z] of rings)
         for (let k = 0; k < 12; k++) {
           const a = (k / 12) * TAU, p = v(Math.sin(a) * rx, y, Math.cos(a) * rz + z);
           const l = lerp(limb0, limb1, clamp(-y, 0, 1));
-          push(p, bare ? skinPink : coat({ limb: l, front, p, t: 0, h: 0 }), [b, b, 0], bare ? 0 : 0.62 * (1 - 0.6 * l));
+          push(p, bare ? skinPink : sleeve(l, p, y, coat({ limb: l, front, p, t: 0, h: 0 })), [b, b, 0], bare ? 0 : (front ? 0.62 : lerp(0.95, 0.62, smooth(0.1, 0.45, l))) * (1 - 0.6 * l));
         }
       grid(start, rings.length, 12, true);
     };
     const r = L.r, big = front ? 1 : 1.25;
-    seg([[0.42, 0.01, 0.01, 0], [0.34, r * 0.6, r * 0.75, 0], [0, r * 0.95, r * big, 0], [-0.45, r * 0.8, r * 0.95, 0], [-0.9, r * 0.5, r * 0.56, 0], [-1.12, 0.008, 0.008, 0]], base, 0, 0.45);
-    seg([[0.12, 0.008, 0.008, 0], [0.03, r * 0.5, r * 0.55, 0], [-0.4, r * 0.4, r * 0.44, 0], [-0.88, 0.032, 0.036, 0], [-1.02, 0.024, 0.026, 0], [-1.05, 0.004, 0.004, 0]], base + 1, 0.45, 1);
+    seg([[0.42, 0.01, 0.01, 0], [0.34, r * 0.6, r * 0.75, 0], [0, r * 0.95, r * big, 0], [-0.45, r * 0.8, r * 0.95, 0], [-0.9, r * (front ? 0.6 : 0.5), r * (front ? 0.64 : 0.56), 0], [-1.12, 0.008, 0.008, 0]], base, 0, 0.45);
+    seg([[0.12, 0.008, 0.008, 0], [0.03, r * (front ? 0.6 : 0.5), r * (front ? 0.63 : 0.55), 0], [-0.4, r * (front ? 0.52 : 0.4), r * (front ? 0.55 : 0.44), 0], [-0.88, 0.032, 0.036, 0], [-1.02, 0.024, 0.026, 0], [-1.05, 0.004, 0.004, 0]], base + 1, 0.45, 1);
     // 脚掌和脚趾
     const F = L.foot, b = base + 2;
     const pad = (cx, cz, rx, ry, rz) => {
@@ -112,7 +119,7 @@ function buildStrands(g, count) {
   for (let i = 0; i < ix.length; i += 3) {
     a.fromBufferAttribute(P, ix[i]); b.fromBufferAttribute(P, ix[i + 1]); c.fromBufferAttribute(P, ix[i + 2]);
     // 四肢的 y 是归一长度，面积打个折
-    const k = B.getX(ix[i]) > 4 ? 0.2 : 1;
+    const bone = B.getX(ix[i]), k = bone > 4 ? (bone === 5 || bone === 8 ? 0.75 : 0.2) : 1; // 大腿坐下来露一大片，毛要跟身上一样密，不然是一块光的
     sum += F.getX(ix[i]) > 0.02 ? b.sub(a).cross(c.sub(a)).length() * k : 0;
     area.push(sum);
   }
@@ -198,7 +205,7 @@ const PARTS = `
  vec3 sit(vec3 p){return (parts[int(part+.5)]*vec4(p,1.)).xyz;}
  vec3 lean(vec3 n){mat3 m=mat3(parts[int(part+.5)]);return normalize(m[0]*(n.x/dot(m[0],m[0]))+m[1]*(n.y/dot(m[1],m[1]))+m[2]*(n.z/dot(m[2],m[2])));}
 `;
-const still = new Matrix4();
+const still = new Matrix4(); still.q = new Quaternion();
 function rivet(material, key, parts, vertex, fragment) {
   material.onBeforeCompile = (s) => { s.uniforms.parts = parts; s.vertexShader = vertex(s.vertexShader); if (fragment) s.fragmentShader = fragment(s.fragmentShader); };
   material.customProgramCacheKey = () => key; return material;
@@ -219,18 +226,25 @@ function rivets(list) {
 const BALL = [new SphereGeometry(1, 20, 14), new SphereGeometry(1, 16, 10), new SphereGeometry(1, 8, 6)];
 const bead = (n, sx, sy, sz, x = 0, y = 0, z = 0) => BALL[n].clone().scale(sx, sy, sz).translate(x, y, z); // scale 会把法线一起改对
 
-// 姿势：每节脊柱的俯仰/偏航（弧度），hip 是尾根关节离地高度的系数
+const LOW = -0.15; // 肩膀比胳膊伸直时低多少（身子的倍数）
+// 姿势：每节脊柱的俯仰/偏航（弧度），hip 是尾根关节离地高度的系数。round 坐圆了多少：身子缩短、往外鼓，底下最沉，大腿鼓出来，见 HAUNCH 和 fat.js；tall 只胖不缩短（踮脚扒着高处的时候，短了就够不着了）
 export const POSES = {
   stand: { hip: 1, pitch: [0, 0, -0.03, 0], yaw: [0, 0, 0, 0], head: -0.12, hands: 'ground' },
   crouch: { hip: 0.9, pitch: [0.03, 0, -0.06, -0.03], yaw: [0, 0, 0, 0], head: -0.08, hands: 'ground' },
-  sit: { hip: 0.76, pitch: [0.5, 0.8, 0.62, 0.3], yaw: [0, 0, 0, 0], head: -0.42, hands: 'mouth' },
-  perch: { hip: 0.8, pitch: [0.3, 0.42, 0.3, 0.14], yaw: [0, 0, 0, 0], head: -0.1, hands: 'chest' },
-  herb: { hip: 0.84, pitch: [0.36, 0.5, 0.42, 0.16], yaw: [0, 0, 0, 0], head: -0.2, hands: 'chest' }, // 扶着盆沿闻香草
-  groom: { hip: 0.76, pitch: [0.5, 0.78, 0.55, 0.2], yaw: [0, 0, 0, 0], head: -0.62, hands: 'face' },
-  flank: { hip: 0.8, pitch: [0.24, 0.3, 0.2, -0.05], yaw: [0.1, 0.42, 0.62, 0.6], head: -0.45, headYaw: 0.7, hands: 'tuck', shut: 0.35 },
-  rear: { hip: 0.82, pitch: [0.92, 1.2, 1.25, 1.02], yaw: [0, 0, 0, 0], head: 0.28, hands: 'chest' },
-  box: { hip: 0.82, pitch: [0.72, 0.95, 0.92, 0.62], yaw: [0, 0, 0, 0], head: 0.02, hands: 'chest' },
-  pin: { hip: 0.94, pitch: [0.42, 0.66, 0.42, 0.06], yaw: [0, 0, 0, 0], head: -0.55, hands: 'ground' },
+  sit: { hip: 0.83, pitch: [0.48, 1.02, 0.82, 1.08], yaw: [0, 0, 0, 0], head: -0.52, round: 1.2, hands: 'mouth' }, // 手短，够不到嘴：坐直了把头和胸口蜷下来凑到爪子上
+  perch: { hip: 0.81, pitch: [0.3, 0.52, 0.32, 0.14], yaw: [0, 0, 0, 0], head: -0.1, round: 0.6, hands: 'chest' },
+  herb: { hip: 0.85, pitch: [0.36, 0.58, 0.42, 0.16], yaw: [0, 0, 0, 0], head: -0.2, round: 0.6, hands: 'chest' }, // 扶着盆沿闻香草
+  groom: { hip: 0.83, pitch: [0.48, 1.02, 0.82, 1], yaw: [0, 0, 0, 0], head: -0.62, round: 1.2, hands: 'face' },
+  fish: { hip: 0.84, pitch: [0.42, 0.62, 0.4, 0.06], yaw: [0, 0, 0, 0], head: -0.33, round: 0.5, hands: 'chest' }, // 趴在盆沿上捞豌豆：胸口在沿上头，低着头看水里
+  fishUp: { hip: 0.86, pitch: [0.5, 0.86, 0.66, 0.12], yaw: [0, 0, 0, 0], head: -0.4, round: 0.5, hands: 'chest' }, // 个子小的：踮得更直才够得过盆沿
+  empty: { hip: 0.8, pitch: [0.4, 0.88, 0.52, 0.34], yaw: [0, 0, 0, 0], head: -0.74, round: 0.9, hands: 'face' }, // 把腮帮子里的粮往外推：半坐着，低头对着粮堆
+  flank: { hip: 0.82, pitch: [0.12, 0.17, 0.1, -0.08], yaw: [0.1, 0.4, 0.6, 0.6], head: -0.42, headYaw: 0.7, hands: 'ground', shut: 0.35 }, // 前爪撑在地上：手收起来的话前半身就悬空了
+  spar: { hip: 0.81, pitch: [0.58, 1.26, 1.18, 0.9], yaw: [0, 0, 0, 0], head: 0.36, round: 1, headYaw: 0.5, hands: 'chest' }, // 面对面站着推：身子立直了，脸往边上一偏，两只的鼻子才错得开
+  press: { hip: 0.83, pitch: [0.44, 0.98, 0.84, 0.5], yaw: [0, 0, 0, 0], head: 0.16, round: 0.7, hands: 'chest' }, // 立在对方跟前，两只前爪按下去
+  pat: { hip: 0.83, pitch: [0.36, 0.88, 0.78, 0.45], yaw: [0, 0, 0, 0], head: 0.12, round: 0.6, headYaw: 0.95, hands: 'chest' }, // 扶着对方的背拍两下，脸偏到一边
+  pin: { hip: 0.86, pitch: [0.42, 0.86, 0.68, 0.3], yaw: [0, 0, 0, 0], head: -0.5, round: 0.5, hands: 'chest' },
+  rear: { hip: 0.86, pitch: [0.6, 1.32, 1.3, 0.96], yaw: [0, 0, 0, 0], head: 0.26, round: 1.15, hands: 'chest' },
+  box: { hip: 0.84, pitch: [0.5, 1.16, 1.04, 0.62], yaw: [0, 0, 0, 0], head: 0.02, round: 0.8, hands: 'chest' },
   scratch: { hip: 0.84, pitch: [0.12, 0.2, 0.14, -0.04], yaw: [0.08, 0.26, 0.34, 0.34], head: -0.3, headYaw: 0.42, hands: 'ground' },
   belly: { hip: 1, pitch: [0, 0.02, 0.05, 0.16], yaw: [0, 0, 0, 0], head: 0.42, hands: 'ground' },
   bow: { hip: 1.1, pitch: [-0.1, -0.2, -0.16, 0.02], yaw: [0, 0, 0, 0], head: 0.12, hands: 'reach' },
@@ -244,9 +258,22 @@ export const POSES = {
   sniff: { hip: 1, pitch: [0, 0, 0.02, 0.05], yaw: [0, 0, 0, 0], head: 0.12, hands: 'ground' },
   petted: { hip: 0.84, pitch: [0.01, 0, -0.01, -0.01], yaw: [0, 0, 0, 0], head: -0.1, hands: 'ground', shut: 0.62 },
   bath: { hip: 0.95, pitch: [0, 0, 0, 0], yaw: [0.1, 0.12, 0.12, 0.1], head: 0, hands: 'chest', shut: 0.5 },
+  // 日常的几样，见 daily.js。flat 压扁多少，low 侧过来时再往下落多少
+  side: { hip: 0.95, pitch: [0, 0, 0, -0.02], yaw: [0.06, 0.08, 0.08, 0.06], head: -0.06, hands: 'ground', low: 0.075, shut: 0.7 },
+  splat: { hip: 0.86, pitch: [0, 0, -0.03, -0.03], yaw: [0, 0, 0, 0], head: -0.08, hands: 'splat', flat: 1, shut: 0.8 },
+  tucked: { hip: 0.86, pitch: [0, 0, -0.03, -0.09], yaw: [0, 0, 0, 0], head: -0.46, headYaw: 0.95, hands: 'tuck', wrap: 1, shut: 1 }, // 鼻子埋进尾巴。wrap 尾巴绕到鼻子前面来
+  drowsy: { hip: 0.95, pitch: [0.02, 0, -0.05, -0.05], yaw: [0, 0, 0, 0], head: -0.22, hands: 'ground', shut: 0.42 },
+  creep: { hip: 0.9, pitch: [0.03, 0, -0.05, -0.02], yaw: [0, 0, 0, 0], head: -0.06, hands: 'ground' },
+  trot: { hip: 1.02, pitch: [0, 0.01, 0.02, 0.05], yaw: [0, 0, 0, 0], head: -0.02, hands: 'ground' },
+  lap: { hip: 0.83, pitch: [0.48, 1.25, 0.95, 0.62], yaw: [0, 0, 0, 0], head: -1.05, round: 1.1, hands: 'chest' },
+  nibble: { hip: 0.8, pitch: [0.44, 0.98, 0.62, 0.3], yaw: [0, 0, 0, 0], head: -0.72, round: 1, hands: 'chest' }, // 仓鼠舔爪：脖子短，头低得浅一点才圆
+  beg: { hip: 0.82, pitch: [0.44, 0.9, 0.68, 0.3], yaw: [0, 0, 0, 0], head: -0.05, round: 0.8, hands: 'chest' }, // 坐起来一点，好搭一只爪
+  tug: { hip: 0.9, pitch: [0.04, 0.02, -0.02, 0.03], yaw: [0, 0, 0, 0], head: 0, hands: 'ground' },
   float: { hip: 0.95, pitch: [0, 0, 0, 0], yaw: [0, 0, 0, 0], head: 0.1, hands: 'ground' },
 };
-const REACH = [0.05, 0.3, 0.45, 0.48];
+POSES.sidle = { ...POSES.side, shut: 1 }; POSES.splatted = { ...POSES.splat, shut: 1 }; // 同样的样子，真睡着了
+export const HAUNCH = { rat: { out: 0.11, up: 0.06, fore: 0.12, ahead: 0.2, wide: 0.18, fat: 0.55 }, hamster: { out: 0.07, up: 0.01, fore: 0.1, ahead: 0.2, wide: 0.16, fat: 0.5 } }; // 坐着时后腿那一团：往外、往上、往前，脚往前、分开，鼓多少。仓鼠的矮一点，留在白肚皮那一截
+const FLAT = [0.8, 1, 1, 0.8, 0], REACH = [0.05, 0.3, 0.45, 0.48];
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 const tmpA = v(), tmpB = v(), tmpC = v();
@@ -259,6 +286,12 @@ function basis(m, right, up, fwd, at, sx = 1, sy = 1, sz = 1) {
   return m;
 }
 
+// 坡道上有一道道横条：落脚点往前或往后让一点，脚掌、小臂都不插进横条里。返回往前挪多少
+function offRung(level, p, hx, hz, k, front) {
+  const at = (o) => level(p.x + hx * o * k, p.z + hz * o * k), L = []; for (let i = -9; i <= 9; i++) L.push(at(i * 0.05)); const slope = (L[18] - L[0]) / 18; let best = 0, low = 1e9;
+  for (const o of [0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5]) { const y = (i) => L[9 + o + i] - L[9 + o] - slope * i, c = (front ? Math.max(0, y(-1), y(-2), y(-3), y(-4) - 0.02 * k, y(1), y(2), -y(1)) : Math.max(Math.abs(y(1)), Math.abs(y(2)), Math.abs(y(3)), y(4), y(-1), 0)) / k + Math.abs(o) * 0.004; if (c < low - 1e-6) { low = c; best = o; } }
+  return best * 0.05 * k;
+}
 export class Rig {
   constructor(pet, lite) {
     const sp = pet.body;
@@ -386,11 +419,11 @@ export class Rig {
     this.pose = { ...POSES.stand, pitch: [...POSES.stand.pitch], yaw: [...POSES.stand.yaw] }; this.goal = POSES.stand; this.handW = { ground: 1 };
     this.feet = Array.from({ length: 4 }, () => ({ at: v(), from: v(), to: v(), last: v(), vel: v(), hold: v(), w: 0, t: 1, t0: 0, yaw: 0, ready: false }));
     this.lookYaw = 0; this.lookPitch = 0; this.blink = 0; this.nextBlink = 2; this.time = Math.random() * 50;
-    this.roll = 0; this.bob = 0; this.mirror = Math.random() < 0.5 ? 1 : -1; this.cheekGoal = 0; this.shut = 0; this.run = 0; this.gait = 0;
+    this.girth = [1, 1, 1, 1, 1]; this.roll = 0; this.bob = 0; this.mirror = Math.random() < 0.5 ? 1 : -1; this.cheekGoal = 0; this.shut = 0; this.run = 0; this.gait = 0;
     this.rate = 0; this.swing = 0.42; this.pace = 0; this.turn = 0; this.lean = 0; this.tilt = 0; this.shift = 0; this.load = 0; this.reach = 0; this.breathe = Math.random() * 6;
     this.earTurn = 0; this.perk = 0; this.fold = 0; this.sniff = 0.4; this.headYaw = 0; this.yaw = 0; this.soft = new Follow(this);
   }
-  segment(i) { return (this.sp.joints[i + 1] - this.sp.joints[i]) * this.k; }
+  segment(i) { return (this.sp.joints[i + 1] - this.sp.joints[i]) * this.k * (1 - SHORT * (this.squash || 0)); }
   get length() { return (this.sp.joints[4] - this.sp.joints[0]) * this.k; }
   get mouthY() { return this.sp.nose.y - 0.045; }
 
@@ -401,9 +434,10 @@ export class Rig {
   // action 里可以给：mouth 嘴要碰到的点、paw [左,右] 前爪要搭的点（dir、up 掌心怎么贴）、hind [左,右] 后脚踩定的地方、steep 头最多能仰多高、earTo 耳朵朝向的声音、sniff 0..1、fold 耳朵后抿、kick 蹬腿、air 腾空、belt 脚下在动的面
   update(dt, ground, action = {}) {
     const { sp, k, pose, goal } = this, e = 1 - Math.exp(-dt * (this.poseSpeed || 6));
-    this.time += dt; this.boxed = false;
+    this.time += dt; this.boxed = false; pose.round = lerp(pose.round || 0, goal.round || 0, e); pose.tall = lerp(pose.tall || 0, goal.tall || 0, e); this.plump = action.plump || 0; this.squash = Math.max(this.plump, pose.round * (1 - pose.tall)); for (let i = 0; i < 4; i++) this.girth[i] = 1 + Math.max(FAT[i] * this.plump, PEAR[i] * pose.round);
     const T = this.time * (this.pet.tempo || 1), soft = this.soft; soft.update(dt, ground, action); // 慢半拍跟上来的那些
     pose.hip = lerp(pose.hip, goal.hip, e); pose.head = lerp(pose.head, goal.head, e);
+    pose.flat = lerp(pose.flat || 0, goal.flat || 0, e); pose.low = lerp(pose.low || 0, goal.low || 0, e); pose.wrap = lerp(pose.wrap || 0, goal.wrap || 0, e);
     pose.headYaw = lerp(pose.headYaw || 0, (goal.headYaw || 0) * this.mirror, e);
     for (let i = 0; i < 4; i++) { pose.pitch[i] = lerp(pose.pitch[i], goal.pitch[i], e); pose.yaw[i] = lerp(pose.yaw[i], goal.yaw[i] * this.mirror, e); }
     for (const h of new Set([...Object.keys(this.handW), goal.hands])) this.handW[h] = lerp(this.handW[h] || 0, h === goal.hands ? 1 : 0, e);
@@ -413,14 +447,22 @@ export class Rig {
     // 嘴往目标上凑：整条脖子和胸一起抬或低，不是只点头
     if (action.mouth) {
       this.headPoint(0, this.mouthY, sp.nose.z - 0.01, tmpA);
-      this.reach = clamp(this.reach + clamp((action.mouth.y + (action.over || 0) - tmpA.y) / k, -0.22, 0.22) * dt * 9, -0.8, 1.25);
+      let q = clamp((action.mouth.y + (action.over || 0) - tmpA.y) / k, -0.22, 0.22); const h = action.grounded && this.feet[2].ready ? (this.joint[3].y + this.up[3].y * sp.shoulder.y * k - ground[3].y) / k - sp.shoulder.upper - sp.shoulder.lower + 0.035 : -1; // grounded：胸口只抬到前爪还踩得着地，剩下的仰头去够，不让两只爪子吊着
+      if (h > -0.02) { this.crane = clamp((this.crane || 0) + q * dt * 7, -0.1, 0.5); if (q > 0) q = 0; } if (h > 0) q = Math.min(q, -h * 3); if (h > -1 && h < LOW) { this.crane = clamp((this.crane || 0) + Math.min(0, q) * dt * 7, -0.45, 0.5); q = Math.max(q, (LOW - h) * 2); } // 往低处够也一样：胸口不压到自己的爪子上，低头去够
+      this.reach = clamp(this.reach + q * dt * 9, -0.8, 1.25);
     } else this.reach *= Math.exp(-dt * 6);
+    if (!action.grounded && this.crane) this.crane *= Math.exp(-dt * 6);
+    { // 两只前爪要凑到嘴边、脸上：还差一点够不着，就把头和胸口再蜷下来一点，不伸长胳膊
+      const w = Math.max(this.handW.mouth || 0, this.handW.face || 0, action.paw?.[0]?.cheek ? this.feet[2].w : 0), q = w > 0.6 ? Math.max(this.feet[2].short || 0, this.feet[3].short || 0) / k : 0;
+      const h = this.hunch || 0, up = pose.round > 0.7; // 坐圆了以后手和嘴本来就近，差一点就把头抬一抬；没坐圆的才往下蜷
+      this.hunch = q <= 0.004 ? h + clamp(-h, -0.35 * dt, 0.35 * dt) : up ? Math.max(h - q * 16 * dt, -0.25 * w) : Math.min(h + q * 16 * dt, 0.45 * w);
+    }
     const R0 = this.reach, over = Math.min(1, Math.abs(Math.sin(this.roll / 2)) * 1.6), side = Math.abs(Math.sin(this.roll));
 
     // 脊柱
     const J = this.joint, moving = clamp(this.run, 0, 1), beat = Math.sin(this.gait * TAU);
     J[0].copy(ground[0]);
-    J[0].y += sp.spineY * k * lerp(pose.hip, 1, over) + Math.abs(beat) * 0.018 * k * moving + this.bob - (action.sink || 0) * 0.03 * k + side * 0.035 * k + over * 0.03 * k - soft.squat.x * 0.042 * k;
+    J[0].y += sp.spineY * k * lerp(pose.hip, 1, over) + Math.abs(beat) * 0.018 * k * moving + this.bob - (action.sink || 0) * 0.03 * k + side * 0.035 * k + over * 0.03 * k - soft.squat.x * 0.042 * k - (pose.flat * 0.075 + pose.low * side + 0.06 * Math.sqrt(Math.max(0, -Math.cos(this.roll)))) * k; // 仰面躺着：背要挨着地
     let yaw = 0;
     for (let i = 0; i < 4; i++) {
       tmpA.subVectors(ground[i + 1], ground[i]);
@@ -441,7 +483,7 @@ export class Rig {
     }
     this.yaw = yaw;
     // 关节朝向取相邻两节平均
-    const hp = clamp(pose.head + this.lookPitch + R0 * 0.22 + Math.atan2(ground[4].y - ground[3].y, 0.3 * k) * 0.6, -1.2, action.steep || 0.95), hy = yaw + pose.headYaw + this.lookYaw;
+    const hp = clamp(pose.head + this.lookPitch - this.hunch + (this.crane || 0) + R0 * 0.22 + Math.atan2(ground[4].y - ground[3].y, 0.3 * k) * 0.6, -1.2, action.steep || 0.95), hy = yaw + pose.headYaw + this.lookYaw;
     this.headYaw = hy;
     this.fwd[4].set(Math.sin(hy) * Math.cos(hp), Math.sin(hp), Math.cos(hy) * Math.cos(hp));
     this.right[4].set(Math.cos(hy), 0, -Math.sin(hy));
@@ -457,9 +499,9 @@ export class Rig {
         + lean * (i === 4 ? 0.26 : i > 1 ? 0.09 : 0.03) + shake * Math.sin(T * 38 - (4 - i) * 0.75) * (i === 4 ? 0.3 : 0.2) + (action.bank || 0);
       if (rl) { const c = Math.cos(rl), s = Math.sin(rl); tmpB.copy(r); r.multiplyScalar(c).addScaledVector(this.up[i], s); this.up[i].multiplyScalar(c).addScaledVector(tmpB, -s); }
       // 关节矩阵 = 世界框架 * 绑定原点的逆平移
-      const b = this.bind[i], q = soft.jelly(i), ky = k * (1 + q); // 肚子坠一下、弹一下：上下拉长多少，左右就收多少
+      const b = this.bind[i], q = soft.jelly(i) - 0.2 * pose.flat * FLAT[i], fat = this.girth[i], ky = k * fat * (1 + q); // 肚子坠一下、弹一下：上下拉长多少，左右就收多少
       tmpC.copy(J[i]).addScaledVector(this.up[i], -b.y * ky).addScaledVector(f, -b.z * k);
-      basis(this.bones[i], r, this.up[i], f, tmpC, k * (1 - 0.6 * q), ky, k);
+      basis(this.bones[i], r, this.up[i], f, tmpC, k * fat * (1 - 0.6 * q), ky, k);
     }
     basis(this.headGroup.matrix, this.right[4], this.up[4], this.fwd[4], J[4], k, k, k);
     this.headGroup.matrixWorldNeedsUpdate = true;
@@ -474,19 +516,21 @@ export class Rig {
   mouthPoint(out = v()) { return this.headPoint(0, this.mouthY, this.sp.nose.z - 0.01, out); }
 
   legs(dt, ground, action, T) {
-    const { sp, k, handW } = this, over = Math.min(1, Math.abs(Math.sin(this.roll / 2)) * 3), air = action.air || 0;
-    const swing = this.swing, stepping = this.rate > 0.02, stance = stepping ? (1 - swing) / this.rate : 0;
+    const { sp, k, handW, pose } = this, H = HAUNCH[sp.kind], over = Math.min(1, Math.abs(Math.sin(this.roll / 2)) * 3), air = action.air || 0;
+    const level = action.surface || action.foothold, swing = this.swing, stepping = this.rate > 0.02, stance = stepping ? (1 - swing) / this.rate : 0;
     for (let leg = 0; leg < 4; leg++) {
       const front = leg > 1, s = leg % 2 ? 1 : -1, L = front ? sp.shoulder : sp.hip, ji = L.joint;
-      const foot = this.feet[leg], yaw = this.yawAt(ji);
+      const foot = this.feet[leg], yaw = this.yawAt(ji), sat = front ? 0 : pose.round * (1 - pose.tall); // sat：坐着的时候大腿往外鼓、往前收，后脚从肚子底下露出来
       const f = this.fwd[ji], r = this.right[ji], u = this.up[ji];
-      const hip = tmpA.copy(this.joint[ji]).addScaledVector(r, s * L.x * k).addScaledVector(u, L.y * k).addScaledVector(f, L.z * k).clone();
+      const up = front ? Math.max((handW.mouth || 0) * (1 - foot.w), (handW.face || 0) * (1 - foot.w), action.paw?.[leg - 2]?.cheek ? foot.w : 0) : 0; // 两只前爪往嘴边合的时候，肩膀也跟着往前、往中间收一点
+      const hip = tmpA.copy(this.joint[ji]).addScaledVector(r, s * (L.x - 0.03 * up + H.out * sat) * k).addScaledVector(u, (L.y - (this.pet.hamster ? 0 : 0.025) * up + H.up * sat) * k).addScaledVector(f, (L.z + H.fore * sat + (this.pet.hamster ? 0.055 : 0.1) * up) * k).clone();
       // 站位
-      const hx = Math.sin(yaw), hz = Math.cos(yaw), ahead = front ? 0.05 : 0.07;
-      const home = v(this.joint[ji].x + hz * s * L.x * 1.12 * k + hx * ahead * k, 0, this.joint[ji].z - hx * s * L.x * 1.12 * k + hz * ahead * k);
+      const hx = Math.sin(yaw), hz = Math.cos(yaw), ahead = front ? 0.05 : 0.07 + H.ahead * sat, wide = 1.12 + H.wide * sat;
+      const home = v(this.joint[ji].x + hz * s * L.x * wide * k + hx * ahead * k, 0, this.joint[ji].z - hx * s * L.x * wide * k + hz * ahead * k);
       home.y = ground[ji].y + (action.floor || 0);
+      if (front) { const low = clamp((sp.kind === 'rat' ? 0.17 : 0.13) - (hip.y - home.y) / k, 0, 0.12) * k; home.x += hz * s * low + hx * low * 0.6; home.z += -hx * s * low + hz * low * 0.6; } // 胸口压低了，前爪往外让开一点，不压在肚子里
       const set = !front && action.hind?.[leg]; if (set) home.copy(set); // 后脚踩定了地方，身子怎么晃都不挪
-      if (!foot.ready || air > 0.5) { foot.at.copy(home); foot.ready = true; foot.yaw = yaw; foot.t = 1; foot.swinging = false; foot.last.copy(home); foot.vel.set(0, 0, 0); }
+      foot.aloft = air > 0.5 || (foot.aloft && air > 0.01); if (!foot.ready || foot.aloft) { foot.at.copy(home); foot.ready = true; foot.yaw = yaw; foot.t = 1; foot.swinging = false; foot.last.copy(home); foot.vel.set(0, 0, 0); foot.drop = foot.aloft; }
       // 这只脚的站位自己在往哪走（转身、横移也一样），脚就提前落到那边
       if (dt > 1e-5) { tmpB.subVectors(home, foot.last).divideScalar(dt); foot.last.copy(home); if (tmpB.length() < 12 * k) foot.vel.lerp(tmpB, Math.min(1, dt * 14)); }
       if (action.belt && !foot.swinging && foot.t >= 1) action.belt(foot.at, dt);
@@ -500,14 +544,15 @@ export class Rig {
           if (!foot.swinging) { foot.swinging = true; foot.from.copy(foot.at); foot.t0 = ph; }
           const t = clamp((ph - foot.t0) / Math.max(0.05, swing - foot.t0), 0, 1), lead = stance * 0.5 + (action.belt ? 0 : ((1 - t) * (swing - foot.t0)) / this.rate);
           const far = vel.length() * lead; if (far > 0.34 * k) vel.multiplyScalar((0.34 * k) / far);
-          foot.to.copy(home).addScaledVector(vel, lead); foot.to.y = home.y;
-          if (action.surface) foot.to.y = action.surface(foot.to.x, foot.to.z);
+          foot.to.copy(home).addScaledVector(vel, lead); foot.to.y = home.y; if (action.surface && !action.foothold) { foot.nudge = lerp(foot.nudge || 0, offRung(level, foot.to, hx, hz, k, front), Math.min(1, dt * 30)); foot.to.x += hx * foot.nudge; foot.to.z += hz * foot.nudge; } else foot.nudge = 0;
+          if (level) foot.to.y = level(foot.to.x, foot.to.z);
           foot.at.lerpVectors(foot.from, foot.to, smooth(0, 1, t));
-          foot.at.y += Math.sin(t * Math.PI) * 0.075 * k;
-        } else if (foot.swinging) { foot.swinging = false; foot.at.y = action.surface ? action.surface(foot.at.x, foot.at.z) : home.y; }
+          const over = action.foothold ? Math.max(0, ...[0.25, 0.5, 0.75].map((q) => level(lerp(foot.from.x, foot.to.x, q), lerp(foot.from.z, foot.to.z, q)))) - Math.max(foot.from.y, foot.to.y) : 0; // 中间隔着一道沿，抬高了迈过去
+          foot.at.y += Math.sin(t * Math.PI) ** (over > 0.02 ? 0.5 : 1) * (0.075 * k + Math.max(0, over));
+        } else if (foot.swinging) { foot.swinging = false; foot.at.y = level ? level(foot.at.x, foot.at.z) : home.y; }
       } else {
         if (foot.swinging) { foot.swinging = false; foot.t = 0; foot.from.copy(foot.at); }
-        if (action.surface) home.y = action.surface(home.x, home.z);
+        if (level) home.y = level(home.x, home.z);
         if (foot.t < 1) {
           foot.t = Math.min(1, foot.t + dt * 6);
           foot.at.lerpVectors(foot.from, home, smooth(0, 1, foot.t));
@@ -515,26 +560,41 @@ export class Rig {
         } else if (stray > 0.1 * k && !this.feet.some((o) => o.t < 1)) { foot.t = 0; foot.from.copy(foot.at); }
         else if (stray <= 0.1 * k) foot.at.y = lerp(foot.at.y, home.y, Math.min(1, dt * 12));
       }
+      if (foot.drop && !foot.aloft && !laid) { const g = level ? level(foot.at.x, foot.at.z) : home.y; foot.at.y = lerp(foot.at.y, g, Math.min(1, dt * 24)); foot.from.y = Math.min(foot.from.y, foot.at.y); if (foot.at.y - g < 0.004 * k) foot.drop = false; } // 刚蹦完：脚先伸下去踩着地，不停在半空等下一步
       foot.yaw = foot.swinging || foot.t < 1 || !stepping || laid === 1 ? angleLerp(foot.yaw, yaw, Math.min(1, dt * 14)) : foot.yaw;
       const target = foot.at.clone();
+      if (front) { foot.side = lerp(foot.side || 0, laid === 1 ? clamp(0.24 - (hip.y - foot.at.y) / k, 0, 0.17) * k : 0, Math.min(1, dt * 26)); target.x += hz * s * foot.side; target.z -= hx * s * foot.side; } // 翻沿的时候爪子抬到了胸口底下，从旁边绕过去，不从肚子里穿
       const footF = v(Math.sin(foot.yaw), 0, Math.cos(foot.yaw)), footU = v(0, 1, 0);
-      const pull = (w, x, y, z, pf, pu) => { if (w > 0.002) { target.lerp(this.headPoint(x, y, z, tmpC), w); footF.lerp(pf, w).normalize(); footU.lerp(pu, w).normalize(); } };
-      const spread = sp.nose.y - 0.09, nz = sp.nose.z;
+      const slope = action.surface || (laid === 2 && action.foothold?.round ? action.foothold : null); if (slope && !foot.swinging && air < 0.01) { const q = 0.09 * k, y = (o) => slope(foot.at.x + footF.x * o, foot.at.z + footF.z * o), e = clamp((y(q) - y(-q)) / (2 * q), -1, 1); foot.pitch = lerp(foot.pitch || 0, e, Math.min(1, dt * 14)); } else foot.pitch = lerp(foot.pitch || 0, 0, Math.min(1, dt * 14)); // 楼梯、跑轮里：脚掌顺着坡踩平
+      if (Math.abs(foot.pitch) > 0.01) { footU.set(-footF.x * foot.pitch, 1, -footF.z * foot.pitch).normalize(); footF.y = foot.pitch; footF.normalize(); }
+      const nz = sp.nose.z;
       if (front) {
         const hf = this.fwd[4], hu = this.up[4], hr = this.right[4];
-        const chew = Math.sin(T * 17) * 0.006;
-        pull(handW.mouth || 0, s * 0.045, spread + chew, nz - 0.015, hu.clone().addScaledVector(hr, -s * 0.8).addScaledVector(hf, 0.3).normalize(), hf.clone().negate());
-        const c = T * 9, stroke = 0.5 + 0.5 * Math.sin(c + (s > 0 ? 0.25 : 0));
-        pull(handW.face || 0, s * (0.075 + 0.085 * stroke), sp.nose.y - 0.04 + 0.15 * stroke, nz + 0.035 - 0.15 * stroke, hu.clone().addScaledVector(hr, -s * 0.5).normalize(), hf.clone().negate());
-        for (const [name, dy, dz] of [['chest', -0.2, 0.16], ['tuck', -0.24, 0.05], ['reach', -0.26, 0.24]]) {
+        // 掌心贴上去：p 是贴着的那一点（世界坐标），pf 指头朝哪边，pu 手背朝哪边
+        const lay = (w, p, pf, pu) => { pu.normalize(); pf.addScaledVector(pu, -pf.dot(pu)).normalize(); target.lerp(tmpC.copy(p).addScaledVector(pf, -L.foot * 0.55 * k), w); footF.lerp(pf, w).normalize(); footU.lerp(pu, w).normalize(); };
+        const hold = handW.mouth || 0, wash = handW.face || 0, tall = (hip.y - foot.at.y) / k - L.upper - L.lower, chest = Math.max(handW.chest || 0, (action.place ? 0 : handW.ground || 0) * smooth(0, 0.07, tall) * (1 - air)); // 胸口抬高了，前爪够不着地：收在胸前，不直挺挺地吊着
+        if (hold > 0.002) { // 从两边捧住嘴边那一粒，啃小了手就跟着收拢
+          const g = this.grip(), chew = Math.sin(T * 17) * 0.005;
+          const p = this.headPoint(g.x + s * g.r, g.y + chew, g.z, v()); lay(hold, p, p.clone().sub(hip).normalize().addScaledVector(hu, 0.45), hr.clone().multiplyScalar(s).addScaledVector(hu, -0.35));
+        }
+        if (wash > 0.002) { // 洗脸：掌心贴着脸，从嘴边捋到腮后，再从前面绕回来
+          const c = T * 9 + (s > 0 ? 0.35 : 0), p = this.cheekAt(s, 0.5 + 0.5 * Math.cos(c), 0.03 * Math.max(0, -Math.sin(c)));
+          lay(wash, p, p.clone().sub(hip).normalize().addScaledVector(hu, 0.5), p.up);
+        }
+        if (chest > 0.002) { // 站着的时候垂在胸口，手背朝外
+          const z = sp.joints[3] + 0.13 - 0.11 * clamp(this.fwd[3].y, 0, 1) + 0.08 * (action.paw2 || 0), a = Math.PI - s * 0.5, p = onSkin(this, z, a, 0.075, v()), n = v().copy(onSkin(this, z, a, 0.25, tmpC)).sub(p).normalize(); p.y = Math.max(p.y, ground[3].y + 0.02 * k);
+          lay(chest, p, v(0, -1, 0).addScaledVector(this.fwd[3], -0.2).addScaledVector(n, 0.3).addScaledVector(this.right[3], -s * 0.2), n.setY(n.y + 0.55));
+        }
+        for (const [name, dy, dz] of [['tuck', -0.24, 0.05], ['reach', -0.26, 0.24]]) {
           const w = handW[name] || 0;
           if (w > 0.002) {
             tmpC.copy(this.joint[3]).addScaledVector(this.right[3], s * (name === 'reach' ? 0.17 : 0.085) * k).addScaledVector(this.up[3], dy * k).addScaledVector(this.fwd[3], (dz + 0.13 * (action.paw2 || 0)) * k);
-            tmpC.y = Math.max(tmpC.y, ground[3].y + 0.012);
+            tmpC.y = name === 'reach' && action.grounded ? ground[3].y + 0.012 : Math.max(tmpC.y, ground[3].y + 0.012);
             target.lerp(tmpC, w);
-            footF.lerp(name === 'chest' ? this.fwd[3].clone().addScaledVector(this.up[3], -0.8).normalize() : this.fwd[3], w).normalize();
+            footF.lerp(this.fwd[3], w).normalize();
           }
         }
+        const sw = handW.splat || 0; if (sw > 0.002) { target.lerp(tmpC.copy(home).addScaledVector(tmpB.set(hx, 0, hz), 0.17 * k).addScaledVector(r, s * 0.09 * k).setY(home.y), sw); footF.lerp(tmpB.set(hx + r.x * s * 0.4, 0, hz + r.z * s * 0.4), sw).normalize(); }
         const dw = handW.dig || 0;
         if (dw > 0.002) {
           const p = T * 19 + (s > 0 ? Math.PI : 0);
@@ -545,11 +605,12 @@ export class Rig {
         // 前爪搭到碗沿、同伴身上
         const i = leg - 2, P = action.paw?.[i];
         foot.w = lerp(foot.w, P ? 1 : 0, 1 - Math.exp(-dt * 11));
-        if (P) foot.hold.copy(P);
+        if (P) foot.hold.copy(P); foot.over = lerp(foot.over || 0, P?.over ? 1 : 0, 1 - Math.exp(-dt * 9)); // over：胳膊搁在横木上，肘往外张，不往横木里垂
         if (foot.w > 0.01) { target.lerp(foot.hold, foot.w); footF.lerp(P?.dir || this.fwd[3], foot.w * (P?.dir ? 1 : 0.7)).normalize(); if (P?.up) footU.lerp(P.up, foot.w); footU.addScaledVector(footF, -footU.dot(footF)).normalize(); }
       } else {
         const tk = Math.max(handW.tuck || 0, handW.reach || 0) * (this.goal === POSES.bow || this.goal === POSES.stretch ? 0 : 1);
         if (tk) target.lerp(tmpC.copy(home).addScaledVector(tmpB.set(hx, 0, hz), 0.1 * k), tk * 0.6);
+        const sw = handW.splat || 0; if (sw > 0.002) { target.lerp(tmpC.copy(home).addScaledVector(tmpB.set(hx, 0, hz), -0.37 * k).addScaledVector(r, s * 0.05 * k).setY(home.y + 0.02 * k), sw); footF.lerp(tmpB.set(r.x * s * 0.35 - hx, 0, r.z * s * 0.35 - hz), sw).normalize(); } // 摊饼：两只后脚伸在屁股后面
         const it = action.itch; if (it && it.leg === leg && it.w > 0.01) { // 抬起来往肋上挠
           const c = it.t * 55; target.lerp(tmpC.copy(hip).addScaledVector(f, (0.25 + 0.045 * Math.cos(c)) * k).addScaledVector(u, (0.03 + 0.06 * Math.sin(c) + (this.pet.hamster ? 0.06 : 0)) * k).addScaledVector(r, s * (this.pet.hamster ? 0.25 : 0.17) * k), it.w); // 仓鼠肚子圆，脚要多伸出来一点
           footF.lerp(tmpB.copy(f).multiplyScalar(0.4).add(u), 0.8 * it.w).normalize(); footU.lerp(tmpB.copy(r).multiplyScalar(s), 0.8 * it.w).addScaledVector(footF, -footU.dot(footF)).normalize();
@@ -568,27 +629,47 @@ export class Rig {
       // 两节 IK：脚踝在脚掌后上方
       const ankle = target.clone().addScaledVector(footU, 0.035 * k).addScaledVector(footF, -0.012 * k);
       const d = ankle.clone().sub(hip);
-      let dist = d.length();
-      const a = L.upper * k, b = L.lower * k, max = (a + b) * 0.985;
-      if (dist > max) { ankle.copy(hip).addScaledVector(d, max / dist); target.copy(ankle).addScaledVector(footU, -0.035 * k).addScaledVector(footF, 0.012 * k); dist = max; }
-      d.normalize();
-      const along = (dist * dist + a * a - b * b) / (2 * dist), h = Math.sqrt(Math.max(0, a * a - along * along));
-      const bend = front ? tmpB.copy(f).multiplyScalar(-1).addScaledVector(r, s * 0.55) : tmpB.copy(f).addScaledVector(r, s * 0.5);
-      bend.addScaledVector(d, -bend.dot(d)).normalize();
-      const knee = hip.clone().addScaledVector(d, along).addScaledVector(bend, h);
-      const bone = (m, from, to) => {
-        const y = from.clone().sub(to), len = y.length(); y.divideScalar(len || 1);
-        const x = tmpC.crossVectors(y, f);
-        if (x.lengthSq() < 0.02) x.crossVectors(y, u);
-        x.normalize();
-        basis(m, x, y, v().crossVectors(x, y), from, k, len, k);
-      };
-      bone(this.bones[5 + leg * 3], hip, knee);
-      bone(this.bones[6 + leg * 3], knee, ankle);
+      const dist = d.length(); foot.short = 0; // 差多少够不着（量姿势用）
+      const max = (L.upper + L.lower) * k * 0.985;
+      if (dist > max) { foot.short = dist - max; ankle.copy(hip).addScaledVector(d, max / dist); target.copy(ankle).addScaledVector(footU, -0.035 * k).addScaledVector(footF, 0.012 * k); }
+      foot.ankle = ankle; this.limb(leg, hip, ankle);
       const fr = v().crossVectors(footU, footF).normalize(), fu = v().crossVectors(footF, fr);
       basis(this.bones[7 + leg * 3], fr, fu, footF, target, k, k, k);
       foot.world = target;
     }
+  }
+  // 大腿、小腿两节：从腿根到脚踝，肘往后下方弯，膝往前弯
+  limb(leg, hip, ankle) {
+    const { sp, k } = this, front = leg > 1, s = leg % 2 ? 1 : -1, L = front ? sp.shoulder : sp.hip, f = this.fwd[L.joint], r = this.right[L.joint], u = this.up[L.joint], a = L.upper * k, b = L.lower * k;
+    const d = ankle.clone().sub(hip), dist = d.length() || 1; d.divideScalar(dist);
+    const along = Math.min(a, (dist * dist + a * a - b * b) / (2 * dist)), h = Math.sqrt(Math.max(0, a * a - along * along));
+    const bend = front ? tmpB.copy(f).multiplyScalar(-1).addScaledVector(u, 0.9 * (smooth(0.25, 0.8, -d.dot(f)) - smooth(0.25, 0.8, d.dot(f)))).addScaledVector(r, s * 0.3) : tmpB.copy(f).addScaledVector(u, -0.9 * smooth(0.25, 0.8, -d.dot(f))).addScaledVector(r, s * 0.5);
+    if (front && this.feet[leg].over > 0.01) bend.normalize().lerp(tmpC.copy(r).multiplyScalar(s), 0.8 * this.feet[leg].over);
+    bend.addScaledVector(d, -bend.dot(d)).normalize();
+    const knee = hip.clone().addScaledVector(d, along).addScaledVector(bend, h);
+    const thick = front ? 1 : 1 + HAUNCH[sp.kind].fat * this.pose.round, bone = (m, from, to, g = 1) => {
+      const y = from.clone().sub(to), len = y.length(); y.divideScalar(len || 1);
+      const x = tmpC.crossVectors(y, f);
+      if (x.lengthSq() < 0.02) x.crossVectors(y, u);
+      x.normalize();
+      basis(m, x, y, v().crossVectors(x, y), from, k * g, len, k * g);
+    };
+    bone(this.bones[5 + leg * 3], hip, knee, thick);
+    bone(this.bones[6 + leg * 3], knee, ankle);
+  }
+  // 两只前爪捧着吃的时候，那一粒（半高 h，绑定坐标的长度）搁在哪儿：抵着嘴边，在下巴前头一点点。大鼠脸长，往下巴底下收一些
+  bite(h) { const n = this.sp.nose, ham = this.pet.hamster; return { y: n.y - (ham ? 0.066 : 0.085) - h * 0.7, z: n.z - (ham ? 0.01 : 0.062) + h * 0.3 }; }
+  // 脸上从腮后（q = 0）到嘴边（q = 1）贴着毛的一点，up 是朝外的方向。腮帮子鼓着就跟着让出来
+  cheekAt(s, q, lift = 0) {
+    const nz = this.sp.nose.z, z = nz - 0.22 + 0.17 * q, a = s * (1.75 + 0.5 * q), p = onSkin(this, z, a, 0.012 + lift, v()), n = onSkin(this, z, a, 0.2, v()).sub(p).normalize(), c = this.uniforms.cheek.value;
+    if (c.w > 0.01) p.addScaledVector(this.right[4], s * c.w * 0.17 * this.k * Math.exp(-(((z - c.z) / 0.21) ** 2)));
+    p.up = n; return p;
+  }
+  // 捧着的那一粒在哪儿、多宽（绑定坐标，头的那一节）；手里没东西就虚虚地合着
+  grip() {
+    const m = this.food; if (!m) return { x: 0, ...this.bite(0.03), r: 0.045 };
+    const g = m.geometry; g.boundingBox || g.computeBoundingBox(); const b = g.boundingBox, S = m.scale, e = tmpB.set(1, 0, 0).applyQuaternion(still.q.copy(m.quaternion).invert());
+    return { x: m.position.x, y: m.position.y, z: m.position.z, r: Math.hypot(e.x * (b.max.x - b.min.x) * S.x, e.y * (b.max.y - b.min.y) * S.y, e.z * (b.max.z - b.min.z) * S.z) / 2 };
   }
   yawAt(i) { const f = this.fwd[Math.min(i, 3)]; const h = Math.hypot(f.x, f.z); return h > 0.12 ? Math.atan2(f.x, f.z) : Math.atan2(-this.right[i].z, this.right[i].x); }
 
@@ -622,7 +703,7 @@ export class Rig {
   }
 
   moveTail(dt, ground, action, T) {
-    const { sp, k, tailPts: P } = this, n = this.tailN, L = (sp.tail.length * k * (this.pet.tailScale || 1)) / (n - 1);
+    const { sp, k, pose, tailPts: P } = this, n = this.tailN, L = (sp.tail.length * k * (this.pet.tailScale || 1)) / (n - 1);
     const root = v(0, sp.tail.y, sp.sections[0][0] + 0.05).applyMatrix4(this.bones[0]);
     const back = this.fwd[0].clone().negate();
     if (!this.tailReady) { P.forEach((p, i) => p.copy(root).addScaledVector(back, i * L)); this.tailReady = true; }
@@ -647,9 +728,13 @@ export class Rig {
           tmpB.set(-Math.sin(py), 0, -Math.cos(py)).multiplyScalar(L).add(q); tmpB.y = p.y; p.lerp(tmpB, Math.min(1, dt * 16 * action.trail));
         } else if (curl > 0.3) { // 睡觉时尾巴绕着身体
           tmpA.subVectors(q, P[i - 2]).setY(0).normalize();
-          const turn = -this.mirror * 0.16, c = Math.cos(turn), s = Math.sin(turn);
+          const near = pose.wrap || 0; let turn = -this.mirror * 0.16;
+          if (near > 0.2) { // 朝鼻尖拐过去，到了脸跟前就顺着脸搭着
+            this.headPoint(0, sp.nose.y, sp.nose.z + 0.07, tmpC); const x = tmpC.x - q.x, z = tmpC.z - q.z; if (Math.hypot(x, z) > 0.12 * k) turn = lerp(turn, clamp(Math.atan2(Math.sin(Math.atan2(x, z) - Math.atan2(tmpA.x, tmpA.z)), Math.cos(Math.atan2(x, z) - Math.atan2(tmpA.x, tmpA.z))), -0.42, 0.42), near);
+          }
+          const c = Math.cos(turn), s = Math.sin(turn);
           tmpB.set(tmpA.x * c + tmpA.z * s, 0, -tmpA.x * s + tmpA.z * c).multiplyScalar(L).add(q); tmpB.y = p.y;
-          p.lerp(tmpB, Math.min(1, dt * 3 * curl));
+          p.lerp(tmpB, Math.min(1, dt * (3 + 7 * near) * curl)); if (near > 0.2) { this.headPoint(0, sp.nose.y + 0.03, sp.nose.z - 0.16, tmpC); const x = p.x - tmpC.x, z = p.z - tmpC.z, l = Math.hypot(x, z) || 1, g = 0.2 * k; if (l < g) { p.x += (x / l) * (g - l); p.z += (z / l) * (g - l); } } // 贴着脸绕，不从脸里穿过去
         } else {
           // 往左拐尾巴就往右甩，走起来跟着胯摆
           p.addScaledVector(this.right[0], swing * dt * k * i * 0.22); if (tip && i > n * 0.55) { const q = i - n * 0.55; p.addScaledVector(this.right[0], tip * dt * k * q * 0.24); p.y += Math.abs(tip) * dt * k * q * 0.16; }
@@ -691,6 +776,9 @@ export class Rig {
   slide(x, z) { this.boxed = false;
     for (const i of [0, 1, 2, 3, 4, 5, 8, 11, 14]) { const e = this.bones[i].elements; e[12] += x; e[14] += z; }
     for (const j of this.joint) { j.x += x; j.z += z; }
+    this.feet.forEach((o, i) => { if (o.ankle) { const L = i > 1 ? this.sp.shoulder : this.sp.hip; const e = this.bones[5 + i * 3].elements; tmpA.set(e[12], e[13], e[14]);
+      const far = tmpB.subVectors(tmpA, o.ankle), d = far.length(), m = (L.upper + L.lower) * this.k * 0.99; if (d > m) { far.multiplyScalar(1 - m / d); o.ankle.add(far); const p = this.bones[7 + i * 3].elements; p[12] += far.x; p[13] += far.y; p[14] += far.z; }
+      this.limb(i, tmpA, o.ankle); } }); // 腿根跟着身子走了，肘和膝重新弯一下，不脱节
     const h = this.headGroup.matrix.elements; h[12] += x; h[14] += z; this.headGroup.matrixWorldNeedsUpdate = true;
   }
   dispose() {

@@ -84,13 +84,14 @@ export class Keeps {
   }
   // —— 小收藏 ——
   fill(found) {
-    const key = Object.keys(found).join(); if (key === this.key) return; if (this.key !== null && this.key !== undefined) this.pop = 1; this.key = key; const L = [];
+    const key = Object.keys(found).join(); if (key === this.key) return; const old = this.key === null || this.key === undefined ? null : this.key.split(','); this.key = key; const L = []; let n = 0; this.fresh = null; // 新来的那件蹦一下，别的都不动
     GIFTS.forEach((q, i) => {
       if (!found[q.key]) return; const m = trinket(q.key), b = new Box3().setFromObject(m), s = b.getSize(new Vector3()), c = b.getCenter(new Vector3()), long = max(s.x, s.z), k = min(0.235 / long, 0.27 / max(s.y, 0.01), 2.6), up = s.y < long * 0.45, [x, y] = (this.stepped ? cell3 : cell)(i); // 扁的靠在格子里斜立着，看得见正面
-      const g = new Group(), t = new Group(); t.add(m); m.position.set(-c.x, -b.min.y, -c.z); t.scale.setScalar(k); if (up) t.rotation.x = 0.85; g.add(t); g.position.set(x, y + (up ? (s.z * k * 0.75) / 2 + 0.008 : 0.005), D * 0.68); L.push(flat(g));
+      const g = new Group(), t = new Group(); t.add(m); m.position.set(-c.x, -b.min.y, -c.z); t.scale.setScalar(k); if (up) t.rotation.x = 0.85; g.add(t); g.position.set(x, y + (up ? (s.z * k * 0.75) / 2 + 0.008 : 0.005), D * 0.68); const o = flat(g), m2 = o.attributes.position.count; if (old && !old.includes(q.key)) { (this.fresh ||= []).push([n, m2]); this.pop = 1; } n += m2; L.push(o);
     });
-    this.gifts.geometry.dispose(); this.gifts.visible = L.length > 0; if (L.length) { this.gifts.geometry = mergeGeometries(L); for (const q of L) q.dispose(); }
+    this.gifts.geometry.dispose(); this.gifts.visible = L.length > 0; if (L.length) { this.gifts.geometry = mergeGeometries(L); for (const q of L) q.dispose(); } this.hopY = 0; if (this.home.still) this.pop = 0;
   }
+  hop(y) { const P = this.gifts.geometry.attributes.position; if (!P || !this.fresh) return; for (const [a, n] of this.fresh) for (let i = a; i < a + n; i++) P.setY(i, P.getY(i) + y - this.hopY); this.hopY = y; P.needsUpdate = true; }
   // —— 脚印卡 ——  一串脚印走到小纸箱跟前；底下三个圈是今天的三件小事
   draw({ next, tasks }) {
     const full = next && !next.ready ? min(8, floor(next.progress * 9)) : 9, key = [full, !!next, !!next?.ready, tasks.map((t) => +t.done + +t.taken).join('')].join('|'); if (key === this.told) return; this.told = key;
@@ -114,7 +115,7 @@ export class Keeps {
     last = this.n;
     if ((this.look -= dt) < 0) { this.look = 0.4; this.hang(); const k = this.home.getKeeps(); if (this.root.visible) { this.level(k.seeds, !this.home.live); if (!this.home.shows.length || this.key == null) this.fill(k.gifts); this.draw(k); } } // 刚叼来的那件还在地上：等收起来了再上架
     if (this.at?.[5]) { const h = this.home.room.house, l = this.at[5]; this.root.visible = this.home.lvs > l && h.seen(l); this.root.position.y = this.at[1] + h.rise(l); }
-    if (this.pop > 0) { this.pop = max(0, this.pop - dt * 2.2); this.gifts.position.y = 0.07 * abs(sin(this.pop * PI * 2)) * this.pop; }
+    if (this.pop > 0) { this.pop = max(0, this.pop - dt * 2.2); this.hop(0.07 * abs(sin(this.pop * PI * 2)) * this.pop); }
     if (!this.air.length) return; let i = 0; this.fly.visible = this.root.visible; const s = this.at?.[4] || 1;
     for (const q of this.air) {
       q.t += dt / 0.85; if (q.t < 0) { this.fly.setMatrixAt(i++, HIDE); continue; } const t = min(1, q.t), h = 0.35 * q.up + 0.12 * hypot(q.b.x - q.a.x, q.b.z - q.a.z);

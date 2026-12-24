@@ -7,6 +7,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { HOMES, PETS } from '../pets.js';
 import { CATALOG, DEFAULTS, lidMax, makeFurniture, paperStrip } from './furniture.js';
 import { temper } from './nature.js';
+import { pulling } from './daily.js';
 import { Critter, treatMesh } from './critter.js';
 import { flood, rectDistance, toWorld } from './nav.js';
 import { createRoom } from './room.js';
@@ -18,6 +19,7 @@ import { arrival } from './parcel.js';
 import { hoarding } from './hoard.js';
 import { Pantry } from './pantry.js';
 import { Desk } from './desk.js';
+import { Car } from './car.js';
 import { hands } from './carry.js';
 import { decks, makeLinks } from './decks.js';
 import { haze } from './house.js';
@@ -27,6 +29,7 @@ import { fixed } from './fixed.js';
 import { tending } from './spots.js';
 import { GRADE, Grade } from './grade.js';
 import { cinema } from './film.js';
+import { bedtime } from './bedtime.js';
 import { lanes } from './ways.js';
 import { ease } from './util.js';
 import { bedding } from './litter.js';
@@ -37,6 +40,7 @@ import { Keeps } from './keeps.js';
 import { Ambient } from './ambient.js';
 import { BACKLIGHT } from './rig.js';
 import { mood, skyOf, under } from './sky.js';
+import { Snapper } from './camera.js';
 import { gladder } from '../sim/feel.js';
 import { SHADE, forge, sorted, thrift } from './thrift.js';
 
@@ -70,7 +74,7 @@ export class Home {
     this.openHoard();
     for (const i of this.folk()) this.addPet(i);
     this.untangle(); this.furnish(); this.setLook(this.getLook?.(key), { still: true }); this.traces.back(); if (this.getKeeps) this.keeps = new Keeps(this); this.grade = new Grade(this); this.ambient = new Ambient(this); // 风、灰尘、家具颤一颤
-    if (this.getPantry) this.pantry = new Pantry(this); this.desk = new Desk(this); // 桌上的储物角，和几样能点的
+    if (this.getPantry) this.pantry = new Pantry(this); this.desk = new Desk(this); if (!this.data.solo) this.car = new Car(this); if (this.snap && !this.data.solo) this.snapper = new Snapper(this); // 桌上的储物角，和几样能点的
   }
   // 整套的样子：{ wall, roof, floor, curtain, light, garland, table }，不写的就是原木。只换画面，不存；still 立刻换好
   setLook(look, how) { this.room.looks.set(look, how); }
@@ -116,7 +120,7 @@ export class Home {
   }
   relight() { this.strike(); this.scene.environment = env; this.renderer.shadowMap.needsUpdate = true; thrift(this.renderer); }
   dispose() {
-    this.stop(); this.veil?.material.dispose(); this.grade.dispose(); this.ambient.dispose(); this.pantry?.dispose(); this.desk.dispose(); this.room.dispose(); const seen = new Set();
+    this.stop(); this.veil?.material.dispose(); this.grade.dispose(); this.ambient.dispose(); this.pantry?.dispose(); this.desk.dispose(); this.car?.dispose(); this.snapper?.dispose(); this.room.dispose(); const seen = new Set();
     for (const p of this.pets) { p.script.return?.(); p.rig.dispose(); }
     this.scene.traverse((o) => { if (o.geometry && !o.userData.shared) o.geometry.dispose(); });
     this.room.group.traverse((o) => { for (const m of [].concat(o.material || [])) if (!seen.has(m)) { seen.add(m); m.map?.dispose(); m.dispose(); } });
@@ -221,7 +225,7 @@ export class Home {
     const see = (nav.main ||= flood(nav, this.ends(lv)[0] || this.plan.door, r)); let best = null, bd = 1e9; for (let j = 0; j < nav.nz; j++) for (let i = 0; i < nav.nx; i++) { const X = nav.X(i), Z = nav.Z(j), q = hypot(X - x, Z - z); if (q < bd && nav.d[j * nav.nx + i] >= r && see(X, Z)) { bd = q; best = { x: X, z: Z, lv }; } }
     return best || { x, z, lv }; }
   freeSpot(who, space, lv = who.lv) {
-    const [x0, x1, z0, z1] = this.span(lv), W = x1 - x0, D = z1 - z0, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, nav = this.navs[lv], others = this.pets.filter((o) => o !== who && o.stands(lv));
+    const [x0, x1, z0, z1] = this.span(lv), W = x1 - x0, D = z1 - z0, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, nav = this.navs[lv], others = this.pets.filter((o) => o !== who && o.stands(lv)); if (!nav) return null; // 那层刚收走
     for (let t = 0; t < 60; t++) {
       const x = (random() - 0.5) * (W - 1.6 * who.k) + mx, z = (random() - 0.5) * (D - 1.6 * who.k) + mz, s = space * who.k * (t < 40 ? 1.25 : 1);
       if (nav.clearance(x, z) < s || this.inKeep(lv, x, z, 0.75 * who.k)) continue;
@@ -326,6 +330,8 @@ export class Home {
       if (strength >= 1 && !off && p.free && !p.guest && ['explore', 'loaf', 'wash', 'idle', 'rear', 'burrow', 'tag', 'greet'].includes(p.doing)) p.interrupt(p.attend({ x, z }, wait), 'attend');
     }
   }
+  // 这会儿有多想闹：有两只正闹着，或者刚闹完不到半分多钟，别的就看看、干点别的
+  rowdy() { return this.time - (this.romped ?? -99) < 35 || this.pets.some((p) => p.duet?.kind === 'play' || p.duet?.kind === 'chase') ? 0.15 : 3.2; }
   // 一只醒了，挨着它睡的也跟着伸懒腰
   woken(p) { for (const o of this.pets) if (o !== p && o.lv === p.lv && o.asleep && o.need.energy > 0.45 && (hypot(o.c.x - p.c.x, o.c.z - p.c.z) < 2.6) && random() < 0.6) this.later.push([this.time + 0.8 + random() * 2, () => { o.nudged = true; }]); }
   // 敲敲笼子。返回有几只会过来；called 里记着各有几只：过来的、接着睡的、走不开只抬了抬头的
@@ -398,7 +404,7 @@ export class Home {
       if (!this.flat && o.big > 0.02 && o.l < 0.01 && p.mode === 'still' && !p.turning && !p.low) p.h += clamp(o.turn * 0.8, -1.2 * dt, 1.2 * dt); // 两头都顶着：推不动就慢慢横过来
       if (o.l < 1e-4) continue;
       if (p.reachOut && o.x * Math.sin(p.h) + o.z * Math.cos(p.h) < -0.002) p.jam = p.slot ? 9 : 0.7;
-      const q = min(1, (o.slow ? 1.2 : p.mode === 'still' && !p.first ? 4 : 5) * dt / o.l); p.nudge(o.x * q, o.z * q, p.turning || p.low ? 0 : clamp(o.turn * 0.6, -1.6 * dt, 1.6 * dt)); // 自己正在转身的，转多少由它自己看着家具来，这里不往回拧
+      const q = min(1, (o.slow ? 1.2 : p.mode === 'still' && !p.first ? 1.6 : 5) * dt / o.l); p.nudge(o.x * q, o.z * q, p.turning || p.low ? 0 : clamp(o.turn * 0.6, -1.6 * dt, 1.6 * dt)); // 自己正在转身的，转多少由它自己看着家具来，这里不往回拧
     }
   }
   // 五个圆挨个推开、推到都不碰为止，一共要挪多少；两边都顶着（夹在碗和围栏中间）就停在中间
@@ -440,7 +446,7 @@ export class Home {
     if (p.action.hang) return; // 被托着，悬在半空
     const u = this.unit, W = this.size[0] / 2 - r, D = this.size[1] / 2 - r, flat = this.flat;
     for (const o of this.pets) if (o !== p && o.rig.group.visible && abs(o.shown[2].x - v.x) < 1.25 * o.k && hypot(o.shown[2].x - v.x, o.shown[2].z - v.z) < 1.25 * o.k && !clearOf(o.rig, v.x, v.y, v.z, r)) { const d = depth(o.rig, v.x, v.y, v.z, this.hit ||= {}) + r; if (d > 0) { const n = this.hit; v.x += n.x * d; v.z += n.z * d; if (n.y > 0) v.y += n.y * d; } }
-    if (p.over) return this.overFence(p, v, r);
+    if (p.outing) return p.tripTail(v, r); if (p.over) return this.overFence(p, v, r);
     const wake = p.link?.L || p.wake;
     if (flat) { v.x = clamp(v.x, -W, W); v.z = clamp(v.z, -D, D); }
     else if (!wake) { const edge = this.plan.edgeOf(p.lv); if (edge) this.hem(edge, v, r); else { const [a, b, c, d] = this.span(p.lv); v.x = clamp(v.x, a + r, b - r); v.z = clamp(v.z, c + r, d - r); } }
@@ -566,13 +572,14 @@ export class Home {
     const e0 = box(hi), whole = clamp(2.2 - v.zoom * 1.2, 0, 1), sx = (P.l - P.r) / w - e0[2] * whole, sy = (P.b - P.t) / h - e0[3] * whole;
     return { az, el, d: hi / v.zoom, x: v.x, z: v.z, y: 0.5, sx, sy };
   }
+  // 被界面挡住的边。竖屏时底下那排工具会盖住围栏外面的小纸箱和小木车，整个往上让一点
+  margins() { const w = innerWidth, h = innerHeight, P = this.pad || { t: h * 0.04, r: w * 0.05, b: h * 0.09, l: w * 0.05 }, up = this.editing || w / h >= 0.85 ? 0 : max(this.box?.out ? 0.08 : 0, this.car?.lift || 0); return up ? { ...P, b: P.b + h * up } : P; }
   frameCamera(dt) {
     const { view: v, camera: c } = this, [W, D] = this.size, w = innerWidth, h = innerHeight, aspect = w / h;
     if (!this.flat) this.trackView(v, dt);
     if (v.follow) { v.x += (v.follow.shown[2].x - v.x) * min(1, dt * 3); v.z += (v.follow.shown[2].z - v.z) * min(1, dt * 3); }
     if (this.flat) { v.x = clamp(v.x, -W / 2, W / 2); v.z = clamp(v.z, -D / 2, D / 2); }
-    let P = this.pad || { t: h * 0.04, r: w * 0.05, b: h * 0.09, l: w * 0.05 }, S = this.shot;
-    if (this.box?.out && aspect < 0.85) P = { ...P, b: P.b + h * 0.08 }; // 竖屏时底下那排工具会盖住围栏外面的小纸箱，整个往上让一点
+    const P = this.margins(), S = this.shot;
     const goal = this.framing(v, P);
     if (S) { // 临时的镜头叠在平常的上面，慢慢进、慢慢退；她自己动了镜头就让开
       if (S.was && S.was !== this.viewKey()) S.on = false;
@@ -580,10 +587,10 @@ export class Home {
       if (S.w <= 0 && !S.on) this.shot = null;
       else {
         const t = S.t, tall = aspect < 0.85, e = S.w * S.w * (3 - 2 * S.w), o = S.scenic && !this.flat
-          ? (() => { const h = houseView(this.plan, this.lvs, tall ? 'window' : 'house', null, innerWidth, innerHeight); return this.framing({ ...h, az: h.az + 0.2 * Math.sin(t * 0.09), el: h.el + 0.03 * Math.sin(t * 0.06 + 1), zoom: 1.02 + 0.04 * Math.sin(t * 0.075), x: h.x + 0.4 * Math.sin(t * 0.07) }, tall ? { t: innerHeight * 0.36, r: w * 0.02, b: innerHeight * 0.13, l: w * 0.02 } : { t: innerHeight * (innerHeight < 550 ? 0.04 : 0.09), r: w * 0.03, b: innerHeight * 0.05, l: w * 0.37 }); })() // 字在左上，楼站右边
+          ? (() => { const h = houseView(this.plan, this.lvs, tall ? 'window' : 'house', null, innerWidth, innerHeight); return this.framing({ ...h, az: h.az + 0.2 * Math.sin(t * 0.09), el: h.el + 0.03 * Math.sin(t * 0.06 + 1), zoom: 1.02 + 0.04 * Math.sin(t * 0.075), x: h.x + 0.4 * Math.sin(t * 0.07) }, this.sill || (tall ? { t: innerHeight * 0.36, r: w * 0.02, b: innerHeight * 0.13, l: w * 0.02 } : { t: innerHeight * (innerHeight < 550 ? 0.04 : 0.09), r: w * 0.03, b: innerHeight * 0.05, l: w * 0.37 })); })() // 字在左上，楼站右边
           : S.scenic
-          ? this.framing({ az: v.az + 0.26 * Math.sin(t * 0.09), el: 0.72 + 0.04 * Math.sin(t * 0.06 + 1), zoom: (tall ? 1.42 : 1.2) + 0.07 * Math.sin(t * 0.075), x: 0.5 * Math.sin(t * 0.07), z: 0.4 }, tall ? { t: h * 0.4, r: w * 0.03, b: h * 0.14, l: w * 0.03 } : { t: h * 0.34, r: w * 0.05, b: h * 0.06, l: w * 0.05 })
-          : this.framing({ ...v, x: S.x, z: S.z, zoom: S.zoom, ...(!this.flat ? { y: 0.4 } : {}) }, P);
+          ? this.framing({ az: v.az + 0.26 * Math.sin(t * 0.09), el: 0.72 + 0.04 * Math.sin(t * 0.06 + 1), zoom: (tall ? 1.42 : 1.2) + 0.07 * Math.sin(t * 0.075), x: 0.5 * Math.sin(t * 0.07), z: 0.4 }, this.sill || (tall ? { t: h * 0.4, r: w * 0.03, b: h * 0.14, l: w * 0.03 } : { t: h * 0.34, r: w * 0.05, b: h * 0.06, l: w * 0.05 }))
+          : this.framing({ ...v, x: S.x, z: S.z, zoom: S.zoom, ...(!this.flat ? { y: S.y ?? 0.4 } : {}) }, P);
         for (const k in goal) goal[k] += (o[k] - goal[k]) * e;
       }
     }
@@ -609,7 +616,7 @@ export class Home {
     if (!this.editing) {
       for (const p of this.pets) p.update(dt);
       for (let n = 0; n < 3; n++) this.resolve(dt);
-      this.tendParcel(dt); this.tendFloors(); this.tendHand(dt); this.tendFinger(dt);
+      this.tendParcel(dt); this.tendFloors(); this.tendHand(dt); this.tendFinger(dt); this.tendRibbons(dt);
       for (const f of this.items) if (f.group.userData.cloth) this.drape(f, dt);
       for (const p of this.pets) p.prop?.userData.sway?.(dt); // 叼着的纸条
       if (this.packed && this.gone && !this.reel && this.time > this.gone) this.unpack();
@@ -626,7 +633,7 @@ export class Home {
     if (this.stage) return this.staged(dt); // 重看开场：台上是另一个小窝，这边原地停着
     if (this.dawn > 0) { this.dawn -= dt; this.shade(ease(clamp(this.dawn / 0.45, 0, 1))); }
     if (!this.editing && this.time - (this.rugged || 0) > 1.5) { this.rugged = this.time; const k = this.items.map((f) => f.lv || f.fixed ? '' : f.x + ',' + f.z + ',' + f.r).join(); if (k !== this.rugKey) { this.rugKey = k; this.furnish(); } } // 家具挪过，毯子也换个空一点的地方
-    this.roll(dt); this.step(dt); this.pantry?.update(dt); this.desk.update(dt); if (this.dug && !this.dug.done && !this.editing) for (const began = performance.now(); !this.dug.done && performance.now() - began < 5;) this.dig();
+    this.roll(dt); this.step(dt); this.pantry?.update(dt); this.car?.update(dt); this.desk.update(dt); this.snapper?.update(dt); if (this.dug && !this.dug.done && !this.editing) for (const began = performance.now(); !this.dug.done && performance.now() - began < 5;) this.dig();
     const L = this.lighting(dt), sky = under(this.overhead(dt), L.gold, (this.sky ||= {})), dim = this.room.update(this.time, dt, L.dim, clamp(1 - this.care.clean, 0, 1), sky, this.lampAt), lamps = this.items.filter((f) => f.group.userData.lamp);
     this.scene.environmentIntensity = 0.32 - 0.2 * dim; { const w = (1 - dim) * (0.95 - 0.45 * sky.grey), n = dim * 0.4; BACKLIGHT.halo.value.setRGB(w + n, w * (0.93 - 0.16 * sky.gold) + n * 0.74, w * (0.82 - 0.34 * sky.gold) + n * 0.48); }
     this.scene.background.setRGB(0.29 - 0.22 * dim, 0.15 - 0.11 * dim, 0.07 - 0.04 * dim);
@@ -648,7 +655,8 @@ export class Home {
     // 头一帧先小到看不见地画一次，免得第一次选中时现编着色器卡一下
     if (!this.marked) { this.marked = true; for (const m of [this.ring, this.pin]) { m.visible = true; m.scale.setScalar(1e-4); m.traverse((o) => (o.frustumCulled = false)); } }
     this.frameCamera(dt); this.groom();
-    this.grade.update(dt, dim); sorted(this);
+    this.grade.update(dt, dim); this.snapper?.expose(); sorted(this);
   }
 }
-Object.assign(Home.prototype, arrival, decks, hoarding, feeding, bedding, hands, lanes, tending, temper); Object.defineProperties(Home.prototype, Object.getOwnPropertyDescriptors(cinema));
+Object.assign(Home.prototype, arrival, decks, hoarding, feeding, bedding, hands, lanes, tending, temper, pulling); Object.defineProperties(Home.prototype, Object.getOwnPropertyDescriptors(cinema));
+Object.defineProperties(Home.prototype, Object.getOwnPropertyDescriptors(bedtime));

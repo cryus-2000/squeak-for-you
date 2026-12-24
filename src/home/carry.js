@@ -24,6 +24,7 @@ export const hands = {
   // 这会儿托不托得起来；托不了就说为什么
   noLift(p) {
     if (!p || this.editing || this.hand || !p.rig.group.visible) return '这会儿不行';
+    if (p.outing) return '开小车去了，等它回来'; // 见 driver.js
     if (this.joining || p.over) return '先等新来的站稳了';
     if (p.link) return '正在爬楼梯，到了再抱';
     const f = p.inside && p.slot?.f; if (f?.group.userData.lid && !f.lidUp) return '在屋里呢，先掀开屋顶';

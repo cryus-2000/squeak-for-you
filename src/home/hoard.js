@@ -1,8 +1,8 @@
 // 仓鼠囤粮：碗边塞颊囊 → 跑回家 → 用前爪一粒粒推出来 → 堆成一堆，过后自己去吃一点、理一理。
 // 一堆在小木屋里（掀开屋顶看得见，搬粮的时候屋顶自己掀一半），一堆在屋外墙根。大鼠没有颊囊，偶尔叼一颗零食藏进窝里。
-// 账在 sim/larder.js：一粒一个字母，先放的在前面；怎么堆只由这串字母决定，刷新以后还是原来的样子。
+// 账在 sim/larder.js：一粒一个字母，外加它搁在哪儿。落下了就待在那儿：新的往上搁，拿走的只挑没被压着的，刷新以后还是原来的样子。
 import { BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SphereGeometry, Vector2, Vector3, Euler } from 'three';
-import { CAP, CHEEK, GRAIN, KEEP, PIECES, RAT_CAP, checkHoard, fromBowl, letterOf, sayHoard, total } from '../sim/larder.js';
+import { CAP, CHEEK, GRAIN, KEEP, PIECES, RAT_CAP, SPOTS, checkHoard, fromBowl, letterOf, pluck, readAt, sayHoard, total, writeAt } from '../sim/larder.js';
 import { PETS } from '../pets.js';
 import { flood, toWorld } from './nav.js';
 import { feedReach } from './feed.js';
@@ -48,66 +48,88 @@ export function pieceMesh(l, k = 1, i = 0) {
   const m = new Mesh(g, material()); m.scale.setScalar(k); m.castShadow = true; m.userData.shared = true; return m;
 }
 
-// 一粒粒落下去：在圈里挑个低的、靠里的地方，搁在已经有的几粒上。前面的不因为后来的挪动，拿走最上面的也不塌
-export function heapUp(text, R, k = 1) {
-  const L = [];
-  [...text].forEach((l, i) => {
-    const { r, h } = SHAPES[l], a0 = hash(i) * PI * 2; let best = null, cost = 1e9;
-    for (let n = 0; n < 72; n++) {
-      const d = (R - r * k) * sqrt((n + 0.3) / 72), a = a0 + n * 2.39996, x = cos(a) * d, z = sin(a) * d; let y = h * k, on = null;
-      for (const q of L) { const e = hypot(q.x - x, q.z - z) / ((q.r + r) * k * 0.94); if (e >= 1) continue; const t = q.y + (q.h + h) * k * 0.96 * sqrt(1 - e * e); if (t > y) { y = t; on = q; } }
-      const c = y + 0.62 * d + 0.012 * hash(i * 31 + n, 2); if (c < cost) { cost = c; best = { l, i, r, h, x, y, z, on }; }
-    }
-    // 搭在别粒身上的，朝外斜着；躺在地上的大致放平
-    const lean = best.on ? 0.42 : 0.1, away = best.on ? atan2(best.x - best.on.x, best.z - best.on.z) : hash(i, 3) * 6.28;
-    best.q = new Quaternion().setFromEuler(new Euler(cos(away) * lean, 0, -sin(away) * lean)).multiply(new Quaternion().setFromEuler(new Euler(0, hash(i, 1) * PI * 2, l === 'b' ? 1.1 * (hash(i, 4) - 0.5) : 0))); L.push(best);
-  });
-  return L;
+// —— 怎么堆 ——  每一粒只记自己的号和落脚点，多高、朝哪边歪都由底下先落的那几粒定。
+// 所以：上头没压着东西的拿走，别的一动不动；从中间拿走一粒，只有靠它撑着的几粒往下落一点
+const under = (L, l, x, z, k) => { const { r, h } = SHAPES[l]; let y = h * k, on = null; for (const q of L) { const e = hypot(q.x - x, q.z - z) / ((q.r + r) * k * 0.94); if (e >= 1) continue; const t = q.y + (q.h + h) * k * 0.96 * sqrt(1 - e * e); if (t > y) { y = t; on = q; } } return { y, on }; };
+const spotOf = (l, s, n, R, k) => { const d = (R - SHAPES[l].r * k) * sqrt((n + 0.3) / SPOTS), a = hash(s) * PI * 2 + n * 2.39996; return { x: cos(a) * d, z: sin(a) * d, d }; };
+// 在圈里挑个低的、靠里的地方。near：爪子够得着的地方 { x, z, off: 离原来那儿至少多远 }
+function choose(L, l, s, R, k, near) {
+  let best = 0, cost = 1e9; for (let n = 0; n < SPOTS; n++) { const { x, z, d } = spotOf(l, s, n, R, k); let c = under(L, l, x, z, k).y + 0.62 * d + 0.012 * hash(s * 31 + n, 2); if (near) { const e = hypot(x - near.x, z - near.z); c += 1.5 * max(0, e - 0.24) + (e < near.off ? 9 : 0); } if (c < cost) { cost = c; best = n; } } return best;
+}
+// 搁在 L 那几粒上面。搭在别粒身上的，朝外斜着；躺在地上的大致放平
+function lay(L, l, s, n, R, k) {
+  const { r, h } = SHAPES[l], { x, z } = spotOf(l, s, n, R, k), { y, on } = under(L, l, x, z, k), lean = on ? 0.42 : 0.1, away = on ? atan2(x - on.x, z - on.z) : hash(s, 3) * 6.28;
+  return { l, seed: s, n, r, h, x, y, z, on, q: new Quaternion().setFromEuler(new Euler(cos(away) * lean, 0, -sin(away) * lean)).multiply(new Quaternion().setFromEuler(new Euler(0, hash(s, 1) * PI * 2, l === 'b' ? 1.1 * (hash(s, 4) - 0.5) : 0))) };
+}
+// L：[{ src, l, seed?, n? }]，先落的在前。没有号的给个没人用的，没有落脚点的现挑一个
+export function heapUp(L, R, k = 1) {
+  const used = new Set(L.map((p) => p.seed)), out = []; let free = 0;
+  for (const p of L) { let s = p.seed; if (s === undefined) { while (used.has(free)) free++; used.add((s = free)); } out.push(Object.assign(lay(out, p.l, s, p.n ?? choose(out, p.l, s, R, k), R, k), { src: p.src })); }
+  return out;
 }
 
-const V = new Vector3(), Q = new Quaternion(), M = new Matrix4(), S = new Vector3();
-class Pile {
+const V = new Vector3(), Q = new Quaternion(), E = new Euler(), M = new Matrix4(), S = new Vector3();
+export class Pile {
   // R 最多铺多大一圈，k 一粒粒的大小；nook：墙根那堆外面有一圈扒拉开的刨花
   constructor(scene, R, k, nook) {
-    this.R = R; this.k = k; this.text = ''; this.list = []; this.group = new Group(); this.mesh = null; this.moving = false; scene.add(this.group);
+    this.R = R; this.k = k; this.list = []; this.gone = []; this.group = new Group(); this.mesh = null; this.moving = false; scene.add(this.group);
     if (nook) this.group.add(nookMesh(R));
   }
-  set(text) {
-    if (text === this.text) return;
-    const old = this.list, L = heapUp(text, this.R, this.k); let same = 0; while (same < old.length && same < L.length && old[same].l === L[same].l) same++;
-    const spare = old.slice(same);
-    this.list = L.map((p, i) => {
-      if (i < same) { const o = old[i]; return Object.assign(o, { x: p.x, y: p.y, z: p.z }); }
-      const j = spare.findIndex((o) => o.l === p.l), o = j >= 0 ? spare.splice(j, 1)[0] : null; p.tone = o?.tone ?? toneOf(p.l, i);
-      return Object.assign(p, o ? { from: this.now(o), t: 0, T: 0.55, hop: 0.05 } : { from: { x: p.x, y: p.y + 0.02, z: p.z, q: p.q, s: 0.3 }, t: 0, T: 0.35, hop: 0 });
+  // 照账摆好。原来就有、底下没动的，连同它正在做的动作都原样留着；still：不演，直接到位；fade：没了的那几粒缩一下再不见
+  set(want, still, fade) {
+    const old = this.list, L = heapUp(want, this.R, this.k); let late = 0;
+    this.list = L.map((p) => {
+      const o = old.find((q) => q.seed === p.seed && q.l === p.l); if (!o) return Object.assign(p, { tone: toneOf(p.l, p.seed) }, still ? {} : { from: { x: p.x, y: p.y + 0.02, z: p.z, q: p.q, s: 0.3 }, t: 0, T: 0.35, hop: 0 });
+      o.src = p.src; o.on = p.on; const same = o.x === p.x && o.y === p.y && o.z === p.z && o.q.equals(p.q); if (same) return o;
+      const from = still ? null : this.now(o); return Object.assign(o, p, { from: o.held ? null : from, wob: null, t: still ? 0 : -(fade ? 0.18 : 0) - 0.03 * min(8, late++), T: 0.4, hop: 0 }); // 撑着它的那粒没了：轻轻落下去一点。正捧在爪子里的还捧着
     });
-    this.text = text; this.build(); this.moving = true;
+    for (const p of this.list) if (p.on) p.on = this.list[L.indexOf(p.on)] || p.on;
+    if (fade && !still) for (const o of old) if (!this.list.includes(o)) this.gone.push(Object.assign(o, { wob: null, held: null, from: this.now(o), out: true, t: 0, T: 0.24 }));
+    this.build(); this.moving = true;
   }
-  now(p) { if (!p.from) return { x: p.x, y: p.y, z: p.z, q: p.q.clone(), s: 1 }; const e = ease(min(1, p.t / p.T)), a = p.from; return { x: a.x + (p.x - a.x) * e, y: a.y + (p.y - a.y) * e + 4 * p.hop * e * (1 - e), z: a.z + (p.z - a.z) * e, q: a.q.clone().slerp(p.q, e), s: a.s + (1 - a.s) * e }; }
-  // 从 at（世界坐标，嘴边）滚下来一粒
-  add(l, at) {
-    this.set(this.text + l); const p = this.list[this.list.length - 1]; if (!at) return; this.group.updateMatrixWorld(); const v = this.group.worldToLocal(V.copy(at));
-    Object.assign(p, { from: { x: v.x, y: max(p.h * this.k, v.y), z: v.z, q: new Quaternion().setFromEuler(new Euler(1.2, p.i, 0.5)), s: 0.75 }, t: 0, T: 0.42, hop: max(0.03, p.y - v.y * 0.5) * 0.7 }); this.write();
+  // 这会儿在哪儿：半路上 / 躺着，再加上被拱的那一晃。捧在爪子里的由爪子那边画，这儿不露
+  now(p) {
+    if (p.held) return { x: p.x, y: p.y, z: p.z, q: p.q.clone(), s: 1e-3 };
+    const o = { x: p.x, y: p.y, z: p.z, q: p.q.clone(), s: 1 }, a = p.from; if (a) { const e = ease(clamp(p.t / p.T, 0, 1)); if (p.out) return { x: a.x, y: a.y, z: a.z, q: a.q, s: a.s * max(1e-3, 1 - e) }; o.x = a.x + (p.x - a.x) * e; o.y = a.y + (p.y - a.y) * e + 4 * p.hop * e * (1 - e); o.z = a.z + (p.z - a.z) * e; o.q.copy(a.q).slerp(p.q, e); o.s = a.s + (1 - a.s) * e; }
+    const w = p.wob; if (w) { const e = sin(PI * min(1, w.t / w.T)) ** 2, s = sin(w.t * w.v); o.y += 0.006 * this.k * e; o.q.multiply(Q.setFromEuler(E.set(w.a * e * s, 0.6 * w.b * e * s, w.b * e * s))); } return o;
   }
-  // 理粮时拱一下：最上面几粒轻轻晃一晃
-  jostle(n = 5) { for (const p of this.list.slice(-n)) if (!p.from) { p.from = { x: p.x, y: p.y, z: p.z, q: p.q.clone().multiply(Q.setFromEuler(new Euler(0, 0.5 * (random() - 0.5), 0.25 * (random() - 0.5)))), s: 1 }; p.t = 0; p.T = range(0.3, 0.5); p.hop = 0.018; } this.moving = true; }
+  local(at) { this.group.updateMatrixWorld(); return this.group.worldToLocal(new Vector3().copy(at)); }
+  world(p) { this.group.updateMatrixWorld(); return Object.assign(this.group.localToWorld(new Vector3(p.x, p.y, p.z)), { q: this.group.getWorldQuaternion(new Quaternion()).multiply(p.q || Q.identity()) }); }
+  // 最后落下的那粒从 at（世界坐标，嘴边）滚下来
+  fall(at) {
+    const p = this.list[this.list.length - 1]; if (!p || this.group.scale.x < 0.9) return; const v = this.local(at);
+    Object.assign(p, { from: { x: v.x, y: max(p.h * this.k, v.y), z: v.z, q: new Quaternion().setFromEuler(new Euler(1.2, p.seed, 0.5)), s: 0.75 }, t: 0, T: 0.42, hop: max(0.03, p.y - v.y * 0.5) * 0.7 }); this.moving = true; this.write();
+  }
+  // 上头一粒都没压着的，离 at 近的排前头。最后落下的那粒总在里面
+  loose(at) {
+    const v = at && this.local(at), far = (p) => (v ? hypot(p.x - v.x, p.z - v.z) - 0.3 * p.y : -p.y), L = this.list;
+    return L.filter((p, i) => { for (let j = i + 1; j < L.length; j++) if (L[j].on === p || hypot(L[j].x - p.x, L[j].z - p.z) < (L[j].r + p.r) * this.k * 0.72) return false; return true; }).sort((a, b) => far(a) - far(b));
+  }
+  // 鼻子拱一下：嘴边上那几粒原地轻轻晃一晃，从躺着的样子开始，也回到躺着的样子
+  jostle(n, at) { for (const p of this.loose(at).slice(0, n)) if (!p.from && !p.wob && !p.held) { p.wob = { t: 0, T: range(0.45, 0.7), v: range(9, 13), a: range(0.07, 0.13) * (random() < 0.5 ? 1 : -1), b: range(0.05, 0.1) }; this.moving = true; } }
   build() {
-    if (this.mesh) { this.group.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh = null; } if (!this.list.length) return;
-    let n = 0, m = 0; for (const p of this.list) { const q = proto(p.l); p.at = n; n += q.pos.length / 3; m += q.idx.length; }
+    if (this.mesh) { this.group.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh = null; } const all = [...this.list, ...this.gone]; if (!all.length) return;
+    let n = 0, m = 0; for (const p of all) { const q = proto(p.l); p.at = n; n += q.pos.length / 3; m += q.idx.length; }
     const g = new BufferGeometry(), col = new Float32Array(n * 3), idx = new Uint16Array(m); let w = 0;
-    for (const p of this.list) { const q = proto(p.l), c = (p.tone ||= toneOf(p.l, p.i)), t = [c.r, c.g, c.b]; for (let i = 0; i < q.col.length; i++) col[p.at * 3 + i] = q.col[i] * t[i % 3]; for (const i of q.idx) idx[w++] = i + p.at; }
+    for (const p of all) { const q = proto(p.l), c = p.tone, t = [c.r, c.g, c.b]; for (let i = 0; i < q.col.length; i++) col[p.at * 3 + i] = q.col[i] * t[i % 3]; for (const i of q.idx) idx[w++] = i + p.at; }
     g.setAttribute('position', new BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('color', new BufferAttribute(col, 3)); g.setIndex(new BufferAttribute(idx, 1));
     this.mesh = new Mesh(g, material()); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.group.add(this.mesh); this.write(true);
   }
   write(all) {
     if (!this.mesh) return; const P = this.mesh.geometry.attributes.position, N = this.mesh.geometry.attributes.normal;
-    for (const p of this.list) {
-      if (!all && !p.from) continue; const q = proto(p.l), s = this.now(p); M.compose(V.set(s.x, s.y, s.z), s.q, S.setScalar(s.s * this.k)); const e = M.elements, A = P.array, B = N.array, f = 1 / (s.s * this.k);
+    for (const p of this.gone.length ? [...this.list, ...this.gone] : this.list) {
+      if (!all && !p.from && !p.wob && !p.held) continue; const q = proto(p.l), s = this.now(p); M.compose(V.set(s.x, s.y, s.z), s.q, S.setScalar(s.s * this.k)); const e = M.elements, A = P.array, B = N.array, f = 1 / (s.s * this.k);
       for (let i = 0, o = p.at * 3; i < q.pos.length; i += 3, o += 3) { const x = q.pos[i], y = q.pos[i + 1], z = q.pos[i + 2], a = q.nor[i] * f, b = q.nor[i + 1] * f, c = q.nor[i + 2] * f; for (let j = 0; j < 3; j++) { A[o + j] = e[j] * x + e[4 + j] * y + e[8 + j] * z + e[12 + j]; B[o + j] = e[j] * a + e[4 + j] * b + e[8 + j] * c; } }
     }
     P.needsUpdate = N.needsUpdate = true;
   }
-  tick(dt) { if (!this.moving) return; let on = false; for (const p of this.list) if (p.from) { p.t += dt; on = true; } this.write(); for (const p of this.list) if (p.from && p.t >= p.T) p.from = null; this.moving = on; }
+  tick(dt) {
+    if (!this.moving) return; let on = false; const end = [];
+    for (const p of [...this.list, ...this.gone]) { if (p.from) { p.t += dt; on = true; if (p.t >= p.T) end.push([p, 'from']); } if (p.wob) { p.wob.t += dt; on = true; if (p.wob.t >= p.wob.T) end.push([p, 'wob']); } if (p.held) on = true; }
+    for (const [p, k] of end) if (!p.out) { p[k] = null; if (!p.from && !p.wob && !p.held) p.last = true; } this.write();
+    const L = end.filter(([p]) => p.last); if (L.length) { for (const [p] of L) p.last = false; this.write(true); } // 收尾：正好落回躺着的样子
+    if (this.gone.some((p) => p.t >= p.T)) { this.gone = this.gone.filter((p) => p.t < p.T); this.build(); } this.moving = on;
+  }
   get top() { return this.list.reduce((m, p) => max(m, p.y + p.h * this.k), 0); }
 }
 // 墙根的小坑：刨花往外拨了一圈
@@ -133,10 +155,26 @@ export class Larder {
     this.home = home; this.solo = !!home.data.solo; this.data = home.getHoard?.(home.key) || checkHoard(null, this.solo);
     const k = this.solo ? (home.unit < 0.85 ? 0.92 : 1.12) : 1; this.k = k; this.host = null; this.heap = null; this.keen = 0; this.fed = home.care?.food ?? 1;
     this.piles = { in: new Pile(home.scene, this.solo ? 0.43 * (home.unit / 0.9) : 0.2, k) }; if (this.solo) this.piles.out = new Pile(home.scene, OUT * (home.unit / 0.9), k, true);
-    this.settle(); this.tick(0); for (const p of Object.values(this.piles)) { p.moving = false; for (const q of p.list) q.from = null; p.write(true); }
+    this.settle(); this.tick(0);
   }
   save() { this.home.keepHoard?.(this.home.key); }
-  // 没有小木屋的时候，屋里那堆就跟墙根的并在一起
+  // 屋里那堆这会儿搁在哪儿：没有小木屋的时候，跟墙根的并在一起
+  get homeless() { return this.solo && !this.host; }
+  // 账上的每一粒落在哪一堆、第几个落下的。at 里没有的是后来添的，搁在上头
+  sorted() {
+    const d = this.data, o = { in: [], out: [] }, left = { in: 0, out: 0 }, at = d.at && { in: readAt(d.at.in), out: readAt(d.at.out) }, loose = this.homeless, next = (src) => d[src][left[src]++], moved = [];
+    if (at?.in && at.out) for (const w of ['in', 'out']) for (const p of at[w]) { const l = next(p.src); if (!l) continue; const to = p.src === 'in' && !loose ? 'in' : 'out'; if (to === w) o[w].push({ ...p, l }); else moved.push({ src: p.src, l, to }); } // 木屋收走了，或者又摆回来了
+    for (const p of moved) o[p.to].push({ src: p.src, l: p.l }); for (const src of ['in', 'out']) for (let l; (l = next(src));) o[src === 'in' && !loose ? 'in' : 'out'].push({ src, l });
+    return o;
+  }
+  // 账变了才动，动完记下每一粒的位置。别处改的账（换垫料、你不在的时候）也从这儿看见
+  sync(fade = true) {
+    const d = this.data, sig = () => [d.in, d.out, d.at?.in, d.at?.out, this.homeless].join('|'); if (this.sig === sig()) return; const L = this.sorted(), first = this.sig === undefined;
+    for (const [w, p] of Object.entries(this.piles)) p.set(L[w], first || this.home.still, fade);
+    d.at = { in: writeAt(this.piles.in.list), out: this.piles.out ? writeAt(this.piles.out.list) : '' }; if (!d.at.in && !d.at.out) delete d.at; this.sig = sig();
+  }
+  // 这一粒是它那本账里的第几粒
+  index(p) { let i = 0; for (const w of ['in', 'out']) for (const q of this.piles[w]?.list || []) { if (q === p) return i; if (q.src === p.src) i++; } return -1; }
   text(where) { const d = this.data; return where === 'in' ? (this.host ? d.in : '') : (this.host ? '' : d.in) + d.out; }
   left(where) { if (where === 'in') return this.host ? (this.solo ? CAP.in : RAT_CAP) - this.data.in.length : 0; return this.heap ? CAP.out - this.data.out.length : 0; }
   get room() { return max(0, this.left('in')) + (this.solo ? max(0, this.left('out')) : 0); }
@@ -144,10 +182,27 @@ export class Larder {
   // 放哪儿：两堆差不多一起长
   pick() { const a = this.left('in'), b = this.solo ? this.left('out') : 0; if (a <= 0 && b <= 0) return null; if (b <= 0) return 'in'; if (a <= 0) return 'out'; return a / CAP.in + 0.25 * (random() - 0.5) > b / CAP.out ? 'in' : 'out'; }
   has() { return ['in', 'out'].filter((w) => this.piles[w] && this.text(w).length); }
-  put(where, l, at) { if (this.left(where) <= 0) return false; this.data[where] += l; this.piles[where].add(l, at); this.save(); return true; }
-  take(where) { const d = this.data, k = where === 'out' && !d.out && !this.host ? 'in' : where, l = d[k].slice(-1); if (!l) return ''; d[k] = d[k].slice(0, -1); this.piles[where].set(this.text(where)); this.save(); return l; }
-  // 把靠上的一粒挪个地方
-  sort(where) { const d = this.data[where], n = d.length; if (n < 3) return; const i = n - 2 - Math.floor(random() * min(4, n - 2)); this.data[where] = d.slice(0, i) + d.slice(i + 1) + d[i]; this.piles[where].set(this.text(where)); this.piles[where].jostle(4); this.save(); }
+  put(where, l, at) { if (this.left(where) <= 0) return false; this.sync(); this.data[where] += l; this.sync(); if (at) this.piles[where].fall(at); this.save(); return true; }
+  // 拿走嘴边一粒没被压着的，别的都不动。返回 { l, seed, from }，seed 定颜色，from 是它原来躺的地方
+  take(where, at) { this.sync(); const p = this.piles[where].loose(at)[0]; if (!p) return null; pluck(this.data, p.src, this.index(p)); const from = this.piles[where].world(p); this.sync(false); this.save(); return { l: p.l, seed: p.seed, from }; }
+  // 嘴边最好拿的那粒在哪儿（世界坐标）
+  handy(where, at) { const p = this.piles[where].loose(at)[0]; return p ? this.piles[where].world(p) : null; }
+  // 理粮：挑嘴边一粒没被压着的，给它找个新地方。返回 { p, to, a, b }，a b 是两头的世界坐标；堆太小、没处挪就算了
+  plan(where, at) {
+    this.sync(); const P = this.piles[where], v = P.local(at); if (P.list.length < 3) return null;
+    for (const p of P.loose(at).slice(0, 4)) { if (p.from || p.held || p.wob || hypot(p.x - v.x, p.z - v.z) > 0.42 * this.k) continue; const L = P.list.filter((q) => q !== p), n = choose(L, p.l, p.seed, P.R, this.k, { x: p.x, z: p.z, off: 0.1 * this.k }), to = lay(L, p.l, p.seed, n, P.R, this.k); if (hypot(to.x - v.x, to.z - v.z) < 0.46 * this.k) return { p, where, to, a: P.world(p), b: P.world(to) }; }
+    return null;
+  }
+  holds(m) { return this.piles[m.where].list.includes(m.p); }
+  // 捧起来了：堆里先不画它，账还在，半路被叫走也不会丢
+  raise({ p, where }) { p.from = p.wob = null; p.held = true; this.piles[where].moving = true; }
+  // 从 o（捧着的那个网格）那儿落到新地方。账上挪到最后，因为它现在搁在最上头
+  settleDown(m, o) { const { p, to, where } = m, d = this.data, w = d.at && this.holds(m) ? this.index(p) : -1; if (w >= 0) { const mark = writeAt([{ ...p, n: to.n }]); pluck(d, p.src, w); d[p.src] += p.l; d.at[where] += mark; this.sync(false); this.save(); } p.held = true; this.letGo(m, o); }
+  // 松开爪子，它落回账上写的那儿
+  letGo({ p, where }, o) {
+    if (!p.held) return; const P = this.piles[where]; p.held = p.wob = null; P.moving = true; if (this.home.still || !o || P.group.scale.x < 0.9) { p.from = null; P.write(true); return; } P.group.updateMatrixWorld(); o.updateWorldMatrix(true, false);
+    const v = P.local(o.getWorldPosition(new Vector3())), q = P.group.getWorldQuaternion(new Quaternion()).invert().multiply(o.getWorldQuaternion(new Quaternion())); Object.assign(p, { from: { x: v.x, y: v.y, z: v.z, q, s: 1 }, t: 0, T: 0.34, hop: 0.025 });
+  }
 
   // 家具动过：木屋还在不在，墙根那堆挪到哪
   settle() {
@@ -182,9 +237,11 @@ export class Larder {
   }
   tick(dt) {
     const H = this.home, u = H.unit, f = this.host, d = H.getHoard?.(H.key); if (d && d !== this.data) this.data = d; // “从头开始”会换一本账
-    for (const [w, p] of Object.entries(this.piles)) { p.set(this.text(w)); p.tick(dt); }
+    this.sync(); for (const p of Object.values(this.piles)) p.tick(dt);
     if (f) { const [x, z] = ROOMS[f.key][this.solo ? 'ham' : 'rat'], q = toWorld(f, u, x, z), g = this.piles.in.group; g.position.set(q.x, f.group.position.y + 0.075 * u, q.z); g.rotation.y = f.a; g.visible = f.group.visible; } else this.piles.in.group.visible = false;
-    if (this.solo) { const g = this.piles.out.group; g.visible = !!this.heap; if (this.heap) g.position.set(this.heap.x, H.earth(this.heap.x, this.heap.z) - 0.005, this.heap.z); }
+    if (this.solo) { const g = this.piles.out.group, h = this.heap; g.visible = !!h; if (h) { // 家具动了，墙根那堆得换个地方：整堆在原地收起来，再在新地方摆出来，一粒粒的样子不变
+      const at = (this.shown ||= { x: h.x, z: h.z, k: 1 }), away = at.x !== h.x || at.z !== h.z; if (away && (H.still || !this.piles.out.list.length || at.k <= 0)) { at.x = h.x; at.z = h.z; if (H.still) at.k = 1; } else at.k = clamp(at.k + (away ? -dt : dt) / 0.2, 0, 1);
+      g.scale.setScalar(max(1e-3, ease(at.k))); g.position.set(at.x, H.earth(at.x, at.z) - 0.005, at.z); } }
     const food = H.care.food; if (food > this.fed + 0.12) this.keen = H.time + 70; this.fed = food; // 刚添了粮：赶紧搬
   }
   // 点中了哪一堆。屋里那堆要掀开屋顶才算
@@ -249,11 +306,19 @@ export const hoarder = {
     this.rig.setPose('sit', 9); yield* this.wait(0.14);
   },
   // 两只前爪捧着往嘴里一推，粒子往腮边一滑就没了
-  *stuff(l, say, T = 0.85) {
-    if (this.load === undefined) this.load = ''; const i = Math.floor(random() * 99), k = this.home.larder?.k || 1, m = pieceMesh(l, k, i), size = SHAPES[l].h * k; if (say) this.status = say;
-    this.hold(m, false, size); this.rig.setPose('sit', 9); const s0 = m.scale.x, p0 = m.position.clone(), side = random() < 0.5 ? 1 : -1; let in2 = false; this.say('rustle', 0.22);
+  *stuff(l, say, T = 0.85, i = Math.floor(random() * 99), from = null) {
+    if (this.load === undefined) this.load = ''; const k = this.home.larder?.k || 1, m = pieceMesh(l, k, i), size = SHAPES[l].h * k; if (say) this.status = say;
+    this.hold(m, false, size); if (from) yield* this.scoop(from); this.rig.setPose('sit', 9); const s0 = m.scale.x, p0 = m.position.clone(), side = random() < 0.5 ? 1 : -1; let in2 = false; this.say('rustle', 0.22);
     yield* this.wait(T, (t) => { const e = ease(clamp((t - 0.32) / (T - 0.36), 0, 1)); m.scale.setScalar(s0 * (1 - 0.8 * e)); m.position.set(side * 0.035 * e, p0.y + 0.015 * e, p0.z - 0.075 * e); this.rig.lookPitch += 0.006 * sin(t * 26); if (e > 0.5 && !in2) { in2 = true; this.pack(l); } });
     if (!in2) this.pack(l); this.drop();
+  },
+  // 嘴凑到要拿的那一粒跟前
+  *sniffOut(w, to) { const L = this.home.larder, m = this.action.mouth, v = m && (to || L.handy(w, this.rig.mouthPoint())); if (!v) return; const { x, z } = m, far = () => { const p = this.rig.mouthPoint(); return hypot(p.x - v.x, p.z - v.z); }; for (let t = 0; t < 0.3 || (this.reachOut && t < 0.9 && far() > 0.07 * L.k);) { t += yield; const e = ease(min(1, t / 0.3)); m.x = x + (v.x - x) * e; m.z = z + (v.z - z) * e; } },
+  // 头还低着，先把那一粒拨到爪子里，再坐起来
+  *scoop(from) { const lift = this.lifted(from); yield* this.wait(0.26, lift); this.action.mouth = null; this.reachOut = false; this.backing = true; }, // backing：身子还挨着粮堆，坐起来的时候别被它一下弹开
+  // 刚拿起来的那一粒，从原来躺的地方起，跟着爪子到嘴边
+  lifted(from) {
+    const m = this.prop, T = 0.24; if (!from || !m) return () => {}; const p0 = m.position.clone(), q0 = m.quaternion.clone(), v = new Vector3(), q = new Quaternion(); m.parent.updateWorldMatrix(true, false); const go = (t) => { const e = ease(min(1, t / T)); if (e < 1) { m.position.copy(m.parent.worldToLocal(v.copy(from))).lerp(p0, e); if (from.q) m.quaternion.copy(m.parent.getWorldQuaternion(q).invert().multiply(from.q)).slerp(q0, e); } else if (t < T + 0.1) { m.position.copy(p0); m.quaternion.copy(q0); } }; go(0); return go;
   },
   // 鼓着脸回家，吐出来码好
   *stash() {
@@ -262,19 +327,19 @@ export const hoarder = {
     this.status = '鼓着腮帮子往家搬粮'; this.mark('pouch'); const n = this.load.length;
     let ok = yield* this.toHoard(w, 1.7); if (!ok) { const o = w === 'in' ? 'out' : 'in'; if (L.left(o) > 0) ok = yield* this.toHoard((w = o), 1.6); } if (!ok) { this.balked = this.home.time + 25; return yield* this.idle(); } // 家具挡着过不去，过会儿再说
     try {
-      const u = this.home.unit; this.status = w === 'in' ? '在屋里把粮推出来' : '在墙根把粮推出来'; this.rig.setPose('bowl', 7); yield* this.wait(0.35);
+      const u = this.home.unit; this.status = w === 'in' ? '在屋里把粮推出来' : '在墙根把粮推出来'; const at = this.action.mouth && { ...this.action.mouth }; this.action.mouth = null; this.reachOut = false; this.backing = true; this.rig.setPose('empty', 7); yield* this.wait(0.4); // 半坐起来，两只前爪才够得着腮帮子
       while (this.load && L.left(w) > 0) {
         let out = false; const T = range(0.5, 0.66), mw = this.load[0];
         // 前爪从腮后往前推，推到嘴边掉出来一粒
         yield* this.wait(T, (t) => {
-          const e = ease(min(1, t / (T * 0.6))), back = t > T * 0.7 ? ease((t - T * 0.7) / (T * 0.3)) : 0, q = e * (1 - back), sp = this.rig.sp;
-          this.action.paw = [-1, 1].map((d) => this.rig.headPoint(d * (0.3 - 0.21 * q), sp.nose.y - 0.1, sp.joints[4] + 0.1 + 0.27 * q)); this.rig.lookPitch += 0.01 * sin(t * 18); this.shutTo = 0.35;
+          const e = ease(min(1, t / (T * 0.6))), back = t > T * 0.7 ? ease((t - T * 0.7) / (T * 0.3)) : 0, q = e * (1 - back), rig = this.rig;
+          this.action.paw = [-1, 1].map((d) => { const p = rig.cheekAt(d, 0.45 * q), dir = rig.fwd[4].clone().multiplyScalar(0.8).add(rig.up[4]); dir.addScaledVector(p.up, -dir.dot(p.up)).normalize(); return Object.assign(p.addScaledVector(dir, -0.05 * this.k), { dir, cheek: true }); }); this.rig.lookPitch += 0.01 * sin(t * 18); this.shutTo = 0.35;
           if (!out && t > T * 0.55) { out = true; this.load = this.load.slice(1); L.put(w, mw, this.rig.mouthPoint()); this.mind(); this.say('rustle', 0.26); }
         });
         if (!out) { this.load = this.load.slice(1); L.put(w, mw, this.rig.mouthPoint()); this.mind(); }
       }
-      this.action.paw = null; this.shutTo = undefined; this.status = '把存粮拱整齐'; this.action.sniff = 1; const m = this.action.mouth, x = m?.x, z = m?.z, cx = cos(this.h), cz = -sin(this.h);
-      yield* this.wait(1.5, (t, dt) => { if (m) { const o = 0.09 * u * sin(t * 4.4); m.x = x + cx * o; m.z = z + cz * o; } if (t % 0.5 < dt) L.piles[w].jostle(3); });
+      this.action.paw = null; this.shutTo = undefined; this.action.mouth = at; this.reachOut = w === 'out' && !!at; this.rig.setPose('bowl', 6); yield* this.wait(0.35); this.status = '把存粮拱整齐'; this.action.sniff = 1; const m = this.action.mouth, x = m?.x, z = m?.z, cx = cos(this.h), cz = -sin(this.h);
+      yield* this.wait(1.5, (t, dt) => { if (m) { const o = 0.09 * u * sin(t * 4.4); m.x = x + cx * o; m.z = z + cz * o; } if (t % 0.5 < dt && !this.home.still) L.piles[w].jostle(2, this.rig.mouthPoint()); });
       this.tell('hoard', { item: w === 'in' ? L.host?.key : 'hoard', n });
     } finally { this.action.paw = null; this.shutTo = undefined; this.action.sniff = undefined; if (L.host) L.host.peek = 0; }
     yield* this.fromHoard(w);
@@ -305,9 +370,9 @@ export const hoarder = {
     this.status = '去翻存粮'; if (!(yield* this.toHoard(w))) { this.balked = this.home.time + 25; return yield* this.idle(); }
     try {
       for (let n = 1 + (random() < 0.5); n-- && L.text(w);) {
-        const at = this.action.mouth && { ...this.action.mouth }; this.status = '在存粮里挑一粒'; this.action.sniff = 1; yield* this.wait(range(0.7, 1.2), (t, dt) => { if (t % 0.45 < dt) L.piles[w].jostle(2); });
-        const l = L.take(w); if (!l) break; this.action.sniff = undefined; this.action.mouth = null; this.reachOut = false; this.status = `抱着存下的${PIECES[l].key === 'kibble' ? '粮' : PIECES[l].name}吃`;
-        this.hold(pieceMesh(l, L.k, n), false, SHAPES[l].h * L.k); this.rig.setPose('sit', 7); this.say('gnaw', 0.5); const m = this.prop, s0 = m.scale.x, T = range(3, 4.6); yield* this.wait(T, (t) => m.scale.setScalar(s0 * max(0.25, 1 - t / T))); this.drop();
+        const at = this.action.mouth && { ...this.action.mouth }; this.status = '在存粮里挑一粒'; this.action.sniff = 1; yield* this.wait(range(0.7, 1.2), (t, dt) => { if (t % 0.45 < dt && !this.home.still) L.piles[w].jostle(1, this.rig.mouthPoint()); });
+        yield* this.sniffOut(w); const g = L.take(w, this.rig.mouthPoint()); if (!g) break; const { l } = g; this.action.sniff = undefined; this.status = `抱着存下的${PIECES[l].key === 'kibble' ? '粮' : PIECES[l].name}吃`;
+        this.hold(pieceMesh(l, L.k, g.seed), false, SHAPES[l].h * L.k); yield* this.scoop(g.from); this.rig.setPose('sit', 7); this.say('gnaw', 0.5); const m = this.prop, s0 = m.scale.x, T = range(3, 4.6); yield* this.wait(T, (t) => m.scale.setScalar(s0 * max(0.25, 1 - t / T))); this.drop();
         this.need.food = min(1, this.need.food + 0.28); if (n) { this.action.mouth = at; this.reachOut = w === 'out'; this.rig.setPose('bowl', 6); }
       }
       this.tell('eat', { item: 'hoard' });
@@ -320,11 +385,25 @@ export const hoarder = {
     this.status = '去看看存粮'; if (!(yield* this.toHoard(w))) { this.balked = this.home.time + 25; return yield* this.idle(); }
     if (move) {
       this.status = '把墙根的粮往屋里搬'; this.load ??= ''; const at = { ...this.action.mouth };
-      for (let n = 3; n-- && L.data.out;) { this.action.mouth = { ...at }; this.rig.setPose('bowl', 8); yield* this.wait(0.55); const l = L.take('out'); this.action.mouth = null; if (l) yield* this.stuff(l, null, 0.75); }
+      for (let n = 3; n-- && L.data.out;) { this.action.mouth = { ...at }; this.rig.setPose('bowl', 8); yield* this.wait(0.55); yield* this.sniffOut('out'); const g = L.take('out', this.rig.mouthPoint()); if (g) yield* this.stuff(g.l, null, 0.75, g.seed, g.from); this.action.mouth = null; }
       yield* this.sitBack(); this.release(); return yield* this.stash();
     }
-    try { this.status = '在理存粮'; this.action.sniff = 1; const m = this.action.mouth, x = m.x, z = m.z, cx = cos(this.h), cz = -sin(this.h), T = range(3, 5); yield* this.wait(T, (t, dt) => { const o = 0.1 * this.home.unit * sin(t * 3); m.x = x + cx * o; m.z = z + cz * o; if (t % 1.1 < dt && t > 0.3) L.sort(w); }); this.action.sniff = undefined; } finally { if (L.host) L.host.peek = 0; }
+    try {
+      this.status = '在理存粮'; const { x, z } = this.action.mouth, cx = cos(this.h), cz = -sin(this.h);
+      for (let n = 2 + (random() < 0.5); n--;) { // 闻一圈，挑一粒挪一挪
+        const m = this.action.mouth; this.action.sniff = 1; yield* this.wait(range(0.9, 1.4), (t, dt) => { const o = 0.07 * this.home.unit * sin(t * 3.6) * min(1, 2 * t); m.x = x + cx * o; m.z = z + cz * o; if (t % 0.7 < dt && t > 0.2 && !this.home.still) L.piles[w].jostle(1, this.rig.mouthPoint()); }); this.action.sniff = undefined; yield* this.tidyOne(w);
+      }
+    } finally { this.action.sniff = undefined; this.action.paw = null; if (L.host) L.host.peek = 0; }
     yield* this.fromHoard(w);
+  },
+  // 两只前爪捧起一粒，坐起来闻闻，再低头放到旁边。别的粮一粒都不动
+  *tidyOne(w) {
+    const L = this.home.larder, at = { ...this.action.mouth }, g = L.plan(w, this.rig.mouthPoint()); if (!g) return; let o = null;
+    try {
+      yield* this.sniffOut(w, g.a); if (!L.holds(g)) return; this.hold(pieceMesh(g.p.l, L.k, g.p.seed), false, SHAPES[g.p.l].h * L.k); o = this.prop; L.raise(g); this.say('rustle', 0.16); yield* this.scoop(g.a); this.rig.setPose('sit', 7);
+      yield* this.wait(range(0.9, 1.3), (t) => { this.rig.lookPitch += 0.008 * sin(t * 20); }); this.action.mouth = { ...at, x: at.x + 0.5 * (g.b.x - at.x), z: at.z + 0.5 * (g.b.z - at.z) }; this.reachOut = w === 'out'; this.rig.setPose('bowl', 6); const P = L.piles[w], v = new Vector3(), low = SHAPES[g.p.l].h * L.k + 0.05; for (let t = 0; t < 0.5 && (t < 0.1 || P.local(o.getWorldPosition(v)).y > low);) t += yield; // 快挨着地就松开
+      L.settleDown(g, o); this.drop(); this.say('rustle', 0.16); yield* this.wait(0.45);
+    } finally { if (g.p.held) L.letGo(g, o); if (this.prop === o) this.drop(); this.action.mouth = at; this.reachOut = w === 'out'; }
   },
 
   // —— 大鼠 —— 叼着藏进窝里，一共也就几颗。窝里得没有别的鼠，才转得开身
@@ -337,10 +416,10 @@ export const hoarder = {
     return ok;
   },
   *ratRaid() {
-    const L = this.home.larder; let l = ''; this.status = '想起窝里藏着吃的';
-    yield* this.poke(1.5, function* () { this.action.sniff = 1; yield* this.wait(0.8); this.action.sniff = undefined; l = L.take('in'); if (l) this.hold(pieceMesh(l, 1), true, SHAPES[l].h); });
+    const L = this.home.larder; let l = '', seed = 0; this.status = '想起窝里藏着吃的';
+    yield* this.poke(1.5, function* () { this.action.sniff = 1; yield* this.wait(0.8); this.action.sniff = undefined; const g = L.take('in', this.rig.mouthPoint()); if (g) { ({ l, seed } = g); this.hold(pieceMesh(l, 1, seed), true, SHAPES[l].h); } });
     if (!l || !this.prop) return; this.drop(); // 退到外面再坐起来吃
-    this.status = '翻出藏着的零食吃'; this.hold(pieceMesh(l, 1), false, SHAPES[l].h); this.rig.setPose('perch', 6); this.say('gnaw', 0.5); const m = this.prop, s0 = m.scale.x; yield* this.wait(4, (t) => m.scale.setScalar(s0 * max(0.25, 1 - t / 4))); this.drop(); this.need.food = min(1, this.need.food + 0.2); this.tell('eat', { item: 'hoard' });
+    this.status = '翻出藏着的零食吃'; this.hold(pieceMesh(l, 1, seed), false, SHAPES[l].h); this.rig.setPose('sit', 6); this.say('gnaw', 0.5); const m = this.prop, s0 = m.scale.x; yield* this.wait(4, (t) => m.scale.setScalar(s0 * max(0.25, 1 - t / 4))); this.drop(); this.need.food = min(1, this.need.food + 0.2); this.tell('eat', { item: 'hoard' });
   },
   // 大鼠身子长，在窝里转不开：从门口把上半身探进去，够到最里头，再倒着退出来
   *poke(speed, act) {

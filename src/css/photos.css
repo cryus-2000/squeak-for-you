@@ -1,0 +1,25 @@
+/* 相册：一墙小照片，点开看一张（ui/photos.js） */
+#loft #photosBox .wall { display:grid; grid-template-columns:repeat(3,1fr); gap:14px 11px; padding:8px 3px 4px; }
+#loft #photosBox .photo { position:relative; display:block; min-width:0; margin:0; padding:6px 6px 0; border-radius:5px; background:#fffdf7; box-shadow:0 1px 2px #42220c30,0 5px 13px #42220c26; }
+#loft #photosBox button.photo { transform:rotate(var(--r)); transition:transform .18s ease-out; cursor:pointer; }
+#loft #photosBox .photo img { display:block; width:100%; aspect-ratio:1; object-fit:cover; border-radius:2px; background:#ecdcc0; }
+#loft #photosBox .photo.lost::before { content:"打不开了"; display:grid; place-items:center; aspect-ratio:1; background:#ecdcc0; color:#764d30; font-size:13px; }
+#loft #photosBox button.photo p { margin:0; padding:4px 0 6px; font:700 16px/1.25 "Kaiti SC","STKaiti","KaiTi",serif; color:var(--ink); text-align:center; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+#loft #photosBox .pin { position:absolute; top:-6px; left:50%; width:13px; height:13px; margin-left:-7px; border-radius:50%; background:radial-gradient(circle at 35% 30%,#f0a58a,#c8523c 60%); box-shadow:0 2px 3px #42220c55; }
+#loft #photosBox .dot { top:-4px; right:-4px; }
+#loft #photosBox .photo.big { width:min(100%,340px,max(180px,calc(100dvh - 330px))); margin:6px auto 0; padding:11px 11px 0; }
+#loft #photosBox .photo.big p { display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 9px; margin:0; padding:8px 2px 11px; font-size:14px; color:#764d30; }
+#loft #photosBox .photo.big b { font:700 22px/1.2 "Kaiti SC","STKaiti","KaiTi",serif; color:var(--ink); }
+#loft #photosBox .photo.big small { margin-left:auto; font-size:14px; }
+#loft #photosBox .flip { display:flex; justify-content:center; align-items:center; gap:14px; margin:12px 0 0; }
+#loft #photosBox .flip button { min-height:44px; } #loft #photosBox .flip [data-k=all] { padding:0 18px; border-radius:22px; font-size:15px; }
+#loft #photosBox .flip :disabled { opacity:.35; }
+#loft #photosBox .acts { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin:12px 0 2px; }
+#loft #photosBox .acts b { flex:1 0 100%; text-align:center; font-weight:600; font-size:15px; }
+#loft #photosBox .acts button { min-height:44px; padding:0 17px; border-radius:22px; font-size:15px; }
+#loft #photosBox .acts button:not(.main) { background:#f3e3c8; color:var(--ink); }
+#loft #photosBox .acts [aria-pressed=true] { background:#f8d9be; color:#783c26; }
+#loft #photosBox .playHelp:empty { display:none; }
+@media (hover:hover) { #loft #photosBox button.photo:hover { transform:rotate(0) translateY(-3px); } }
+@media (max-height:549px) and (min-width:470px) { #loft #photosBox .wall { grid-template-columns:repeat(4,1fr); } #loft #photosBox.one .body { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); gap:0 14px; align-items:center; } #loft #photosBox .photo.big { grid-row:1/5; width:min(100%,calc(100dvh - 130px)); } #loft #photosBox .acts { gap:5px; } #loft #photosBox .acts button { padding:0 9px; font-size:13.5px; white-space:nowrap; } }
+@media (prefers-reduced-motion:reduce) { #loft #photosBox button.photo { transition:none; } }

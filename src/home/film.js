@@ -126,7 +126,7 @@ export const cinema = {
   expose(k) { if (this.live && (k !== 1 || this.exposed)) { this.renderer.toneMappingExposure = 1.12 * k; this.exposed = k !== 1; } },
   *dip(F, swap, out = 0.3, back = 0.5) { for (let t = 0; t < out;) { t += yield; this.shade(ease(min(1, t / out))); } swap(); this.renderer.shadowMap.needsUpdate = true; yield; yield; F.lift = (t) => this.shade(1 - ease(min(1, t / back))); for (let t = 0; t < back;) { t += yield; F.lift(t); } this.shade(0); },
 
-  setNight(on, secs = 1.6) { this.night = on; this.mix(null, secs); },
+  setNight(on, secs = 1.6) { this.night = on; if (!this.dark) this.mix(null, secs); },
   // 光从现在的样子变成 to（{ dim, gold }，null 就是这会儿该有的白天或夜晚）
   mix(to, secs) { this.mood = to; if (!to) this.evening = 0; const L = (this.light ||= { dim: this.night ? 1 : 0, gold: 0 }); this.sweep = secs > 0 ? { a: { ...L }, t: 0, T: secs, on: this.night } : null; if (!secs) Object.assign(L, this.wantLight()); },
   wantLight() { return this.mood || { dim: this.night ? 1 : 0, gold: 0 }; },
@@ -136,7 +136,7 @@ export const cinema = {
     if (this.sweep) { S.t += dt; const e = ease(min(1, S.t / S.T)); L.dim = S.a.dim + (G.dim - S.a.dim) * e; L.gold = S.a.gold + (G.gold - S.a.gold) * e; S.to = G.dim; if (S.t >= S.T) this.sweep = null; }
     else { const q = 1 - exp(-3 * dt); L.dim += (G.dim - L.dim) * q; L.gold += (G.gold - L.gold) * q; if (abs(G.dim - L.dim) < 1e-4) L.dim = G.dim; }
     // 第几盏灯亮到几成：一盏接一盏，u 从 0 到 1 是次序
-    const M = this.sweep; this.lampAt = M ? (u) => { const s = clamp((M.t / M.T - 0.28 - 0.5 * u) / 0.22, 0, 1); return M.a.dim + (M.to - M.a.dim) * ease(s); } : () => L.dim; return L;
+    const M = this.sweep; this.lampAt = M ? (u) => { const s = clamp((M.t / M.T - 0.28 - 0.5 * u) / 0.22, 0, 1); return M.a.dim + (M.to - M.a.dim) * ease(s); } : () => L.dim; if (this.tuck) this.snuff(dt); return L;
   },
 
   // —— 取景 ——
@@ -150,7 +150,7 @@ export const cinema = {
   },
   // 一只鼠四周的一圈点：side 左右、up 上、down 下
   around(p, side = 0.6, up = 0.75, at = p.shown[3]) { const a = this.dolly?.p.az ?? this.view.az, c = cos(a), s = sin(a), y = p.link ? p.shown[2].y : p.c.y; return [[-side, 0], [side, 0], [-side, up], [side, up]].map(([q, h]) => [at.x + q * c, y + h, at.z - q * s]); },
-  goalView() { return this.framing(this.view, this.pad || { t: innerHeight * 0.04, r: innerWidth * 0.05, b: innerHeight * 0.09, l: innerWidth * 0.05 }); },
+  goalView() { return this.framing(this.view, this.margins()); },
   eyeOf(q) { return { x: q.x + sin(q.az) * cos(q.el) * q.d, y: q.y + sin(q.el) * q.d, z: q.z + cos(q.az) * cos(q.el) * q.d }; },
   // 从这儿看得见 pts 里的几成（没被墙、楼板、家具挡着）
   // mates：这几只要是站在中间，也算挡着

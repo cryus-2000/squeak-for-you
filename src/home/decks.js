@@ -31,7 +31,7 @@ export const shell = (P, n) => (of(P).shells[n] ||= panels([...P.panels(n), ...p
 
 const FLAT = { az: 0.42, el: 0.72, zoom: 1, x: 0, z: 0, y: null, mode: null, lv: null, follow: null };
 // 扒着往外看的那道横木：离栏杆线多远、多高、多厚。房子没写就照木屋的
-const RAIL = { in: 0.06, top: 0.835, thick: 0.12, glass: 0.045 };
+export const RAIL = { in: 0.06, top: 0.835, thick: 0.12, glass: 0.045 };
 // 点的地方被什么挡着：[在 lv 层的东西, 光走到 t] 之前有没有碰上。木屋：楼板、屋顶、左边的墙
 const HID = {
   wood(H, o, d, t, lv, at) {
@@ -274,7 +274,7 @@ export const decks = {
   },
   // 这层能放 f 的格子，离 from 近的在前。wild：打乱一点
   places(f, lv, [x1, z1, r1], wild = 0) {
-    const P = this.plan, F = P.floors[lv || 0], [a, b, c, d] = this.rect(lv), k = !this.flat ? P.zonesOf(lv, this.lvs) : [], L = [], was = f.r; if (!this.flat && F.bare) return L;
+    const P = this.plan, F = P.floors[lv || 0], [a, b, c, d] = this.rect(lv), k = !this.flat ? P.zonesOf(lv, this.lvs).map((q) => ({ rect: P.zoneBox(q) })) : [], L = [], was = f.r; if (!this.flat && F.bare) return L;
     if (!this.flat && !Array.isArray(F.area)) { // 边是弯的：对着 .25 的格子一处处问
       const old = [f.x, f.z, f.a]; for (let r = 0; r < 4; r++) { f.r = r; f.a = (r * PI) / 2; const { w, d: e } = this.footprint(f); for (let x = round((a + w) * 4) / 4; x <= b - w + 0.3; x += 0.25) for (let z = round((c + e) * 4) / 4; z <= d - e + 0.3; z += 0.25) { f.x = x; f.z = z; if (!this.blocks(f)) L.push([hypot(x - x1, z - z1) + (r === r1 ? 0 : 0.8) + wild * random(), x, z, r]); } }
       [f.x, f.z, f.a] = old; f.r = was; return L.sort((p, q) => p[0] - q[0]);

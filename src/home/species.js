@@ -15,7 +15,7 @@ export const RAT = {
   ear: { z: 0.53, a: 0.8, w: 0.135, h: 0.15 },
   nose: { y: 0.33, z: 0.995, r: 0.027 },
   hip: { x: 0.24, y: -0.14, z: 0.02, joint: 0, upper: 0.2, lower: 0.19, foot: 0.17, r: 0.135 },
-  shoulder: { x: 0.18, y: -0.17, z: 0.02, joint: 3, upper: 0.15, lower: 0.15, foot: 0.1, r: 0.085 },
+  shoulder: { x: 0.18, y: -0.17, z: 0.02, joint: 3, upper: 0.155, lower: 0.155, foot: 0.1, r: 0.085 },
   tail: { length: 1.02, r: 0.043, y: 0.34 },
   fur: 0.066,
   radius: 0.4,

@@ -22,8 +22,8 @@ export const deck = Array.from({ length: 13 }, (_, i) => { const t = i / 12, a =
 const limb = (min, r0, r1, a, b, c) => ({ min, line: Array.from({ length: 25 }, (_, i) => { const t = i / 24, q = (e) => (1 - t) ** 2 * a[e] + 2 * t * (1 - t) * b[e] + t * t * c[e]; return [q(0), q(1), q(2), r0 + (r1 - r0) * t]; }) });
 
 const links = [
-  { from: 0, to: 1, kind: 'curve', w: 1.14, cap: 2, ramp: { path: branch }, shade: { t: 0.16 }, line: [[4.6, 0, 3.55], ...branch, [6.7, Y1 + 0.03, -4.05], [5.9, Y1 + 0.03, -4.1]] },
-  { from: 1, to: 2, min: 4, kind: 'curve', w: 1.14, cap: 2, ramp: { path: spiral }, shade: { t: 0.16 }, line: [[2.55, Y1 + 0.03, -3.6], [2.3, Y1 + 0.03, -2.6], ...spiral, [-3.25, Y2 + 0.03, -2.5], [-3.55, Y2 + 0.03, -3.2]] },
+  { from: 0, to: 1, kind: 'curve', w: 1.14, cap: 2, tread: 0.02, ramp: { path: branch }, shade: { t: 0.16 }, line: [[4.6, 0, 3.55], ...branch, [6.7, Y1 + 0.03, -4.05], [5.9, Y1 + 0.03, -4.1]] },
+  { from: 1, to: 2, min: 4, kind: 'curve', w: 1.14, cap: 2, tread: 0.02, ramp: { path: spiral }, shade: { t: 0.16 }, line: [[2.55, Y1 + 0.03, -3.6], [2.3, Y1 + 0.03, -2.6], ...spiral, [-3.25, Y2 + 0.03, -2.5], [-3.55, Y2 + 0.03, -3.2]] },
   // 穿过高处那间屋，再过吊桥。没有 ramp：脚下就是 line。cap 1：一次一只。屋里靠后墙走，圆窗跟前空着，趴在那儿的不挡路
   { from: 2, to: 3, min: 4, kind: 'level', w: 1.1, cap: 1, shade: { line: deck, t: 0.12 }, line: [[-3.4, Y2 + 0.03, -3.25], [...at(rad(192), 1.95)].toSpliced(1, 0, Y2 + 0.04), [...at(rad(192), 1.25)].toSpliced(1, 0, Y2 + 0.04), [TRUNK.x - 0.5, Y2 + 0.04, TRUNK.z - 0.56], [TRUNK.x, Y2 + 0.04, TRUNK.z - 0.62], [TRUNK.x + 0.5, Y2 + 0.04, TRUNK.z - 0.55], [...at(rad(-7), 1.2)].toSpliced(1, 0, Y2 + 0.04), ...deck, [NEST.x - 1.1, Y2 + 0.08, NEST.z], [NEST.x - 0.3, Y2 + 0.08, NEST.z + 0.05], [NEST.x + 0.35, Y2 + 0.08, NEST.z + 0.3], [NEST.x + 0.75, Y2 + 0.08, NEST.z + 0.6]] },
 ];

@@ -113,7 +113,8 @@ export function makePlan(raw) {
     if (l.whose) { const q = l.whose(x, z, y); if (q !== null) return low(q); t = max(0, min(1, t)); base = r.a[1] + t * r.H; } // 木屋自己写了坡道外头算哪层，照它的
     else { if (t < 0) return tail && r.a && t * r.L > -0.12 && off <= l.side ? max(low(l.from), r.a[1] + 0.1 * r.up) : low(l.from); if (t > 1) return low(high ? l.to : l.from); if (off > l.side) return side(); }
     if (how === 'mid') return base + 0.07; if (tail) return base + 0.1 * up;
-    const q = (t * k) % 1; return base + (abs(q - 0.5) * (r.len / k) < 0.065 ? 0.1 : 0.05) * up;
+    if (l.tread) return base + l.tread; // 一块块顺着坡铺的木板，没有防滑条
+    const q = (t * k) % 1; return base + (abs((q - 0.5) * (r.len / k) + (r.a ? 0.07 * r.H / r.L : 0)) < 0.06 /* 横条垂直着坡面立起来，顶上往坡下偏一点 */ ? 0.1 : 0.05) * up;
   }
   // 中线：每 .12 一点，xz 抹平 4 遍，y 抹平 14 遍，不低于踩的面
   const centres = []; function centre(i) {

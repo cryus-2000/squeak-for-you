@@ -474,6 +474,24 @@ html, body {
 #loft .wipe { padding:12px 0 6px; border-top:1px dashed #d9bd97; font-size:14px; }
 #loft .wipe p { margin:5px 0 0; }
 #loft .wipe .acts { margin-top:11px; }
+/* 存档：存一份、读回来 */
+#loft .two { display:flex; gap:7px; }
+#loft :is(.two,.undo) button { border:1px solid #dcbd99; padding:0 14px; font-size:14px; background:#fffdf5; }
+#loft .two [aria-expanded=true] { background:#ffeed6; border-color:#b95b40; }
+#loft .undo { font-size:14px; }
+#loft .undo small { display:block; font-size:13px; color:var(--muted); }
+#loft .keep { padding:10px 0 12px; border-bottom:1px dashed #d9bd97; font-size:14px; }
+#loft .keep p { margin:0 0 7px; text-wrap:pretty; }
+#loft .keep p:empty { display:none; }
+#loft .keep h3 { margin:0 0 6px; font:700 20px/1.4 var(--hand); color:#94452f; }
+#loft .keep .dim { font-size:13px; color:var(--muted); }
+#loft .keep .bad { color:#a5331a; font-weight:600; }
+#loft .keep .acts { margin-top:10px; }
+#loft .keep .acts button { padding:0 10px; }
+#loft .keep textarea { display:block; width:100%; margin:0 0 7px; padding:9px 12px; resize:none; font-family:inherit; font-size:16px; line-height:1.4; color:var(--ink); word-break:break-all; border:1px solid #cfae86; border-radius:15px; background:#fffdf5; pointer-events:auto; user-select:text; -webkit-user-select:text; }
+#loft .keep textarea:focus-visible { outline:solid 2px var(--accent); outline-offset:1px; }
+#loft .keep .pair { display:grid; gap:6px; margin-bottom:9px; }
+#loft .keep .pair p { display:grid; grid-template-columns:70px 1fr; margin:0; padding:8px 12px; border-radius:15px; background:#f6e8cf; }
 @media (max-width:855px) and (min-height:550px), (max-width:469px) {
   #gate { padding-top:max(calc(env(safe-area-inset-top) + 8px),3.4vh); }
   #gate h1 { height:auto; gap:0; }

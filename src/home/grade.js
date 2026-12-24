@@ -171,12 +171,13 @@ export class Grade {
   }
   light(x, y, z, size, r, g, b, a) { const c = this.halo, i = c.n; if (i >= MAXG || a < 0.004) return; c.n++; c.a.iAt.array.set([x, y, z, size], i * 4); c.a.iCol.array.set([r, g, b, a], i * 4); }
   shine(tier, k, house, d) {
-    const c = this.halo, h = this.home; c.n = 0; if (tier && k > 0.01) {
+    const c = this.halo, h = this.home, on = h.lampAt || (() => d), dark = 1 - (h.tuck?.out || 0); c.n = 0; // dark：关灯以后灯上那一圈光也没了
+    if (tier && k > 0.01) {
       if (house) {
-        house.lamps.forEach((p) => this.light(p[0], p[1], p[2], 1.7, 1, 0.66, 0.32, k * mix(0.07, 0.4, d)));
-        const B = house.bulbs; if (tier > 1 && B && B.parent?.visible && house.lit > 0.98) for (let i = 0; i < B.count; i++) { B.updateWorldMatrix(true, false); V.fromArray(B.instanceMatrix.array, i * 16 + 12).applyMatrix4(B.matrixWorld); this.light(V.x, V.y, V.z, 0.42, 1, 0.7, 0.36, k * mix(0.05, 0.42, d)); }
+        house.lamps.forEach((p) => this.light(p[0], p[1], p[2], 1.7, 1, 0.66, 0.32, k * mix(0.07, 0.4, on(0.25)) * dark));
+        const B = house.bulbs; if (tier > 1 && B && B.parent?.visible && house.lit > 0.98) for (let i = 0; i < B.count; i++) { B.updateWorldMatrix(true, false); V.fromArray(B.instanceMatrix.array, i * 16 + 12).applyMatrix4(B.matrixWorld); this.light(V.x, V.y, V.z, 0.42, 1, 0.7, 0.36, k * mix(0.05, 0.42, on(0.75)) * dark); }
       }
-      for (const f of h.items) { const L = f.group.userData.lamp; if (L && f.group.visible) { L.l.getWorldPosition(V); this.light(V.x, V.y - 0.35, V.z, 1.5, 1, 0.64, 0.3, k * mix(0.05, 0.42, d)); } }
+      for (const f of h.items) { const L = f.group.userData.lamp; if (L && f.group.visible) { L.l.getWorldPosition(V); this.light(V.x, V.y - 0.35, V.z, 1.5, 1, 0.64, 0.3, k * mix(0.05, 0.42, on(0.35)) * dark); } }
     }
     c.g.instanceCount = c.n; c.m.visible = c.n > 0; for (const n in c.a) c.a[n].needsUpdate = true;
   }

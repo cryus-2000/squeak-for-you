@@ -8,6 +8,7 @@ import { PETS } from '../pets.js';
 import { outward, scatter } from './looks.js';
 import { lensOf } from './pantry.js';
 import { deskOf } from './plans/desk.js';
+import { laneFree } from './plans/car.js';
 import { houseView } from './view.js';
 
 const { PI, sin, cos, min, max, abs, hypot, round } = Math, HAND = "STKaiti,'Kaiti SC',KaiTi,serif";
@@ -76,7 +77,7 @@ const made = (k, unread) => { const { made: L } = stuff(), id = k + (unread ? 1 
 
 // —— 摆在哪儿 ——  有楼的在 plans/desk.js，每种房子一份
 // 一层的：都在矮围栏前面，架子右手边。数字是架子那么大时的，小仓鼠家跟着缩：x 从左墙量，z 从前沿量
-const FLAT = { care: [[5.45, 1.95, 0.4, 1.1], [5.65, 1.7, 0.4, 0.95]], guidebook: [[8.1, 1.95, 0.35, 1.15], [8, 2.3, 0.35, 1.1], [7.9, 1.9, 0.35, 1]], diary: [[4.8, 4, 0.45, 1.05], [4.9, 3.85, 0.45, 0.95], [5.4, 3.75, 0.45, 1.05], [5.5, 3.6, 0.45, 0.95], [12.4, 1.6, 0.45, 0.95]], gifts: [[10.7, 1.75, 0.3, 1.05], [10.6, 1.7, 0.3, 0.9], [-1.2, 4.2, 0.4, 1.05]] };
+const FLAT = { care: [[5.45, 1.95, 0.4, 1.1], [5.65, 1.7, 0.4, 0.95], [-0.6, 5.9, 0.35, 1]], guidebook: [[8.1, 1.95, 0.35, 1.15], [8, 2.3, 0.35, 1.1], [7.9, 1.9, 0.35, 1], [1.8, 4.7, 0.35, 1]], diary: [[4.8, 4, 0.45, 1.05], [4.9, 3.85, 0.45, 0.95], [5.4, 3.75, 0.45, 1.05], [5.5, 3.6, 0.45, 0.95], [12.4, 1.6, 0.45, 0.95]], gifts: [[10.7, 1.75, 0.3, 1.05], [10.6, 1.7, 0.3, 0.9], [-1.2, 4.2, 0.4, 1.05]] };
 const ORDER = ['guidebook', 'diary', 'care', 'gifts'];
 
 export class Desk {
@@ -86,14 +87,15 @@ export class Desk {
     this.root = new Group(); this.root.name = 'desk'; this.root.visible = false; this.a = new Mesh(new BufferGeometry(), solid); this.b = new Mesh(new BufferGeometry(), paper); this.a.castShadow = this.a.receiveShadow = this.b.receiveShadow = true; for (const q of [this.a, this.b]) { q.frustumCulled = false; this.root.add(q); } home.scene.add(this.root);
   }
   // 桌上已经有的：[x, z, 多大一圈]
-  taken() {
+  // bare：只要桌上本来就散着的，不算小木车的跑道
+  taken(bare) {
     const H = this.home, L = H.flat ? [] : [...deskOf(H.type).busy];
-    if (H.room.looks.now.table !== 'oak') for (const [x, z] of scatter(H.flat, ...H.size, outward(H.plan).shift)) L.push([x, z, 0.3]); return L;
+    if (H.room.looks.now.table !== 'oak') for (const [x, z] of scatter(H.flat, ...H.size, outward(H.plan).shift).filter(laneFree(H.type, H.flat, H.data.solo))) L.push([x, z, 0.3]); if (!bare) L.push(...(H.car?.lanes || [])); return L;
   }
   // b：底下那两行占了多高
   plan(b) {
     const H = this.home, w = innerWidth, h = innerHeight, tall = w / h < 0.85, low = h < 500, tower = !H.flat, [W, D] = H.size, out = []; if (!tower && tall) return out; // 竖屏的单层小窝没有空桌面
-    const u = H.data.solo ? (H.unit < 0.8 ? 0.72 : 0.84) : 1, P = { ...(H.pad || { t: h * 0.04, r: w * 0.04, l: w * 0.04 }), b }, eye = lensOf(H, tower ? houseView(H.plan, H.lvs, null, null, w, h) : { az: 0.42, el: 0.72, zoom: 1, x: 0, z: 0 }, P), busy = this.taken(), has = H.getDesk();
+    const u = H.data.solo ? (H.unit < 0.8 ? 0.72 : 0.84) : 1, P = { ...(H.pad || { t: h * 0.04, r: w * 0.04, l: w * 0.04 }), b: b + (H.car?.lift || 0) * h }, eye = lensOf(H, tower ? houseView(H.plan, H.lvs, null, null, w, h) : { az: 0.42, el: 0.72, zoom: 1, x: 0, z: 0 }, P), busy = this.taken(), has = H.getDesk();
     for (const k of ORDER) {
       if (k === 'gifts' && !has.gifts) continue; const list = tower ? deskOf(H.type)[tall ? 'tall' : low ? 'low' : 'wide'][k] : FLAT[k].map(([x, z, r, s]) => [-W / 2 + x * u, D / 2 + z * u, r, s * u]);
       for (const [x, z, r, s] of list) {
@@ -132,7 +134,7 @@ export class Desk {
     // 底下那两行占多高，量到过的最矮的算：新来的小卡片升上来，桌上的东西不跟着躲
     const size = [innerWidth, h].join(); if (this.of !== size) { this.of = size; this.low = 0; } const b = H.pad?.b; this.calm = away ? 0 : (this.calm || 0) + dt; if (this.calm > 0.5 && b > 0 && b < h * 0.45) this.low = this.low ? min(this.low, round(b)) : round(b);
     if (!away && !H.filming && !H.folding && this.low && (this.wait = (this.wait || 0) - dt) < 0) {
-      this.wait = 0.4; const has = H.getDesk(), key = [size, this.low, H.type, H.lvs, H.room.looks.now.table, H.pantry?.key, has.gifts].join();
+      this.wait = 0.4; const has = H.getDesk(), key = [size, this.low, H.type, H.lvs, H.room.looks.now.table, H.pantry?.key, H.car?.key, H.car?.lift, has.gifts].join();
       const box = H.box?.out ? H.box : null, sign = H.sign; // 门口的小纸箱搁在外面了：给它让地方
       if (key !== this.key) { this.key = key; this.want = this.plan(this.low); }
       const list = this.want.filter((q) => (!box || !this.over(q, box.x, box.z, 1.2 * H.unit)) && (!sign || !this.over(q, sign[0], sign[1], 0.9 * sign[2]))), id = list.map((q) => [q.key, q.x, q.z, q.key === 'diary' && has.unread].join()).join('|');

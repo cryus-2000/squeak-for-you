@@ -1,0 +1,32 @@
+{
+  "name": "莉莉的小老鼠",
+  "short_name": "小老鼠",
+  "description": "一窝圆滚滚的小老鼠，来添把粮，摸一摸。",
+  "lang": "zh-CN",
+  "id": "../",
+  "start_url": "../",
+  "scope": "../",
+  "display": "minimal-ui",
+  "background_color": "#f2dbc1",
+  "theme_color": "#f2dbc1",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.webp",
+      "sizes": "512x512",
+      "type": "image/webp",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.webp",
+      "sizes": "512x512",
+      "type": "image/webp",
+      "purpose": "maskable"
+    }
+  ]
+}

@@ -40,7 +40,8 @@ export function onSkin(rig, z, a, lift = 0, out = {}) {
   return skin(rig, dx + (dx / l) * lift, p[1] + (dy / l) * lift, z, out);
 }
 const L = [0, 0, 0], Q = [0, 0, 0];
-const inv = (e, x, y, z, k2, o) => { x -= e[12]; y -= e[13]; z -= e[14]; o[0] = (x * e[0] + y * e[1] + z * e[2]) / k2; o[1] = (x * e[4] + y * e[5] + z * e[6]) / k2; o[2] = (x * e[8] + y * e[9] + z * e[10]) / k2; };
+const inv = (e, x, y, z, k2, o, f = 1) => { // f：胖出来的那一点，见 rig.js 的 girth
+  const q = k2 * f * f; x -= e[12]; y -= e[13]; z -= e[14]; o[0] = (x * e[0] + y * e[1] + z * e[2]) / q; o[1] = (x * e[4] + y * e[5] + z * e[6]) / q; o[2] = (x * e[8] + y * e[9] + z * e[10]) / k2; };
 
 // 这一点肯定碰不着这只吗：身子最外头那一圈框，往外再放宽 pad。框跟着姿势走，动过才重算（rig.boxed）
 const reach = (sp) => (sp.girthy ||= Math.max(...table(sp).rows.map((r) => max(r[0], abs(r[1]) + r[2] - sp.spineY, r[2])), sp.joints[0] - table(sp).z0, table(sp).z1 - sp.joints[4]) * 1.2 + 0.05);
@@ -52,11 +53,11 @@ export function clearOf(rig, x, y, z, pad) {
 export function depth(rig, x, y, z, hit) {
   const { sp, bones } = rig, J = sp.joints, k2 = rig.k * rig.k, t = table(sp); let best = -9;
   for (let j = 0; j < 4; j++) {
-    const a = bones[j].elements, X = x - a[12], Y = y - a[13], Z = z - a[14]; L[2] = (X * a[8] + Y * a[9] + Z * a[10]) / k2; // 先看落在哪一节，不在这一节的不往下算
+    const a = bones[j].elements, X = x - a[12], Y = y - a[13], Z = z - a[14], fat = rig.girth[j], k3 = k2 * fat * fat; L[2] = (X * a[8] + Y * a[9] + Z * a[10]) / k2; // 先看落在哪一节，不在这一节的不往下算
     if (j > 0 && L[2] < J[j] - 0.12) continue; if (j < 3 && L[2] > J[j + 1] + 0.12) continue;
-    L[0] = (X * a[0] + Y * a[1] + Z * a[2]) / k2; L[1] = (X * a[4] + Y * a[5] + Z * a[6]) / k2;
+    L[0] = (X * a[0] + Y * a[1] + Z * a[2]) / k3; L[1] = (X * a[4] + Y * a[5] + Z * a[6]) / k3;
     const w = smooth(0.08, 0.92, (L[2] - J[j]) / (J[j + 1] - J[j]));
-    inv(bones[j + 1].elements, x, y, z, k2, Q);
+    inv(bones[j + 1].elements, x, y, z, k2, Q, rig.girth[j + 1]);
     const lx = L[0] * (1 - w) + Q[0] * w, ly = L[1] * (1 - w) + Q[1] * w, lz = L[2] * (1 - w) + Q[2] * w;
     if (lz < t.z0 || lz > t.z1 || (j > 0 && lz < J[j] - 0.02) || (j < 3 && lz > J[j + 1] + 0.02)) continue;
     const r = t.rows[Math.round(((lz - t.z0) / (t.z1 - t.z0)) * t.n)], ex = lx / (r[0] + 1e-4), ey = (ly - r[1]) / (r[2] + 1e-4), q = hypot(ex, ey), d = (1 - q) * min(r[0], r[2]) * rig.k;

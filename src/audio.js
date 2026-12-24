@@ -1,6 +1,7 @@
-// 全部声音都来自真实录音（裁切说明见 audio/CREDITS.md），这里只负责挑选、排时间和调音量。
-// 短的内联在页面里；白天黑夜的环境声和钢琴曲是 audio/ 下的单独文件，用到时才去取。
+// 动物和碰东西的声音都来自真实录音（裁切说明见 audio/CREDITS.md），这里只负责挑选、排时间和调音量。
+// 短的内联在页面里；白天黑夜的环境声和背景音乐是 audio/ 下的单独文件，用到时才去取。
 import { CLIPS, BOOST, LOOP, LONG } from '../audio/clips.js';
+import { TUNES, baseTune, loopPoints, seam } from './tunes.js';
 
 const boost = new Map(Object.entries(BOOST).flatMap(([k, v]) => v.map((b, i) => [CLIPS[k][i], b])));
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -28,12 +29,14 @@ const KINDS = {
 const WHEEL = 0.085;
 const MUSIC = 0.42;
 const AMBIENCE = { day: 0.34, night: 0.17 }; // 虫鸣又高又密，要放得更轻
+const URLS = { day: LONG.day, night: LONG.night }; // 要单独去取的：窗外两段，音乐的名字前头加 m-
+for (const k in TUNES) URLS['m-' + k] = TUNES[k].url;
 const VOICES = 12; // 同一刻最多响几段
 
 export function createSound({ onBlocked, onChirp, settings, pet = () => null } = {}) {
   let ctx, sfx, music, mood, tone, duck, air;
   let waiting = false, waitTimer, pendingSqueak = null;
-  let scene = 'closeup', asleep = false, furAt = 0, away;
+  let scene = 'closeup', asleep = false, nap = false, dozing = false, dozeTimer = 0, driving = false, furAt = 0, away;
   let wheel = null, wheelWant = null;
   const voices = new Set(), decoded = new Map(), last = new Map(), busy = new Map();
 
@@ -70,15 +73,19 @@ export function createSound({ onBlocked, onChirp, settings, pet = () => null } =
     const e = (long[name] ??= { fails: 0 });
     if (e.buffer || e.loading || e.fails > 2) return;
     e.loading = true;
-    fetch(new URL(LONG[name], document.baseURI))
+    fetch(new URL(URLS[name], document.baseURI))
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
       .then((bytes) => {
         let c = ctx;
-        // 24 kHz 足够放钢琴和虫鸣，手机上能省一半内存
+        // 24 kHz 足够放音乐和虫鸣，手机上能省一半内存
         try { c = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, 1, 24000); } catch {}
         return decode(c, bytes);
       })
-      .then((b) => { e.buffer = b; e.loading = false; apply(); })
+      .then((b) => {
+        const m = TUNES[name.slice(2)];
+        if (m?.loop) { e.loop = loopPoints(b.getChannelData(0), b.sampleRate, m.loop); for (let i = 0; i < b.numberOfChannels; i++) seam(b.getChannelData(i), b.sampleRate, e.loop); }
+        e.buffer = b; e.loading = false; apply();
+      })
       .catch(() => {
         e.loading = false;
         if (++e.fails < 3) setTimeout(() => ctx && apply(), 15000 * e.fails);
@@ -179,6 +186,7 @@ export function createSound({ onBlocked, onChirp, settings, pet = () => null } =
     voices.add(v);
     src.onended = () => { voices.delete(v); try { g.disconnect(); p && p.disconnect(); } catch {} };
     src.start(t, e.at);
+    if (tune && tune.name !== 'satie') soften(wait + len * 0.8, 0.5); // 新曲子一直响着，真声音出来就让得多一点
     return len;
   }
   const who = (i) => (i && typeof i === 'object' ? i.index : i);
@@ -187,11 +195,14 @@ export function createSound({ onBlocked, onChirp, settings, pet = () => null } =
   const small = (p) => (p ? 1 + clamp(1 - (p.size ?? 1), -0.05, 0.5) * 0.38 : 1);
   const near = () => (scene === 'closeup' ? 0.75 : 1) * (asleep ? 0.7 : 1);
 
-  function soften(sec) { // 钢琴轻轻让一让，再慢慢回来
+  let duckEnd = 0, duckTo = 1;
+  function soften(sec, to = 0.72) { // 音乐轻轻让一让，再慢慢回来；几声叠着的时候按最长、最轻的算
     const t = ctx.currentTime;
+    if (t > duckEnd) duckTo = 1;
+    duckTo = Math.min(duckTo, to); duckEnd = Math.max(duckEnd, t + sec);
     duck.gain.cancelScheduledValues(t);
-    duck.gain.setTargetAtTime(0.72, t, 0.18);
-    duck.gain.setTargetAtTime(1, t + sec, 0.8);
+    duck.gain.setTargetAtTime(duckTo, t, 0.18);
+    duck.gain.setTargetAtTime(1, duckEnd, 0.8);
   }
 
   function squeak(i, gain = 0.5, wait = 0) {
@@ -305,30 +316,49 @@ export function createSound({ onBlocked, onChirp, settings, pet = () => null } =
     else { at('fur', 0, 0.07); at('place', 0.06, 0.14, { url: CLIPS.place[1], rate: rand(0.9, 1.02) }); }
   }
 
-  // ---------- 钢琴和窗外 ----------
-  let tune = null, resumeAt = 0, nextTimer = 0, resting = false;
-  function musicOn(on) {
-    if (!on) {
-      clearTimeout(nextTimer); nextTimer = 0; resting = false;
-      if (!tune) return;
-      const { src, g, from } = tune, t = ctx.currentTime;
-      resumeAt = Math.max(0, t - from - 1); // 下次从差不多的地方接着弹
-      tune = null; src.onended = null;
-      g.gain.setTargetAtTime(0, t, 0.3); src.stop(t + 2.2);
-      return;
-    }
-    if (tune || resting) return;
-    const b = long.satie?.buffer;
-    if (!b) return fetchLong('satie');
-    if (resumeAt > b.duration - 8) resumeAt = 0;
-    const t = ctx.currentTime, src = ctx.createBufferSource(), g = ctx.createGain();
-    src.buffer = b; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + (resumeAt ? 3 : 1.6));
-    src.connect(g).connect(mood); src.start(t + 0.05, resumeAt);
-    tune = { src, g, from: t + 0.05 - resumeAt };
-    src.onended = () => { // 弹完安静一两分钟再来
-      tune = null; resumeAt = 0; resting = true;
+  // ---------- 音乐和窗外 ----------
+  let tune = null, nextTimer = 0, resting = false;
+  const spots = {}; // 哪首放到哪儿了，下次从差不多的地方接着
+  function endTune(out) {
+    if (!tune) return;
+    const { name, src, g, from, len } = tune, t = ctx.currentTime, at = Math.max(0, t - from - 1);
+    spots[name] = len ? at % len : at;
+    tune = null; src.onended = null;
+    try { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, out); src.stop(t + out * 7); } catch {}
+    src.onended = () => { try { g.disconnect(); } catch {} };
+  }
+  const got = (name) => long['m-' + name]?.buffer;
+  // base：窝里平常该放的那首，null 是不放。小车那首没取到之前，窝里的接着放
+  function musicOn(base) {
+    let name = base && driving ? 'car' : base;
+    if (name === 'car' && !got('car')) { fetchLong('m-car'); name = base; }
+    // 用不着的不占内存；开小车时留着窝里那首，回来就能接上
+    for (const k in TUNES) if (k !== name && k !== base && got(k)) delete long['m-' + k];
+    if (base !== 'satie' || name === 'car') { clearTimeout(nextTimer); nextTimer = 0; resting = false; }
+    if (!name) return endTune(0.3);
+    if (tune?.name === name) return;
+    if (name === 'satie' && resting) return endTune(0.5);
+    const e = long['m-' + name], b = got(name), m = TUNES[name];
+    if (!b) { fetchLong('m-' + name); if (tune?.name === 'car' || e?.fails > 2) endTune(0.5); return; } // 还没取到就先放着手上这首
+    const t = ctx.currentTime, lp = e.loop, src = ctx.createBufferSource(), g = ctx.createGain(), back = tune?.name === 'car';
+    let at = name === 'car' ? 0 : spots[name] || 0;
+    if (!lp && at > b.duration - 8) at = 0;
+    const on = t + (tune ? (back ? 0.8 : m.gap) : 0.05);
+    endTune(back ? 0.5 : m.out);
+    src.buffer = b;
+    if (lp) { src.loop = true; src.loopStart = lp.start; src.loopEnd = lp.end; }
+    g.gain.setValueAtTime(0, t); g.gain.setTargetAtTime(m.vol, on, (at ? Math.max(3, m.rise) : m.rise) / 3); // 用逼近不用直线：升到一半要退，也能从当时的响度接着退
+    src.connect(g).connect(mood); src.start(on, (lp?.start ?? 0) + at);
+    tune = { name, src, g, from: on - at, len: lp && lp.end - lp.start };
+    if (!lp) src.onended = () => { // 弹完安静一两分钟再来
+      tune = null; spots[name] = 0; resting = true;
       nextTimer = setTimeout(() => { resting = false; apply(); }, rand(55, 120) * 1000);
     };
+  }
+  // 睡着、醒了都等它稳当几秒再换曲子，碰一下就醒的时候不会来回换
+  function doze() {
+    clearTimeout(dozeTimer);
+    if (dozing !== (asleep || nap)) dozeTimer = setTimeout(() => { dozing = asleep || nap; apply(); }, 5000);
   }
   let sky = null;
   function skyOn(name) {
@@ -355,11 +385,11 @@ export function createSound({ onBlocked, onChirp, settings, pet = () => null } =
     let q = tapes[name];
     if (!q) {
       if (!want) return;
-      const el = new Audio(new URL(LONG[name], document.baseURI).href);
-      el.preload = 'auto'; el.volume = 0; el.loop = name !== 'satie';
+      const el = new Audio(new URL(URLS[name], document.baseURI).href);
+      el.preload = 'auto'; el.volume = 0; el.loop = name !== 'm-satie';
       q = tapes[name] = { el, now: 0, want: 0 };
-      if (name === 'satie') el.onended = () => { tapeRest = performance.now() + rand(55, 120) * 1000; q.now = 0; };
-      el.onerror = () => { q.dead = true; };
+      if (!el.loop) el.onended = () => { tapeRest = performance.now() + rand(55, 120) * 1000; q.now = 0; };
+      el.onerror = () => { q.dead = true; apply(); };
     }
     q.want = want;
     reel ||= setInterval(turnTapes, 60);
@@ -367,8 +397,9 @@ export function createSound({ onBlocked, onChirp, settings, pet = () => null } =
   function turnTapes() {
     let on = 0;
     for (const [name, q] of Object.entries(tapes)) {
-      const want = document.hidden || !running() || q.dead || (name === 'satie' && performance.now() < tapeRest) ? 0 : q.want, { el } = q;
-      q.now += clamp(want - q.now, document.hidden ? -0.1 : -0.02, 0.012);
+      const want = document.hidden || !running() || q.dead || (name === 'm-satie' && performance.now() < tapeRest) ? 0 : q.want, { el } = q;
+      const slow = name[1] === '-' && settings.music ? 0.003 : 0; // 两首之间慢慢换
+      q.now += clamp(want - q.now, document.hidden ? -0.1 : -(slow || 0.02), slow || 0.012);
       if (want && el.paused && !q.asked) { q.asked = true; el.play().then(() => { q.asked = false; }, () => setTimeout(() => { q.asked = false; }, 3000)); }
       if (!q.now && !want && !el.paused) el.pause();
       // 循环的接口处轻轻落一下，听不出断
@@ -381,16 +412,17 @@ export function createSound({ onBlocked, onChirp, settings, pet = () => null } =
 
   function apply() {
     if (!running() || document.hidden) return;
-    const t = ctx.currentTime, night = !!settings.night;
-    tone.frequency.setTargetAtTime(asleep ? 1500 : night ? 2600 : 9000, t, 0.8);
-    mood.gain.setTargetAtTime(MUSIC * (asleep ? 0.55 : night ? 0.75 : 1), t, 0.8);
+    const t = ctx.currentTime, night = !!settings.night, base = baseTune({ music: settings.music, tune: settings.tune, night, dozing }), old = settings.tune === 'satie', rest = asleep || nap;
+    tone.frequency.setTargetAtTime(old && !driving && rest ? 1500 : old && !driving && night ? 2600 : 9000, t, 0.8); // 新的夜曲本来就暗，不用再压
+    mood.gain.setTargetAtTime(MUSIC * (driving ? 1 : rest ? (old ? 0.55 : 0.7) : night ? (old ? 0.75 : 0.85) : 1), t, 0.8);
     air.gain.setTargetAtTime((scene === 'home' ? 1 : 0.55) * (asleep ? 0.7 : 1), t, 0.8);
     if (tapes) {
       const far = (scene === 'home' ? 1 : 0.55) * (asleep ? 0.7 : 1);
-      tape('satie', settings.music ? MUSIC * (asleep ? 0.45 : night ? 0.6 : 1) : 0);
+      const now = base && driving && !tapes['m-car']?.dead ? 'car' : base;
+      for (const k in TUNES) tape('m-' + k, k === now ? MUSIC * TUNES[k].vol * (k === 'car' ? 1 : rest ? 0.45 : night ? 0.6 : 1) : 0);
       for (const k of ['day', 'night']) tape(k, !settings.mute && (k === 'night') === night ? AMBIENCE[k] * far : 0);
     } else {
-      musicOn(!!settings.music);
+      musicOn(base);
       skyOn(settings.mute ? null : night ? 'night' : 'day');
     }
     if (settings.mute) dropWheel(0.05); else turnWheel();
@@ -418,9 +450,11 @@ export function createSound({ onBlocked, onChirp, settings, pet = () => null } =
     squeak: (i, gain) => squeak(i, gain),
     brux: (i = null) => play('brux', i, 0.7),
     sync: apply,
-    sleep(on) { on = !!on; if (asleep !== on) { asleep = on; apply(); } },
-    scene(name) { if (scene === name) return; scene = name; stop(); apply(); },
+    sleep(on) { on = !!on; if (asleep !== on) { asleep = on; doze(); apply(); } },
+    nap(on) { on = !!on; if (nap !== on) { nap = on; doze(); apply(); } }, // 窝里的是不是全睡着了，每帧说一声也行
+    car(on) { on = !!on; if (driving !== on) { driving = on; apply(); } }, // 小木车开起来、停下来各说一声，每帧说也行；换了画面自己停
+    scene(name) { if (scene === name) return; scene = name; nap = driving = false; doze(); stop(); apply(); },
     frame() {}, // 时间都交给音频时钟了，留着只为接口不变
-    probe: () => ({ state: ctx?.state ?? 'none', voices: voices.size, wheel: !!wheel, music: !!tune || !!(tapes?.satie && !tapes.satie.el.paused), resting, sky: sky?.name ?? (tapes && ['day', 'night'].find((k) => tapes[k] && !tapes[k].el.paused)) ?? null, scene, decoded: [...decoded.values()].filter((e) => e.buffer).length }),
+    probe: () => ({ state: ctx?.state ?? 'none', voices: voices.size, wheel: !!wheel, music: !!tune || Object.keys(tapes || {}).some((k) => k[1] === '-' && !tapes[k].el.paused), tune: tune?.name ?? null, held: Object.keys(long).filter((k) => long[k].buffer), resting, sky: sky?.name ?? (tapes && ['day', 'night'].find((k) => tapes[k] && !tapes[k].el.paused)) ?? null, scene, decoded: [...decoded.values()].filter((e) => e.buffer).length }),
   };
 }

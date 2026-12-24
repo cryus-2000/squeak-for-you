@@ -154,6 +154,7 @@ export const shade = (hamster) => svg(`<g stroke="none" fill="currentColor"><cir
 
 // 小窝里的工具、面板和特写新动作的图标
 Object.assign(ICONS, {
+  car: svg('<path d="M3.5 21v-5h11v-3h2v3h6q6 0 6 5Z" fill="#e39a7c"/><path d="M11 8.5h9M18.5 8.5 16.5 16" stroke-width="2"/><circle cx="9" cy="22.5" r="4.2" fill="#f3cf8f"/><circle cx="23" cy="23" r="3.7" fill="#f3cf8f"/><circle cx="9" cy="22.5" r=".9" fill="currentColor"/><circle cx="23" cy="23" r=".9" fill="currentColor"/>'),
   wand: svg('<path d="M4 29 21 7" stroke-width="2.6"/><path d="M21 7q7 1 6 8" stroke-width="1.7"/><path d="M27 15q-5 3-3 9 5-2 3-9Z" fill="#e39a7c"/><path d="M27 15q-1 6 4 8 1-6-4-8Z" fill="#f3cf8f"/><path d="M27 15q-3 5 1 11 3-6-1-11Z" fill="#a5b985"/><circle cx="27" cy="14.5" r="2" fill="#f0bb54" stroke-width="1.5"/>'),
   feather: svg('<path d="M7 27Q5 13 25 4q4 14-7 20-6 3-11 3Z" fill="#f0b98f"/><path d="M4 30 20 11" stroke-width="1.9"/><path d="m12 21 1-6m3 3 6-1" stroke-width="1.5"/>'),
   glad: svg('<circle cx="7.5" cy="9" r="5" fill="#e3b083"/><circle cx="24.500" cy="9" r="5" fill="#e3b083"/><path d="M16 6q12 0 12 12 0 10-12 10T4 18Q4 6 16 6Z" fill="#f1cf9f"/><path d="M8.500 17q2.200-3 4.400 0m6.200 0q2.200-3 4.400 0"/><path d="M11.500 21.500q4.500 4.500 9 0"/><path d="M16 19.500v1.500" stroke-width="2.600"/>'),

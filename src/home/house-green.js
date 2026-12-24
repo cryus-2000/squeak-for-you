@@ -196,13 +196,13 @@ export function createGreen(scene, room, { plan: P, lite = false } = {}) {
       parts.forEach((p, i) => { const gone = l !== null && i > l; if (gone === !!p.gone) return; p.gone = gone; if (still) { p.y = gone ? LIFT : 0; p.g.position.y = p.base + p.y; p.g.visible = !gone; } else move(p, gone ? LIFT : 0, 0.35, 0, gone ? inn : out, gone ? () => { p.g.visible = false; } : null); });
     },
     rise: (l) => parts[l]?.y || 0, seen: (l) => l < n && !!parts[l]?.g.visible, look: null,
-    update(t, dt, d) {
-      dusk = d; for (const q of [...plan]) { q[0] += dt; if (q[1](q[0])) plan = plan.filter((o) => o !== q); }
+    update(t, dt, d, sky, lamps) { const on1 = lamps || (() => d); // 灯亮到几成，见 house.js
+      dusk = on1(0.7); for (const q of [...plan]) { q[0] += dt; if (q[1](q[0])) plan = plan.filter((o) => o !== q); }
       for (const p of parts) if (p.m) { const m = p.m; m.t += dt; const e = clamp(m.t / m.dur, 0, 1); p.y = lerp(m.a, m.b, m.ease(e)); p.g.position.y = p.base + p.y; if (e === 1) { p.m = null; m.end?.(); } }
       if (lit !== glowTo) { lit = glowTo > lit ? min(glowTo, lit + dt / 0.8) : glowTo; wire(true); } else wire();
-      const on = 0.6 + 13 * d, l1 = shown ?? api.look; lights.forEach((p, i) => { const all = lights.length < 2 && l1 === null, l = lights.length > 1 ? i : min(l1 ?? 0, n - 1), q = all ? [0, 4.6, 3.6] : spots[l], y = parts[l]?.y || 0, ok = q && !(parts[l + 1]?.gone && l + 1 < parts.length); if (q) { p.position.set(q[0], q[1] + y, q[2]); p.distance = all ? 26 : 12; } p.intensity = MathUtils.damp(p.intensity, ok ? on * (all ? 2.4 : 1) : 0, 9, dt); });
+      const l1 = shown ?? api.look; lights.forEach((p, i) => { const all = lights.length < 2 && l1 === null, l = lights.length > 1 ? i : min(l1 ?? 0, n - 1), q = all ? [0, 4.6, 3.6] : spots[l], y = parts[l]?.y || 0, ok = q && !(parts[l + 1]?.gone && l + 1 < parts.length); if (q) { p.position.set(q[0], q[1] + y, q[2]); p.distance = all ? 26 : 12; } const on = 0.6 + 13 * on1(lights.length > 1 ? (0.5 * i) / lights.length : 0); p.intensity = MathUtils.damp(p.intensity, ok ? on * (all ? 2.4 : 1) : 0, 9, dt); });
       const goal = shown ? 0.25 : 0; veil.opacity = MathUtils.damp(veil.opacity, goal, 10, dt); shade.visible = veil.opacity > 0.004; if (shown) shade.position.y = LV[shown].y - SLAB - 0.32;
-      paper.emissiveIntensity = 0.3 + 1.2 * d; room.fill.intensity = 0.45 - 0.2 * d; scene.fog.color.lerpColors(day, night, d); glass.color.lerpColors(pday, pnight, d);
+      paper.emissiveIntensity = 0.3 + 1.2 * on1(0.1); room.fill.intensity = 0.45 - 0.2 * d; scene.fog.color.lerpColors(day, night, d); glass.color.lerpColors(pday, pnight, d);
     },
     dispose() { wipe(); scene.remove(root); stage.traverse((o) => o.geometry?.dispose()); room.table.visible = true; for (const m of own) { m.map?.dispose(); m.dispose(); } for (const p of lights) p.dispose(); },
   };

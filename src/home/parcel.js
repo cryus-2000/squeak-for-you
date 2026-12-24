@@ -86,7 +86,7 @@ export const arrival = {
     for (const side of this.lvs > 1 ? [0] : [0, 1]) { // 有楼的时候右边是坡道
       const L = (side ? D : W) / 2 - 1.1 * u, H = (side ? W : D) / 2, at = (s, d) => (side ? { x: cx + H + d, z: cz + s } : { x: cx + s, z: cz + H + d }), want = side ? 0.12 * D : -0.12 * W;
       for (let s = -L; s <= L; s += 0.25) for (let d = 1.3 * u; d < 3.4 * u; d += 0.25) {
-        if (this.pantry?.near(at(s, gap).x, at(s, gap).z, 1.1 * u)) continue; // 别压着桌上的储物架
+        if (this.pantry?.near(at(s, gap).x, at(s, gap).z, 1.1 * u) || this.car?.keep(at(s, gap).x, at(s, gap).z, 1.1 * u) || this.snapper?.near(at(s, gap).x, at(s, gap).z, 1.2 * u)) continue; // 别压着桌上的储物架，也别顶着小相机
         const q = 0.35 * abs(s - want) + 1.2 * d + (side === +tall ? 0 : 4); if (q >= bd || ![[0, r], [0.5, r * 0.8], [-0.6, r * 0.8]].every(([o, c]) => { const p = at(s, -d + o * u); return this.nav.clearance(p.x, p.z) >= c; })) continue;
         bd = q; best = { key: 'parcel', ...at(s, gap), r: side ? 3 : 2, a: 0, y: -0.5, def: PARCEL, out: true, land: at(s, -d) };
       }

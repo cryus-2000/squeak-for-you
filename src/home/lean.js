@@ -1,6 +1,6 @@
 // 扒上去：先四只脚走到跟前，鼻子凑上去闻，再一只爪、另一只爪地攀，后脚往前倒两步踩稳了把身子撑起来，脑袋最后才探过去。
 // 下来照着倒回去。楼上的栏杆、一楼前面的围板都用这一套。
-// 面前那道边：W = { x, z 里侧面上的一点, h 面朝它的方向, top 横木上沿的高度, thick 横木多厚, glass 透明板比横木缩进去多少 }
+// 面前那道边：W = { x, z 里侧面上的一点, h 面朝它的方向, top 横木上沿的高度, thick 横木多厚, glass 透明板比横木缩进去多少, wall 横木底下的墙比横木往里鼓出来多少 }
 import { sectionAt } from './species.js';
 import { skin } from './body.js';
 import { Vector3 } from 'three';
@@ -24,7 +24,7 @@ const STEPS = (T) => {
     by(0, 0.86, 0.86, 0.86), by(0.5, 0.82, max(0.9, T.pitch[3]), T === TOP.rail ? 0.7 : 1.0), by(0.92, mix(0.9, T.hip, 0.5), max(0.8, T.pitch[3]), T.head > 0 ? T.head : 0.25), T,
   ];
 };
-const kindOf = (pet, h) => { const r = h / pet.scale; return r < 0.95 ? 'rail' : r < (pet.hamster ? 1.2 : 1.25) ? 'tiptoe' : 'glass'; };
+export const kindOf = (pet, h) => { const r = h / pet.scale; return r < 0.95 ? 'rail' : r < (pet.hamster ? 1.2 : 1.25) ? 'tiptoe' : 'glass'; };
 
 export const leaning = {
   // 这层朝前那道边。x：站在哪儿
@@ -49,7 +49,7 @@ export const leaning = {
   // 扒稳了以后往外看，身子轻轻换着重心，偶尔歪歪头
   *watchOut(T, at, until) {
     const g = this.lean, a = range(0, 6); let low = 0, dip = range(0.8, 1.6); this.gaze = true;
-    yield* this.wait(T, (t, dt) => { if (t > dip) { dip = t + range(1.6, 2.6); low = low ? 0 : 1; } g.low += (low - g.low) * min(1, dt * 3); this.lookAt = at(t); g.tilt = this.rig.tilt += (0.16 * sin(t * 0.9 + a) * min(1, t) - this.rig.tilt) * min(1, dt * 2.5); this.action.sniff = 0.65 + 0.35 * sin(t * 1.4); this.cling(dt); until?.(t); });
+    yield* this.wait(T, (t, dt) => { if (t > dip) { dip = t + range(1.6, 2.6); low = low || g.chin ? 0 : 1; } g.low += (low - g.low) * min(1, dt * 3); this.lookAt = at(t); g.tilt = this.rig.tilt += (0.16 * sin(t * 0.9 + a) * min(1, t) - this.rig.tilt) * min(1, dt * 2.5); this.action.sniff = 0.65 + 0.35 * sin(t * 1.4); this.cling(dt); until?.(t); });
   },
   // 走上前，闻一闻，扒上去。做完站在那儿扒着，之后每帧要叫 cling
   *climbOn(W, { sniff = range(0.45, 0.9), brisk = 1, wide, tall } = {}) { // brisk：短片里动作利索一点。wide 两只手分开多宽，tall 矮的也踮起来（握方向盘、趴车窗）
@@ -76,43 +76,48 @@ export const leaning = {
   // 每帧：按走到第几步摆身子，身子前后挪到脑袋贴着又不扎进去，手脚各归各位
   cling(dt) {
     const g = this.lean, { W, n, T, keys, u, dir = 1 } = g, rig = this.rig, k = this.k, a = this.action, sp = this.pet.body, i = min(UP - 1, Math.floor(u)), t = u - i, A = keys[i], B = keys[i + 1];
-    const q = (g.goal ||= { yaw: [0, 0, 0, 0], pitch: [0, 0, 0, 0], shut: undefined }); q.hip = mix(A.hip, B.hip, t); q.head = mix(A.head, B.head, t); for (let j = 0; j < 4; j++) q.pitch[j] = mix(A.pitch[j], B.pitch[j], t); q.hands = u > 2.6 ? 'chest' : 'ground';
+    const q = (g.goal ||= { yaw: [0, 0, 0, 0], pitch: [0, 0, 0, 0], shut: undefined }); q.hip = mix(A.hip, B.hip, t); q.head = mix(A.head, B.head, t) + (g.chin || 0) * g.w; /* chin：前头是方向盘，下巴抬着点，也不往下趴 */ for (let j = 0; j < 4; j++) q.pitch[j] = mix(A.pitch[j], B.pitch[j], t); q.hands = u > 2.6 ? 'chest' : 'ground'; q.round = (g.kind === 'rail' ? 0.75 : 0.9) * ease(clamp((u - 1.6) / 2.4, 0, 1)); q.tall = 1;
     rig.goal = q; rig.goalName = g.kind; rig.poseSpeed = 16; g.w = ease(clamp((u - 2.5) / 2, 0, 1)); a.steep = 1.28;
     // 脑袋和胸口上比横木低的那些点，最靠前的离板子还有多远
     const nz = sp.nose.z, z0 = this.J[4], S = sp.sections; let room = 9;
-    const low = u < 4.3 || g.kind === 'glass'; if (low) for (const f of [0.3, 0.5, 0.7, 0.86, 0.95, 1]) { const z = z0 + (nz - z0) * f, [, lo, hi] = sectionAt(S, z); for (const y of f === 1 ? [sp.nose.y] : [lo, hi]) { rig.headPoint(0, y, z, P); if (P.y < W.top + 0.03) room = min(room, -0.035 - this.aheadOf(W, P)); } }
-    if (low) for (const z of [mix(this.J[3], z0, 0.35), mix(this.J[3], z0, 0.75), z0 + 0.06]) { skin(rig, 0, sectionAt(S, z)[1], z, P); if (P.y < W.top + 0.02) room = min(room, -0.03 - this.aheadOf(W, P)); } // 喉咙和胸口
-    const near = -this.aheadOf(W, rig.joint[3]) - T.back * k + g.low * 0.05 * g.w; g.err = min(room, near); g.room = room; if (u >= UP - 0.7 && g.kind !== 'glass') g.err = mix(g.err, near, clamp((u - UP + 0.7) / 0.4, 0, 1));
+    const low = u < 4.3 || g.kind === 'glass'; if (low) for (const f of [0.3, 0.5, 0.7, 0.86, 0.95, 1]) { const z = z0 + (nz - z0) * f, [, lo, hi] = sectionAt(S, z); for (const y of f === 1 ? [sp.nose.y] : [lo, hi]) { rig.headPoint(0, y, z, P); if (P.y < W.top + 0.03) room = min(room, -0.035 - (W.wall || 0) - this.aheadOf(W, P)); } }
+    if (low) for (const z of [mix(this.J[3], z0, 0.35), mix(this.J[3], z0, 0.75), z0 + 0.06]) { skin(rig, 0, sectionAt(S, z)[1], z, P); if (P.y < W.top + 0.02) room = min(room, -0.03 - (W.wall || 0) - this.aheadOf(W, P)); } // 喉咙和胸口
+    const near = -this.aheadOf(W, rig.joint[3]) - T.back * k - (W.wall ? 0.06 : 0) + g.low * 0.05 * g.w; g.err = min(room, near); g.room = room; if (u >= UP - 0.7 && g.kind !== 'glass') g.err = mix(g.err, near, clamp((u - UP + 0.7) / 0.4, 0, 1));
     const v = clamp(g.err * (g.err < 0 ? 15 : 9), -2.4 * k, (u ? 1.5 : 1.1) * k); g.v += (v - g.v) * min(1, dt * (u ? 22 : 9)); if (g.err < 0 && g.v > 0) g.v *= 0.5;
     const f = g.v * dt, x = this.sideOf(W, this.c), s = u < 1 ? clamp(g.x0 - x, -0.35 * k * dt, 0.35 * k * dt) : 0; this.c.x += n.x * f + cos(W.h) * s; this.c.z += n.z * f - sin(W.h) * s; this.h += clamp(wrap(W.h - this.h), -1.6 * dt, 1.6 * dt);
     // 下巴别压进横木里：不够高就再踮一踮
-    const lift = u > 3.6 && g.kind !== 'glass' ? clamp(W.top + (g.kind === 'rail' ? 0.36 : 0.32) * k - (rig.joint[4].y - rig.bob) + 0.012 * sin(rig.time * 2.1), 0, 0.16) : 0; g.lift += (lift - g.lift) * min(1, dt * 7); rig.bob = g.lift;
+    const lift = u > 3.6 && g.kind !== 'glass' ? clamp(W.top + (g.kind === 'rail' ? 0.36 : 0.32) * k - (rig.joint[4].y - rig.bob) + 0.012 * sin(rig.time * 2.1), 0, 0.16) : 0; g.lift += (max(-0.05 * k, min(lift, g.lift + this.legRoom())) - g.lift) * min(1, dt * 7); rig.bob = g.lift;
     if (dir < 0) a.trail = clamp((UP - 0.6 - u) * 2, 0, 1); this.grip(dt); this.plant(u, dir);
   },
   // 两只前爪各自在哪：地上、板子上、横木上。换地方时抬起来、画个小弧再搭下去
   grip(dt) {
     const g = this.lean, { W, n, u, T, first } = g, k = this.k, up = g.dir !== -1, spot = [null, null], glass = g.kind === 'glass';
     // 上：栏杆够得着的，一只搭上横木，另一只跟上；够不着的，两只一前一后扶着板子往上倒。下：反过来
-    const bar = glass ? 'high' : 'bar'; if (!glass) { spot[first] = u > (up ? (g.kind === 'rail' ? 1.75 : 2.1) : 2.3) ? bar : null; spot[1 - first] = u > (up ? 3.1 : 3.2) ? bar : null; }
+    const bar = glass ? 'high' : g.kind === 'tiptoe' && this.pet.hamster ? 'edge' : 'bar'; /* edge：仓鼠肩膀比横木还矮，爪子从里侧扒住，只有指头露在上头 */ if (!glass) { spot[first] = u > (up ? (g.kind === 'rail' ? 1.75 : 2.1) : 2.3) ? bar : null; spot[1 - first] = u > (up ? 3.1 : 3.2) ? bar : null; }
     else { spot[first] = u > (up ? 3.05 : 3.5) ? bar : u > (up ? 1.8 : 1.7) ? 'low' : null; spot[1 - first] = u > (up ? 2.5 : 2.5) ? bar : null; }
     const out = [null, null];
     for (const i of [0, 1]) {
-      let q = g.hands[i]; const to = (up && i === first && !glass) /* 头一只先伸过去够，身子跟上来才搭住 */ || this.canHold(i, q, spot[i]) ? spot[i] : null, e = i ? 1 : -1, foot = this.rig.feet[2 + i];
+      let q = g.hands[i]; const to = this.canHold(i, q, spot[i], up && i === first && !glass ? 0.06 * k : 0) /* 头一只稍微早一点伸过去够，手到了身子也就跟上来了，不悬在半空里等 */ ? spot[i] : null, e = i ? 1 : -1, foot = this.rig.feet[2 + i];
       if (!q && !to) continue; if (!q) q = g.hands[i] = { on: null, t: 1, now: (foot.world || foot.at).clone(), from: new Vector3(), dir: new Vector3(n.x, 0, n.z), up: new Vector3(0, 1, 0) };
       if (!to) { g.hands[i] = null; continue; }
       if (q.on !== to) { q.on = to; q.t = 0; q.from.copy(q.now); q.span = to === 'low' ? 0.2 : 0.24; }
-      const side = (to === 'low' ? 0.15 : T.wide) * k * e + this.sideOf(W, this.c), on = to === 'bar', s = on ? 0.05 : W.glass - 0.008, y = on ? W.top + 0.004 : g.base + (to === 'low' ? LOW * g.high : g.high + (e * (first ? 1 : -1) > 0 ? 0.04 : -0.04)) * k;
+      const side = (to === 'low' ? 0.15 : to === 'edge' ? 0.305 : T.wide) * k * e + this.sideOf(W, this.c), on = to === 'bar', s = on ? 0.05 : to === 'edge' ? -0.006 : W.glass - 0.008, y = on ? W.top + 0.004 : to === 'edge' ? W.top - 0.045 * k : g.base + (to === 'low' ? LOW * g.high : g.high + (e * (first ? 1 : -1) > 0 ? 0.04 : -0.04)) * k;
       if (!q.at || q.t === 0) q.at = new Vector3(W.x + n.x * s + cos(W.h) * side, y, W.z + n.z * s - sin(W.h) * side);
       q.t = min(1, q.t + dt / q.span); const z = ease(q.t), arc = sin(q.t * PI); q.now.lerpVectors(q.from, q.at, z); q.now.x -= n.x * 0.07 * k * arc; q.now.z -= n.z * 0.07 * k * arc; q.now.y += 0.06 * k * arc;
       // 搭在横木上：指头扣过去，微微朝下；扶着板子：掌心贴着，指头朝上
       const r = min(1, dt * 14); P.set(n.x, on ? -0.3 : 0.1, n.z); if (!on) P.set(n.x * 0.12, 1, n.z * 0.12); q.dir.lerp(P, r).normalize(); P.set(on ? n.x * 0.3 : -n.x, on ? 1 : 0.12, on ? n.z * 0.3 : -n.z); q.up.lerp(P, r).normalize(); out[i] = q;
     }
-    this.action.paw = out[0] || out[1] ? out.map((q) => q && { x: q.now.x, y: q.now.y - 0.012 * k, z: q.now.z, dir: q.dir, up: q.up }) : null;
+    this.action.paw = out[0] || out[1] ? out.map((q) => q && { x: q.now.x, y: q.now.y - 0.012 * k, z: q.now.z, dir: q.dir, up: q.up, over: q.on === 'bar' }) : null;
   },
   // 这只爪子够不够得着；已经搭上的，稍微远一点也不松
-  canHold(i, q, to) {
+  canHold(i, q, to, early = 0) {
     if (!to) return false; const g = this.lean, { W, n } = g, k = this.k, b = this.pet.body.shoulder, R = this.rig, e = i ? 1 : -1; P.copy(R.joint[3]).addScaledVector(R.right[3], e * b.x * k).addScaledVector(R.up[3], b.y * k).addScaledVector(R.fwd[3], b.z * k);
-    const y = to === 'bar' ? W.top : g.base + (to === 'low' ? LOW * g.high : g.high) * k, s = to === 'bar' ? 0.05 : W.glass, far = hypot(this.aheadOf(W, P) - s, y - P.y); return far < (b.upper + b.lower) * k * (q?.on === to ? 1.05 : 1.0) + 0.03 * k;
+    const y = to === 'bar' ? W.top : to === 'edge' ? W.top - 0.045 * k : g.base + (to === 'low' ? LOW * g.high : g.high) * k, s = to === 'bar' ? 0.05 : to === 'edge' ? 0 : W.glass, far = hypot(this.aheadOf(W, P) - s, y - P.y); return far < (b.upper + b.lower) * k * (q?.on === to ? 1.05 : 1.0) + 0.03 * k + early;
+  },
+  // 屁股还能再往上顶多少：两条后腿蹬直为止，再高脚就离地了
+  legRoom() {
+    const { hip: L } = this.pet.body, k = this.k, R = (L.upper + L.lower) * 0.975 * k;
+    return min(...[0, 1].map((i) => { const h = this.rig.bones[5 + i * 3].elements, f = this.rig.feet[i].at; return f.y + 0.047 * k + Math.sqrt(max(0, R * R - (h[12] - f.x) ** 2 - (h[14] - f.z) ** 2)) - h[13]; }));
   },
   // 后脚：扶上去以后往前倒一步，踩在最后要站的地方就不动了，身子靠它蹬起来
   plant(u, dir) {

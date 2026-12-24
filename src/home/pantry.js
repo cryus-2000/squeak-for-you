@@ -182,12 +182,17 @@ export class Pantry {
     const sack = [pouch(0.36, 0.27, [[0, 0.0], [0.0, 0.88], [0.05, 0.99], [0.3, 1.04], [0.62, 1], [0.86, 0.94], [0.93, 1.0, 1], [0.99, 1.02, 1], [1.02, 0.95, 1], [0.97, 0.87, 1], [0.86, 0.84, 1]], 0xcea47e, 0xe6cb9f, [0.14, 0.2, 0xc9765b]), ...mound(30, 0.27, 0.19, 0.88, 0.055, KIBBLE, 0.7)];
     this.parts = { sack: { g: join(sack).scale(1, 0.72, 1), p: SACK } };
   }
+  // 木箱里谁待在哪个位置：原来在的不挪，新来的找空位；底下那件拿走了，搁在它上头的才落下来
+  seat() {
+    const old = this.nooks || [], want = this.keep.slice(0, NOOK.length), left = [...want], L = NOOK.map((_, i) => { const j = left.indexOf(old[i]); return j < 0 ? null : left.splice(j, 1)[0]; });
+    for (const k of left) L[L.indexOf(null)] = k; for (const [up, low] of [[3, 0], [4, 1]]) if (L[up] && !L[low]) { L[low] = L[up]; L[up] = null; } return (this.nooks = L);
+  }
   dress() {
     const b = BEDDING.find((q) => q.key === this.bed) || BEDDING[0], tint = new Color(b.tint), light = tint.clone().lerp(new Color(0xffffff), 0.35), old = this.parts.bag?.g; seed = 91;
     const curls = []; for (let i = 0; i < 34; i++) { const a = i * 2.4, q = sqrt((i + 0.4) / 34), g = new TorusGeometry(0.05 + rnd() * 0.02, 0.014, 4, 7, 3.6); curls.push(at(dye(g, i % 3 ? light : tint), cos(a) * q * 0.27, 0.72 + 0.12 * (1 - q * q) + rnd() * 0.03, sin(a) * q * 0.2, rnd() * 6, rnd() * 6, rnd() * 6)); }
     curls.push(at(dye(new SphereGeometry(0.3, 14, 8).scale(1, 0.4, 0.72), tint, () => 0.86), 0, 0.68, 0));
     this.parts.bag = { g: join([pouch(0.35, 0.27, [[0, 0], [0, 0.86], [0.06, 1.0], [0.28, 1.05], [0.52, 0.98], [0.68, 0.9], [0.74, 0.97, 1], [0.79, 0.99, 1], [0.81, 0.92, 1], [0.75, 0.84, 1]], 0xf1e4cb, 0x9db08a, [0.1, 0.13, 0x9db08a]), ...curls]), p: BAG }; old?.dispose();
-    const L = []; this.keep.slice(0, NOOK.length).forEach((key, i) => { const [x, y, z, a] = NOOK[i]; L.push(at(join((MINI[key] || MINI.box)()), x, 0.045 + y, z, 0, a)); });
+    const L = []; this.seat().forEach((key, i) => { if (!key) return; const [x, y, z, a] = NOOK[i]; L.push(at(join((MINI[key] || MINI.box)()), x, 0.045 + y, z, 0, a)); });
     this.parts.crate?.g?.dispose(); this.parts.crate = { g: L.length ? join(L) : null, p: CRATE };
     // 拼起来，记住每件占哪一段
     let n = 0; const all = [], order = ['sack', 'bag', 'crate']; for (const k of order) { const q = this.parts[k]; q.from = n; q.n = q.g ? q.g.attributes.position.count : 0; n += q.n; if (q.g) all.push(q.g.clone().translate(...q.p)); }
@@ -234,7 +239,7 @@ export class Pantry {
   // 不演，直接摆成现在的样子
   sync() {
     const { d, keep } = this.read(); this.jobs = []; this.bed = d.bedding; this.keep = keep; this.dress(); this.write(); const care = this.home.care; this.clean = care.clean;
-    for (const j of this.J) { j.level = j.key === 'grain' ? clamp(d.grain ?? 1, 0.15, 1) : 1; j.left = d.snacks.find((s) => s.key === j.key)?.left ?? 0; j.n = this.count(j); j.tilt = 0; j.lid = 0; for (const s of j.slots) s.drop = s.wait = 0; }
+    for (const j of this.J) { j.level = j.key === 'grain' ? clamp(d.grain ?? 1, 0.15, 1) : 1; j.left = d.snacks.find((s) => s.key === j.key)?.left ?? 0; j.n = this.count(j); j.tilt = 0; j.lid = 0; j.guests = []; for (const s of j.slots) s.drop = s.wait = 0; }
     this.dirty = true;
   }
   look() {
@@ -252,9 +257,11 @@ export class Pantry {
   // —— 看得见的变化 ——
   // 买来的落进罐里
   fill(j, more) {
-    const from = j.n, to = this.count(j), show = min(j.cap, max(to - from, min(more, 10))), start = max(0, to - show); j.n = to; if (this.home.still) { this.dirty = true; return; }
+    const from = j.n, to = this.count(j), show = max(0, to - from), start = to - show; j.n = to; if (this.home.still) { this.dirty = true; return; } // 只有多出来的往下落，原来躺着的不动
+    // 罐里很多的时候，买一包看得见的只多一两颗：另外几颗借后面的空位落下来，落到上头几颗的位子上就混进去了
+    j.guests = []; for (let i = to; i < min(j.cap, to + max(0, min(more, 10) - show)); i++) { const at = to - 1 - (i - to) % max(1, min(5, to)); if (at >= 0) j.guests.push({ i, at, wait: 0.35 + (show + i - to) * 0.055 + rnd() * 0.03, v: 0, drop: 1 }); }
     for (let i = start; i < to; i++) { const s = j.slots[i]; s.wait = 0.35 + (i - start) * 0.055 + rnd() * 0.03; s.drop = 1; s.v = 0; s.off = [(rnd() - 0.5) * 0.12 - (j.key === 'grain' ? 0.12 : 0), (rnd() - 0.5) * 0.12]; }
-    j.falling = true; j.busy = this.time + 0.9 + show * 0.055 + 0.5; this.home.sound?.('pour', null, 0.35); this.stir(0.5);
+    j.falling = true; j.busy = this.time + 0.9 + (show + j.guests.length) * 0.055 + 0.5; this.home.sound?.('pour', null, 0.35); this.stir(0.5);
   }
   // 撒出去一颗：罐子朝窝里歪一下，最上面那颗没了
   take(j) { this.job(j.key, 0.55, (t) => { j.tilt = 0.42 * sin(PI * min(1, t)); if (t > 0.4) j.n = this.count(j); this.dirty = true; }, () => { j.tilt = 0; j.n = this.count(j); this.dirty = true; }); j.busy = max(j.busy || 0, this.time + 0.8); }
@@ -356,9 +363,13 @@ export class Pantry {
       m.makeScale(j.d.r, j.d.h, j.d.r).premultiply(jm); this.glass.setMatrixAt(k, m); if (!k && j.was !== j.tilt + (this.away || 0) * 9) { j.was = j.tilt + (this.away || 0) * 9; this.slip(0, (this.mc ||= new Matrix4()).makeTranslation(-j.p[0], -j.p[1], -j.p[2]).premultiply(jm)); }
       // 盖子掀起来，靠在罐子后面肩上
       const o = ease(j.lid), y = j.d.h, R = j.d.r; e.set(-1.05 * o, 0, 0.12 * o); q.setFromEuler(e); m.compose(w.set(0.05 * o, y + 0.1 * sin(PI * o) + 0.02 * o, -R * 0.78 * o), q, v.set(R, 0.5 * R + 0.12, R)).premultiply(jm); this.lids.setMatrixAt(k, m);
-      const mesh = j.tree ? this.trees : j.husk ? this.husks : this.bits; let falling = false;
+      const mesh = j.tree ? this.trees : j.husk ? this.husks : this.bits; let falling = false; const guests = j.guests || [];
       j.slots.forEach((s, i) => {
-        if (i >= j.n) return mesh.setMatrixAt(j.first + i, none);
+        if (i >= j.n) {
+          const g = guests.find((o) => o.i === i); if (!g) return mesh.setMatrixAt(j.first + i, none); falling = true; if ((g.wait -= dt) > 0) return mesh.setMatrixAt(j.first + i, none);
+          const o = j.slots[g.at]; g.v += 13 * dt; g.drop -= g.v * dt; if (g.drop <= 0 || g.at >= j.n) { j.guests = j.guests.filter((q) => q !== g); return mesh.setMatrixAt(j.first + i, none); }
+          const up = (j.d.h + 0.42 - o.y) * g.drop, c = clamp((o.y + up - j.d.h * 0.72) / (j.d.h * 0.2), 0, 1); m.compose(w.set(o.p.x * (1 - c), o.y + up, o.p.z * (1 - c)), o.q, o.s).premultiply(jm); return mesh.setMatrixAt(j.first + i, m);
+        }
         let up = 0, ox = 0, oz = 0; if (s.drop) { if ((s.wait -= dt) > 0) { falling = true; return mesh.setMatrixAt(j.first + i, none); } s.v += 13 * dt; s.drop -= s.v * dt; const top = j.d.h + 0.42 - s.y; if (s.drop <= 0) s.drop = 0; else { falling = true; up = top * s.drop; const c = clamp((s.y + up - j.d.h * 0.72) / (j.d.h * 0.2), 0, 1); ox = (s.off[0] - s.p.x) * c; oz = (s.off[1] - s.p.z) * c; } }
         m.compose(w.set(s.p.x + ox, s.y + up, s.p.z + oz), s.q, s.s).premultiply(jm); mesh.setMatrixAt(j.first + i, m);
       }); j.falling = falling;

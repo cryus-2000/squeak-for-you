@@ -11,6 +11,7 @@ import { Bits, THING, any, ball, block, cone, pine, ring, rod, spiky, star, stuf
 import { MOTIF, board, cloth, paint, plaid, put, scales, stitch, weft } from './motif.js';
 import { box, tube } from './furniture.js';
 import { brew } from './util.js';
+import { laneFree } from './plans/car.js';
 import { BACK, LV, PITCH, X } from './levels.js';
 import { canvas, gingham, plush, reseed, rnd } from './textures.js';
 
@@ -274,7 +275,7 @@ export function createLooks({ scene, plan, room, home, lite, renderer, ground })
         const L = round4(-0.03), step = 0.17; let run = 0; for (let i = 1; i < L.length; i++) { const [ax, az] = L[i - 1], [bx, bz] = L[i], l = hypot(bx - ax, bz - az), ang = Math.atan2(bx - ax, bz - az); for (; run < l; run += step) { const t = run / l; if (az + (bz - az) * t < z0 + 1) continue; b.push(ax + (bx - ax) * t, 0.02, az + (bz - az) * t, [0, ang, 0]); b.add(cone(4), c1, [0.1, 0.012, 0.03 * sin(i + run * 40)], [0, 0.25 * sin(run * 31), PI / 2], [0.03, 0.24, 0.045]); b.pop(); } run -= l; }
         const e = b.meshes(); for (const o of e) o.castShadow = false; g.add(...e); g.position.y = y; out.push({ to: root, obj: g, pop: 'roll', z: z0 }); yield; }
       const s = flat() ? (solo ? 0.62 : 0.8) : 1, [px, pz] = flat() ? [W / 2 + (solo ? 1.75 : 2.3), -D / 2 + (solo ? 0.1 : 0.5)] : shift([-11.3, -0.2]), b = new Bits(); SET[k](b, lite); yield; const g = new Group(); g.add(...b.meshes()); g.scale.setScalar(s); g.position.set(px, y + 0.02, pz); g.rotation.y = flat() ? 0.42 : 0.3; const hold = new Group(); hold.add(g); hold.userData.foot = [px, y, pz]; out.push({ to: root, obj: hold, pop: 'grow', at: [px, y, pz] }); yield;
-      const c = new Bits(); litter(c, k, scatter(flat(), W, D, shift)); const l = new Group(); l.add(...c.meshes()); l.position.y = y + 0.02; out.push({ to: root, obj: l, pop: 'grow', at: [0, y, 0] });
+      const c = new Bits(); litter(c, k, scatter(flat(), W, D, shift).filter(laneFree(plan?.type || 'wood', flat(), solo))); const l = new Group(); l.add(...c.meshes()); l.position.y = y + 0.02; out.push({ to: root, obj: l, pop: 'grow', at: [0, y, 0] });
       if (k === 'snow' && !flat()) out.push({ to: root, obj: far(), pop: 'none' }); return out;
     },
   };

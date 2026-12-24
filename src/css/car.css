@@ -1,0 +1,2 @@
+/* 带它开车的时候，车自己在动，就不用再画一圈“选中了画面” */
+:root[data-keys][data-drive] #stage:focus { outline:none; }

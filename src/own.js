@@ -36,7 +36,7 @@ export const MOODS = {
     likes: { explore: 1.2, wheel: 1.3, nest: 0.4, groomOther: 0.4, climb: 1.1, dig: 0.8, play: 2.2, sleep: 0.8 },
     arrive: '纸箱一开就冲出来了，先绕着跑轮转了两圈。', scale: '跳上去又跳下来，第三回才称上。',
     know: { food: '玉米粒先叼着跑，跑累了才吃', habit: ['wheel', 3, '上了跑轮就不想下来'], lv: ['追到一半会回头，看看你在不在看它', '打闹打输了，会跑到你跟前歇着'] },
-    own: { play: ['@从背后扑了{b}一下就跑，等着{b}来追。', '@被{b}按倒了，脚还在蹬。没输没输，再来一回！'], wheel: ['@在跑轮上越跑越快，我们喊它慢点，它没空听。'], toy: ['@咬住逗逗棒不松口，我们一拉，整只跟着滑过来了。'], petted: ['你才摸了一会儿，@的屁股就坐不住了。'], treat: ['@叼着{food}跑了半圈，才想起来这是吃的。'] },
+    own: { play: [['pounceMe', '@冲着{b}就扑上去了，一刻都等不了。'], ['pinIt', '@被{b}按倒了，脚还在蹬。没输没输，再来一回！']], wheel: ['@在跑轮上越跑越快，我们喊它慢点，它没空听。'], toy: ['@咬住逗逗棒不松口，我们一拉，整只跟着滑过来了。'], petted: ['你才摸了一会儿，@的屁股就坐不住了。'], treat: ['@叼着{food}跑了半圈，才想起来这是吃的。'] },
     close: ['@玩到一半，跑过来让你摸两下，又回去接着玩。', '@把逗逗棒上掉的一小根毛叼来给你，退后两步，等你陪它玩。', '@难得在你跟前趴着不动，就剩尾巴尖还在晃。'],
   },
   cuddle: {
@@ -68,7 +68,7 @@ export const MOODS = {
     likes: { explore: 0.45, wheel: 0.1, nest: 1.2, groomOther: 0.9, climb: 0.4, dig: 0.3, play: 0.35, sleep: 2 },
     arrive: '纸箱开了好一会儿，它才慢慢迈出一只脚。', scale: '它坐上去就不动了，称起来真省事。',
     know: { food: '一颗蓝莓，它能吃上半天', habit: ['eat', 5, '往粮碗边一坐，就是好久'], lv: ['叫它要等一等，它会来，就是慢', '走得那么慢，每一步都是朝你来的'] },
-    own: { eat: ['@坐在碗边慢慢嚼，别人都吃完了，它还是第一颗。我们不催它。'], play: ['{b}来扑@，@坐着没动，{b}只好自己走开。'], treat: ['{food}滚到哪儿算哪儿，@等它停稳了才过去捡。'], wake: ['@醒了，先坐一会儿。我们也陪它坐一会儿。'], petted: ['你摸着@，它慢慢往下趴，趴到底花了好半天。'], greet: ['@跟{b}碰了碰鼻子，碰上就忘了挪开。'] },
+    own: { eat: ['@坐在碗边慢慢嚼，别人都吃完了，它还是第一颗。我们不催它。'], play: ['@陪{b}闹了一小会儿，已经很给面子了。'], treat: ['{food}滚到哪儿算哪儿，@等它停稳了才过去捡。'], wake: ['@醒了，先坐一会儿。我们也陪它坐一会儿。'], petted: ['你摸着@，它慢慢往下趴，趴到底花了好半天。'], greet: ['@跟{b}碰了碰鼻子，碰上就忘了挪开。'] },
     close: ['@慢慢走到你跟前，坐下，歇了口气。', '你摸着@，它的头一点一点低下去，最后搁在你手上。', '@看见你来就站起来了。对它来说，这已经算跑了。'],
   },
 };
@@ -137,7 +137,7 @@ export function enroll(list) {
   list.forEach((o, k) => {
     const i = CORE + k, p = makePet(o), m = MOODS[o.mood], c = COATS[o.coat], e = EARS[o.ear], f = FURS[o.fur], say = (t) => t.replaceAll('@', o.name).replaceAll('{伙伴}', PETS[k].name);
     PETS[i] = PETS[i] ? Object.assign(PETS[i], p) : p; HOMES[0].pets.push(i);
-    OWN[i] = Object.fromEntries(Object.entries(m.own).map(([q, a]) => [q, a.map(say)]));
+    OWN[i] = Object.fromEntries(Object.entries(m.own).map(([q, a]) => [q, a.map((t) => (Array.isArray(t) ? [t[0], say(t[1])] : say(t)))]));
     CLOSE[i] = m.close.map((t, q) => [q + 3, say(t)]);
     LIKES[i] = [['fav', 25, SPOTS[o.spot].like], [m.food, 3, m.know.food], m.know.habit, ['lv', 3, m.know.lv[0]], ['lv', 5, m.know.lv[1]]];
     FACTS[i] = { spot: `${c.spot}${e.spot}${f.spot}`, text: [...c.text, e.text, f.text, '花色、耳朵、毛型是分开遗传的，所以能凑在一只身上。脾气跟这些没关系，一只一个样。'] };

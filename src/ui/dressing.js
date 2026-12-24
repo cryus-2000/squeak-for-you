@@ -118,7 +118,7 @@ export function createDressing({ ui, sim, sound, host }) {
     });
   }
   // 点货架上已经摆着的一样：找到窝里那件，挑它的款式。连着点就换下一件
-  function showItem(key) { const L = home().items.filter((f) => f.key === key), f = L[(L.indexOf(home().selected) + 1) % L.length]; far(false); if (tower() && (f.lv || 0) !== home().view.lv) home().setFloor(f.lv || 0); host.select(f); host.floors(); }
+  function showItem(key) { const L = home().items.filter((f) => f.key === key), f = L[(L.indexOf(home().selected) + 1) % L.length]; if (!f) return; far(false); if (tower() && (f.lv || 0) !== home().view.lv) home().setFloor(f.lv || 0); host.select(f); host.floors(); }
   // 没别的要说的时候，提示那行写什么
   function idle() { if (trial?.house) return trial.line(); const p = drill?.part && sim.lookParts(home().key).find((q) => q.part === drill.part); return p ? `${p.name}，现在是${p.items.find((q) => q.k === p.now).name}` : tab === 'look' && !sim.sets('look', home().key).length ? '点一样，看看有哪些' : IDLE[tab]; }
 

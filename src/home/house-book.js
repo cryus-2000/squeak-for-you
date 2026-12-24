@@ -244,14 +244,14 @@ export function createBookHouse(scene, room, { plan: P, lite = false }) {
     // 布置哪一块就把上面的提走；null 放回来。小院和一格在同一组里
     show(l = null, still) { if (l === shown) return; shown = l; if (api.busy) finish(); parts.forEach((p, i) => { const gone = l !== null && i > at[l]; if (gone === p.gone) return; p.gone = gone; if (still) { p.y = gone ? LIFT : 0; p.g.position.y = p.base + p.y; p.g.visible = !gone; } else move(p, gone ? LIFT : 0, 0.35, 0, gone ? inn : out, gone ? () => { p.g.visible = false; } : null); }); },
     rise: (l) => partOf(l)?.y || 0, seen: (l) => l < n && !!partOf(l)?.g.visible,
-    update(t, dt, d) {
-      dusk = d; if (!n) return; for (const q of [...plan]) { q[0] += dt; if (q[1](q[0])) plan = plan.filter((o) => o !== q); }
+    update(t, dt, d, sky, litTo) { const on1 = litTo || (() => d); // 灯亮到几成，见 house.js
+      dusk = on1(0.7); if (!n) return; for (const q of [...plan]) { q[0] += dt; if (q[1](q[0])) plan = plan.filter((o) => o !== q); }
       for (const p of parts) if (p.m) { const m = p.m; m.t += dt; const e = clamp(m.t / m.dur, 0, 1); p.y = lerp(m.a, m.b, m.ease(e)); p.g.position.y = p.base + p.y; if (e === 1) { p.m = null; m.end?.(); } }
       settle(); if (lit !== glowTo) { lit = glowTo > lit ? min(glowTo, lit + dt / 0.8) : glowTo; wire(true); } else wire();
-      const on = 1.5 + 10.5 * d, l = shown ?? api.look; lights.forEach((p, i) => {
+      const l = shown ?? api.look; lights.forEach((p, i) => {
         const solo = lights.length < 2, all = solo && l === null, k = solo ? [3, 0, 1, 2][min(l ?? 0, n - 1)] : i, q = all ? [0.5, topOf(n) * 0.55, 4.6, 26] : lamps[k], g = parts[k === 3 ? 0 : k], ok = q && (all || (g && !g.gone)); if (q) { p.position.set(q[0], q[1] + (all ? 0 : g?.y || 0), q[2]); p.distance = q[3]; }
-        p.intensity = MathUtils.damp(p.intensity, ok ? on * (all ? 2.4 : k === 3 ? 0.34 : 0.9) : 0, 9, dt); });
-      skin.u.uGlow.value.set('#ffb75a').multiplyScalar(0.35 + 1.0 * d); skin.u.uBulb.value.set('#ffe6b8').multiplyScalar(0.6 + 1.6 * d); room.fill.intensity = 0.5 - 0.34 * d; if (scene.fog) scene.fog.color.lerpColors(fogDay, fogNight, d);
+        const on = 1.5 + 10.5 * on1(lights.length > 1 ? (0.5 * i) / lights.length : 0); p.intensity = MathUtils.damp(p.intensity, ok ? on * (all ? 2.4 : k === 3 ? 0.34 : 0.9) : 0, 9, dt); });
+      skin.u.uGlow.value.set('#ffb75a').multiplyScalar(0.35 + 1.0 * on1(0.1)); skin.u.uBulb.value.set('#ffe6b8').multiplyScalar(0.6 + 1.6 * on1(0.1)); room.fill.intensity = 0.5 - 0.34 * d; if (scene.fog) scene.fog.color.lerpColors(fogDay, fogNight, d);
       veilMat.opacity = MathUtils.damp(veilMat.opacity, shown > 1 ? 0.25 : 0, 10, dt); veil.visible = veilMat.opacity > 0.004; if (shown > 1) veil.position.y = F[shown].y - SLAB - 0.32;
     },
     // 给 looks.js 挂东西：parts 按第几块地排，原点在那块地的楼面上；hang 是 [第几块, 从 x, 到 x, 高, 垂几下]

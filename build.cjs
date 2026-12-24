@@ -6,8 +6,8 @@ const esbuild = require('esbuild');
 const dev = process.argv.includes('--dev');
 const read = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8').replace(/\r\n/g, '\n');
 
-// 环境声和钢琴曲不打进页面，和 index.html 放在一起按相对路径取；少了哪个就只是没那段声音
-for (const f of ['day', 'night', 'satie'])
+// 环境声和音乐不打进页面，和 index.html 放在一起按相对路径取；少了哪个就只是没那段声音
+for (const f of ['day', 'night', 'satie', 'music-day', 'music-night', 'music-car'])
   if (!fs.existsSync(path.join(__dirname, `audio/${f}.mp3`))) console.warn(`缺少 audio/${f}.mp3，页面里会听不到这段`);
 
 const js = esbuild.buildSync({

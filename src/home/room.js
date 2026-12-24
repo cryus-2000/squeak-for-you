@@ -88,6 +88,7 @@ export function createRoom(scene, home, lite, renderer, type = 'wood') {
     floors(n, how) { if (!own && !house && n < 2) return 0; const secs = plain().build(n, how); dress(); return secs; },
     // 第 0 块的地面有多高：木屋是垫料，别的房子自己说
     get ground() { return house?.ground?.height || floorHeight; },
+    hush(k) { parlour.hush(k); }, // 关灯：背后那间屋子也暗下去
     ready() { return !!plain(); }, // 趁空先把木纹和背后的房间画好，开楼层那一下就不卡
     dispose() { room.looks.dispose(); house?.dispose(); if (own) for (const g of [flat, table]) g.traverse((o) => { o.geometry?.dispose(); if (o.material !== glass) { o.material?.map?.dispose(); o.material?.dispose?.(); } }); parlour.dispose(); room.litter.dispose(); for (const q of [holes, roofMat, drapeMat, room.wire]) q.dispose(); },
     setBedding(key, still) { room.litter.set(key, still); },

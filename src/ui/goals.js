@@ -10,7 +10,7 @@ import { face } from './markup.js';
 const TICK = '<svg class="did" aria-hidden="true" viewBox="0 0 32 32"><circle cx="16" cy="16" r="13"/><path d="m10 16.5 4.4 4.4L22.5 12" pathLength="1"/></svg>';
 
 // 单子上的一件，点了带去哪儿做。care 铺开照看；toy / treat / paper 拿上那样；close 抱到跟前，romp 是跟前再铺开一起玩；lift、call、watch 去它那个家
-const DAY = { food: ['care', '去添粮'], water: ['care', '去换水'], clean: ['care', '去换垫料'], toy: ['toy', '拿上逗逗棒'], treat: ['treat', '拿上零食'], nestplay: ['paper', '拿上纸巾'], stroke: ['close', '抱过来'], favourite: ['close', '抱过来'], weigh: ['romp', '抱过来'], treatsolo: ['romp', '抱过来'], tickle: ['romp', '抱过来'], wave: ['romp', '抱过来'], peek: ['romp', '抱过来'], stand: ['romp', '抱过来'] };
+const DAY = { food: ['care', '去添粮'], water: ['care', '去换水'], clean: ['care', '去换垫料'], toy: ['toy', '拿上逗逗棒'], treat: ['treat', '拿上零食'], nestplay: ['paper', '拿上纸巾'], drive: ['car', '去叫一只'], stroke: ['close', '抱过来'], favourite: ['close', '抱过来'], weigh: ['romp', '抱过来'], treatsolo: ['romp', '抱过来'], tickle: ['romp', '抱过来'], wave: ['romp', '抱过来'], peek: ['romp', '抱过来'], stand: ['romp', '抱过来'] };
 const EXTRA = { ...DAY, treat: null, toy: null, pet: ['close', '抱过来'], spot: ['close', '抱过来'], brux: ['close', '抱过来'], snack: ['romp', '抱过来'], rouse: ['romp', '抱过来'], chase: ['toy', '拿上逗逗棒'], lift: ['lift', '去窝里'], slowcall: ['call', '去叫叫'] };
 export const wayOf = (q) => (q.id === 'more' ? EXTRA[q.key] || EXTRA[q.kind] : DAY[q.kind]) || ['watch', '去看看'];
 const LIFT = '按住它不动，等小圈画满就能托起来。', WATCH = '等它们自己来，我们看着就行。';
@@ -58,7 +58,7 @@ export function createGoalsUI({ ui, sim, sound, open, home, arrange, gifts }) {
   async function lead(to, key, pet = -1) {
     $('#todayBox').close(); let k = 0; do await new Promise((r) => setTimeout(r, k ? 50 : 0)); while (ui.moving && ++k < 40); /* 先让这一下点击走完，不然它一冒上去，刚铺开的布又被当成点了别处收走；刚放回窝里，镜头还在退，也等它停稳 */ if (to === 'parcel') return ui.meetNext(); if (to === 'arrange') return arrange();
     if (key !== home()?.key) await ui.visitHome(key); if (ui.view !== 'home' || home()?.key !== key) return;
-    if (to === 'care' || to === 'call') return ui.dock.open(to === 'care' ? 'care' : 'play'); if (['toy', 'treat', 'paper'].includes(to)) return void (ui.home.tool !== to && ui.home.setTool(to));
+    if (to === 'care' || to === 'call') return ui.dock.open(to === 'care' ? 'care' : 'play'); if (['toy', 'treat', 'paper', 'car'].includes(to)) return void (ui.home.tool !== to && ui.home.setTool(to));
     if (to === 'lift' || to === 'watch') return ui.note(to === 'lift' ? LIFT : WATCH, 0, 1);
     await ui.toClose(pet >= 0 ? pet : best()); if (to === 'romp' && ui.view === 'close') ui.dock.open('romp');
   }

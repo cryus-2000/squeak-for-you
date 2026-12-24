@@ -26,6 +26,7 @@ export const TOOLS = [
   { key: 'treat', name: '零食', label: '撒零食', icon: 'kernel', say: '点一下地面，撒一颗' },
   { key: 'toy', name: '逗逗棒', label: '拿逗逗棒陪它们玩', icon: 'wand', say: '在窝里慢慢拖，它们会追' },
   { key: 'paper', name: '纸巾', label: '撒点纸巾', icon: 'tissue', say: '点一下地面，看谁搬回家' },
+  { key: 'car', name: '小车', label: '叫一只来开小木车', icon: 'car' },
   { key: 'call', name: '叫叫', label: '轻轻叫一声，喊大家过来', icon: 'shout' },
 ];
 
@@ -72,6 +73,7 @@ export const markup = () => `
   <dialog id="todayBox" class="sheet" aria-labelledby="todayBoxTitle">${top('todayBox', '今天的小事', 1)}<div class="body"></div></dialog>
   <dialog id="diaryBox" class="sheet wide" aria-labelledby="diaryBoxTitle">${top('diaryBox', '日记')}<div class="body"></div></dialog>
   <dialog id="giftsBox" class="sheet wide" aria-labelledby="giftsBoxTitle">${top('giftsBox', '小收藏')}<div class="body"></div></dialog>
+  <dialog id="photosBox" class="sheet wide" aria-labelledby="photosBoxTitle">${top('photosBox', '相册')}<div class="body"></div></dialog>
   <dialog id="album" aria-label="图鉴">
     <div class="marks" role="tablist" aria-label="图鉴">${[['pets', '它们'], ['habits', '小知识'], ['care', '怎么养']].map(([k, t]) => `<button role="tab" data-sec="${k}">${t}</button>`).join('')}</div>
     <button class="shut cream round" aria-label="关闭">${ICONS.close}</button>

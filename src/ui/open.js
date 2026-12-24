@@ -10,8 +10,9 @@ export function open(sim) {
     floors: sim.floors().built > 1,
     next, adopt: !!a && !a.full, // 还有没到的；都到齐了，还能自己接
     dress: s.told.dress || dressed(s) || least(sim), // 第一次攒够换一套；来了就不走，玩过的老存档一直有（见 store.js 的 told）
-    // 前四样还没做。做好了把条件写在这儿，入口自己会出来
-    photo: false, album: false, lesson: false, outing: false,
+    album: sim.photos?.() > 0, // 它们拍了第一张就来（张数在 ui/photos.js）
+    // 这几样还没做。做好了把条件写在这儿，入口自己会出来
+    photo: false, lesson: false, outing: false,
     houses: sim.houses().some((h) => !h.here && h.ok), // 木屋三层都搭好了，或者已经住过别的
   };
 }

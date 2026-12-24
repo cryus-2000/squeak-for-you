@@ -12,12 +12,12 @@ let shared = null; const picture = () => { if (!shared) { shared = { ready: { va
 const HEAD = /* glsl */ `
 #include <common>
 #include <dithering_pars_fragment>
-uniform sampler2D map; uniform float dusk, t, ready; uniform vec4 sky; // sky：云 雪 雨 斜阳
+uniform sampler2D map; uniform float dusk, dark, t, ready; uniform vec4 sky; // sky：云 雪 雨 斜阳
 varying vec2 at; vec2 u;
 vec3 take(vec2 p) { vec3 c = texture2D(map, p).rgb; return c * c; }
 // 白天：天光的颜色跟着云走，太阳只在晴天照进来。夜里：一盏落地灯
 vec3 byDay(vec3 S, vec3 sun) { return S * .42 * mix(mix(vec3(1.92, 1.86, 1.78), vec3(1.5, 1.6, 1.68), sky.x), vec3(1.72, 1.3, .94), sky.w) + sun * .7 * (1. - min(1., sky.x * 1.7)) * mix(vec3(.62, .54, .42), vec3(1., .54, .22), sky.w); }
-vec3 byNight(vec3 S, vec3 lamp) { return lamp * .8 + S * .42 * vec3(.066, .06, .07) * (1. + .7 * sky.y); }
+vec3 byNight(vec3 S, vec3 lamp) { return lamp * .8 * (1. - .93 * dark) + S * .42 * vec3(.066, .06, .07) * (1. + .7 * sky.y); }
 `;
 const TAIL = /* glsl */ `
   gl_FragColor = vec4(c, 1.);
@@ -57,7 +57,7 @@ void main() {
   else c = mix(mix(byDay(take(q + vec2(.5, .125)), take(q + vec2(.75, .125))) * vec3(.74, .76, .8), vec3(.31, .19, .11), .5) /* 白天往暖里提一点，一层的小窝斜上方不是一块黑角 */, byNight(take(q + vec2(.5, .125)), take(q + vec2(.5, 0.)) * 2.6), dusk); // 比桌面暗一截，才分得出高低` + TAIL;
 
 export function createParlour() {
-  const P = picture(), own = [], u = { map: P.map, ready: P.ready, sky: { value: new Vector4() }, dusk: { value: 0 }, t: { value: 0 } };
+  const P = picture(), own = [], u = { map: P.map, ready: P.ready, sky: { value: new Vector4() }, dusk: { value: 0 }, dark: { value: 0 }, t: { value: 0 } };
   const paint = (fragmentShader, side) => { const m = new ShaderMaterial({ side, depthWrite: side === FrontSide, dithering: true, uniforms: u, vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader }); own.push(m); return m; };
   const still = (g, m, order) => { const o = new Mesh(g, m); o.renderOrder = order; o.raycast = () => {}; o.userData.soft = 1; return o; }; // 后画，被窝挡住的地方不用算
   const around = paint(WALL, BackSide), arc = (a, k) => { const g = new CylinderGeometry(FAR, FAR, Y1 - Y0, 96, 1, true, ...a), v = g.attributes.uv; for (let i = 0; i < v.count; i++) v.setX(i, 1 - v.getX(i) * k); g.translate(0, (Y0 + Y1) / 2, 0); return g; };
@@ -81,6 +81,7 @@ export function createParlour() {
     },
     // m 见 sky.js 的 mood，d 天黑了多少，t 雨雪走到哪儿
     update(m, d, t) { u.sky.value.set(m.grey, m.snow, m.rain, m.gold); u.dusk.value = d; u.t.value = t % 1000; },
+    hush(k) { u.dark.value = k; }, // 屋里那盏灯关掉几成
     dispose() { for (const m of own) m.dispose(); },
   };
 }

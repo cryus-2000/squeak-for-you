@@ -10,6 +10,7 @@ import diary from './pic/diary.webp';
 import guide from './pic/guide.webp';
 import show from './pic/show.webp';
 import gifts from './pic/gifts.webp';
+import photos from './pic/photos.webp';
 
 const { ceil } = Math;
 const obj = (src) => `<img class="obj" src="${src}" alt="">`;
@@ -54,13 +55,13 @@ export function createHomeBar({ ui, sim, home, dock, go, unseen, mine }) {
   } });
 
   // —— 一起玩 ——
-  dock.define('play', { label: '一起玩', draw: () => Cells(TOOLS.map((t) => Tile({ id: t.key, icon: t.icon, label: t.name, say: t.label }))), act(k) { if (k === 'call') { dock.close(); home.shout(); } else home.setTool(k); } });
+  dock.define('play', { label: '一起玩', draw: () => Cells(TOOLS.filter((t) => t.key !== 'car' || home.home.car).map((t) => Tile({ id: t.key, icon: t.icon, label: t.name, say: t.label }))), act(k) { if (k === 'call') { dock.close(); home.shout(); } else home.setTool(k); } });
   // 手里拿着东西：布一直铺着，撒多少下都不用再点开
   const shut = `<button class="shut" data-do="drop" aria-label="放下">${ICONS.close}</button>`;
   // 矮的屏幕上，撒过一颗就收成一行，给地面让出地方；要换别的再点开
   let thin = false; const cramped = () => innerHeight < 700, only = (cur) => `<div class="hand"><span>${ui.thumbs.img('treat', cur.key)}${cur.name}　${cur.left === Infinity ? '随便撒' : `还有 ${cur.left}`}</span><button data-do="other">换一种</button>${shut}</div>`;
   dock.define('held', { label: '手里拿着', from: 'play', hold: true, leave: () => home.setTool(''), gone() { thin = false; }, draw() {
-    const t = TOOLS.find((q) => q.key === home.tool); if (!t) return ''; if (t.key !== 'treat') return `<div class="hand"><span>${ICONS[t.icon]}${t.say}</span>${shut}</div>`;
+    const t = TOOLS.find((q) => q.key === home.tool); if (!t) return ''; if (t.key !== 'treat') return `<div class="hand"><span>${ICONS[t.icon]}${t.say || home.lead}</span>${shut}</div>`;
     const shop = sim.shop(here()), L = sim.snacks(here()), cur = L.find((q) => q.key === home.snack);
     if (thin && cramped() && cur?.left) return only(cur);
     const small = (q) => (q.left === Infinity ? '随便撒' : q.left ? `还有 ${q.left}` : shop.find((g) => g.key === q.key && g.kind === 'treat').locked ? '以后会有' : `${q.cost} 颗一包`);
@@ -68,7 +69,7 @@ export function createHomeBar({ ui, sim, home, dock, go, unseen, mine }) {
   }, act(k) { if (k === 'drop') home.setTool(''); else if (k === 'other') { thin = false; dock.refresh(); } else if (k === 'more') home.buySnack(); else home.pickSnack(k); } });
 
   // —— 回忆 ——
-  dock.define('memory', { label: '回忆', draw() { const n = unseen(); return Cells([Tile({ id: 'diary', art: obj(diary), label: '日记', dot: n.diary }), Tile({ id: 'guidebook', art: obj(guide), label: '图鉴', dot: n.guidebook }), Tile({ id: 'films', art: obj(show), label: '小剧场' }), ...(has.gifts ? [Tile({ id: 'gifts', art: obj(gifts), label: '小收藏', dot: n.gifts, cls: glow.includes('gifts') ? 'glow' : '' })] : [])]); }, act(k) { dock.close(); go[k](); } });
+  dock.define('memory', { label: '回忆', draw() { const n = unseen(); return Cells([Tile({ id: 'diary', art: obj(diary), label: '日记', dot: n.diary }), Tile({ id: 'guidebook', art: obj(guide), label: '图鉴', dot: n.guidebook }), Tile({ id: 'films', art: obj(show), label: '小剧场' }), ...(has.gifts ? [Tile({ id: 'gifts', art: obj(gifts), label: '小收藏', dot: n.gifts, cls: glow.includes('gifts') ? 'glow' : '' })] : []), ...(has.album ? [Tile({ id: 'photos', art: obj(photos), label: '相册', dot: n.photos, cls: glow.includes('album') ? 'glow' : '' })] : [])]); }, act(k) { dock.close(); go[k](); } });
 
   // —— 下一行 ——
   function bar() {
@@ -80,7 +81,7 @@ export function createHomeBar({ ui, sim, home, dock, go, unseen, mine }) {
       { id: 'care', label: '照看', icon: 'bowl', tray: 'care', meter: Object.keys(levels(t)).map((k) => step(c[k])), say: `照看：${Object.entries(levels(t)).map(([k, l]) => l[0] + amount(k, c[k], t)).join('，')}` },
       { id: 'play', label: '一起玩', icon: 'ball', tray: 'play' },
       { id: 'arrange', label: '布置', icon: 'nest', say: '布置小窝', cls: glow.includes('dress') || glow.includes('houses') ? 'glow' : '', go: () => home.edit(true) },
-      { id: 'memory', label: '回忆', icon: 'memory', tray: 'memory', dot: n.diary || n.guidebook || n.gifts, cls: glow.includes('gifts') ? 'glow' : '' },
+      { id: 'memory', label: '回忆', icon: 'memory', tray: 'memory', dot: n.diary || n.guidebook || n.gifts || n.photos, cls: glow.includes('gifts') || glow.includes('album') ? 'glow' : '' },
     ], { label: `摸摸${PETS[i].name}`, short: '摸摸', art: face(i), say: `把${PETS[i].name}抱到跟前摸摸`, go: () => ui.toClose(mine()) });
   }
   // 头一回有别的房子能住：说一句，说出来了才算。老玩家更新后先说“收进回忆”，这句留到下回打开

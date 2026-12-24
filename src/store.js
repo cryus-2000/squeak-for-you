@@ -80,6 +80,7 @@ export function readSave(raw) {
     mute: e.mute === true,
     night: e.night === true,
     music: typeof e.music === 'boolean' ? e.music : e.mute !== true,
+    tune: e.tune === 'satie' ? 'satie' : 'new', // 放哪一套曲子。从前的存档没有这一项，开着音乐的就听新的
     pats: Number.isInteger(e.pats) ? e.pats & KNOWN : 0,
     rubbed: Number.isInteger(e.rubbed) ? e.rubbed & KNOWN : 0,
     seeds: Number.isSafeInteger(e.seeds) && e.seeds > 0 ? e.seeds : 0,
@@ -220,6 +221,7 @@ export function loadSave() {
   try { raw = retell(raw, JSON.parse(localStorage.getItem(TOLD_KEY))); } catch {}
   try { raw = refeel(raw, JSON.parse(localStorage.getItem(FEEL_KEY))); } catch {}
   try { raw = mendHouses(raw, JSON.parse(localStorage.getItem(HOUSE_KEY))); } catch {}
+  try { if (own(obj(raw), 'tune') === undefined && localStorage.getItem(TUNE_KEY) === 'satie') raw = { ...obj(raw), tune: 'satie' }; } catch {}
   return readSave(raw);
 }
 // 同时开着两个页面时，旧的那个不能把新的盖掉：谁最后写的记在 WHO_KEY 里。
@@ -241,6 +243,9 @@ export const retold = (s) => JSON.stringify({ steps: s.steps, here: s.here, pats
 export const FEEL_KEY = SAVE_KEY + ':feel';
 export const refeel = (raw, b) => { const e = obj(raw), k = obj(b); return own(e, 'feel') !== undefined || !k.feel || !grown(e, k) ? raw : { ...e, feel: k.feel }; };
 export const refelt = (s) => (s.steps > 0 ? JSON.stringify({ steps: s.steps, here: s.here, pats: s.pats, feel: s.feel }) : null);
+// 选了萨蒂也另记一笔，旧版页面写过一回还在
+export const TUNE_KEY = SAVE_KEY + ':tune';
+const tuned = (s) => (s.tune === 'satie' ? 'satie' : null);
 export function mend(raw, b) {
   const e = obj(raw), k = obj(b); if (own(e, 'own') !== undefined || !Array.isArray(k.own) || !grown(e, k)) return raw;
   const t = { ...e }; for (const f of LATER) if (own(e, f) === undefined && own(k, f) !== undefined) t[f] = k[f];
@@ -279,7 +284,21 @@ export function writeSave(state) {
     const text = JSON.stringify(state);
     if (text === wrote && who() === me) return true;
     localStorage.setItem(SAVE_KEY, text); localStorage.setItem(WHO_KEY, me); wrote = text;
-    for (const [key, f] of [[OWN_KEY, backup], [HOUSE_KEY, houseBackup], [TOLD_KEY, retold], [FEEL_KEY, refelt]]) try { const b = f(state); if (b) localStorage.setItem(key, b); else localStorage.removeItem(key); } catch {} // 备份存不下，不算没存好；一份存不下，别的照存
+    for (const [key, f] of [[OWN_KEY, backup], [HOUSE_KEY, houseBackup], [TOLD_KEY, retold], [FEEL_KEY, refelt], [TUNE_KEY, tuned]]) try { const b = f(state); if (b) localStorage.setItem(key, b); else localStorage.removeItem(key); } catch {} // 备份存不下，不算没存好；一份存不下，别的照存
     return true;
   } catch { return false; }
 }
+
+// 换成另一份存档（读回来的），换下来的那份收成一段字放在 UNDO_KEY 里，见 backup.js。
+// 返回和 writeSave 一样；放不下就一样一样放回去，等于没动过
+export const UNDO_KEY = SAVE_KEY + ':undo';
+export function swapSave(next, kept) {
+  if (isStale()) return 'stale';
+  const keys = [SAVE_KEY, OWN_KEY, HOUSE_KEY, TOLD_KEY, FEEL_KEY, TUNE_KEY, WHO_KEY, UNDO_KEY]; let was;
+  try { was = keys.map((k) => [k, localStorage.getItem(k)]); localStorage.setItem(UNDO_KEY, kept); if (writeSave(next) === true) return true; } catch {}
+  wrote = ''; if (!was) return false;
+  try { for (const [k] of was) localStorage.removeItem(k); } catch {} // 先腾出地方，原来那些一定放得回去
+  for (const [k, v] of was) if (v !== null) try { localStorage.setItem(k, v); } catch {}
+  return false;
+}
+export const dropUndo = () => { try { localStorage.removeItem(UNDO_KEY); } catch {} };

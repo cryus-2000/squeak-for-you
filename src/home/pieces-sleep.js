@@ -476,15 +476,15 @@ function teapot(g, s) {
 export const SLEEP_LOOKS = { house, bed, hammock, box: carton, tunnel };
 export const SLEEP_NEW = {
   pocket: { name: '绒布洞窝', cost: 5, size: [3, 2.5], only: 'rats', solids: [[0, 0, 1.3, 1.08]],
-    room: [1.18, 0.98, 0.46], floor: () => 0.05,
+    room: [1.18, 0.98, 0.46], floor: () => 0.05, climb: (x, z) => (z < 1.04 ? 0.05 : 0),
     spots: [{ act: 'sleep', also: 'hide', inside: true, ...roundWay(1.05, 0.05) }], build: pocket,
   },
   mushroom: { name: '蘑菇小屋', cost: 8, size: [3, 3], solids: [[0, 0, 1.3, 1.3]],
-    room: [0.98, 0.98, 0.46], floor: () => 0.05,
+    room: [0.98, 0.98, 0.46], floor: () => 0.05, climb: (x, z) => (z < 1.34 ? 0.05 : 0),
     spots: [{ act: 'sleep', also: 'hide', inside: true, ...roundWay(1.25, 0.05) }], build: mushroom,
   },
   teapot: { name: '茶壶屋', cost: 8, size: [4, 3], only: 'hamster', solids: [[0, 0, 1.28, 1.28], [0, 0, 1.92, 0.27]],
-    room: [0.96, 0.96, 0.46], floor: () => 0.05,
+    room: [0.96, 0.96, 0.46], floor: () => 0.05, climb: (x, z) => (z < 1.14 ? 0.05 : 0),
     spots: [{ act: 'sleep', also: 'hide', inside: true, ...roundWay(1.2, 0.05) }], build: teapot,
   },
 };

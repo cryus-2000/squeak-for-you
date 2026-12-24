@@ -24,7 +24,7 @@ export const spots = {
   *sitUp(seat, T = 8) {
     const { home } = this, { at: [x, z], yaw, edge, bar, paws, look, status } = seat, L = { x: look[0], y: look[1], z: look[2] }; this.status = `爬上${seat.name}`;
     if (!(yield* this.goTo(x, z, { lv: seat.lv, speed: 1.3, near: 0.1 }))) return false; yield* this.face(yaw); if (abs(wrap(this.h - yaw)) > 0.3) return false;
-    yield* this.climbOn({ x: edge, z, h: yaw, top: home.yOf(seat.lv) + bar + 0.04, thick: 0.1, glass: 0.03, stop: seat.stop }, { wide: paws, tall: seat.tall }); this.status = status; const wheel = seat.key === 'driver', from = this.lean.hands.map((q) => q?.at?.x);
+    yield* this.climbOn({ x: edge, z, h: yaw, top: home.yOf(seat.lv) + bar + 0.04, thick: 0.1, glass: 0.03, stop: seat.stop }, { wide: paws, tall: seat.tall }); this.status = status; const wheel = seat.key === 'driver'; if (wheel) this.lean.chin = 0.2; const from = this.lean.hands.map((q) => q?.at?.x);
     yield* this.watchOut(T, (t) => (t % 6 > 4.4 ? home.eye() : L), (t) => { if (wheel) this.lean.hands.forEach((q, i) => { if (q?.on === 'bar' && from[i] !== undefined) q.at.x = from[i] + (i ? 1 : -1) * 0.05 * sin(t * 1.3); }); });
     yield* this.climbOff(); return true;
   },
@@ -39,8 +39,8 @@ export const spots = {
     const { home, k } = this, c = this.c, n = [sin(W.yaw), cos(W.yaw)], slip = function* (self, x, z, T) { const a = c.x, b = c.z; T = clamp(hypot(x - a, z - b) / (0.35 * k), T, 1.3); yield* self.wait(T, (t) => { const e = ease(min(1, t / T)); c.x = a + (x - a) * e; c.z = b + (z - b) * e; }); };
     const y = c.y; this.follow(); this.rest(this.ground); this.mode = 'still'; this.speed = 0; this.shift(); c.y = y; const from = this.status; L.aside = this; this.status = '到圆窗边上去'; this.rig.setPose('stand', 8);
     try {
-      yield* this.face(W.yaw); const back = max(0, this.nose + 0.1 - W.edge); yield* slip(this, W.at[0] - n[0] * back, W.at[1] - n[1] * back, 0.45); yield* this.face(W.yaw);
-      const P0 = [W.at[0] + n[0] * W.edge, W.at[1] + n[1] * W.edge]; yield* this.climbOn({ x: P0[0], z: P0[1], h: W.yaw, top: home.yOf(L.from) + W.bar, thick: 0.12, glass: 0 });
+      yield* this.face(W.yaw); const back = max(0, this.nose + 0.23 - W.edge); yield* slip(this, W.at[0] - n[0] * back, W.at[1] - n[1] * back, 0.45); yield* this.face(W.yaw);
+      const P0 = [W.at[0] + n[0] * W.edge, W.at[1] + n[1] * W.edge]; yield* this.climbOn({ x: P0[0], z: P0[1], h: W.yaw, top: home.yOf(L.from) + W.bar, thick: 0.12, glass: 0, wall: 0.13 });
       this.status = '扒着圆窗往外看'; L.riders = L.riders.filter((q) => q !== me); const o = home.pets.filter((q) => q !== this && !q.lv && !q.inside && q.c.z > 0).sort((a, b) => abs(a.c.x - 1) - abs(b.c.x - 1))[0];
       const till = home.time + range(24, 46); while ((home.time < till || (home.time < till + 35 && !home.windowNext(this))) && !home.folding) yield* this.watchOut(range(5, 8), (t) => (t > 1.4 && t < 3.6 ? home.eye() : o && !o.inside && o.c.z > 0 ? { x: o.c.x, y: o.c.y + 0.4, z: o.c.z } : { x: P0[0] + n[0] * 6 + 1, y: 2.5, z: P0[1] + n[1] * 6 }));
       this.tell('rail', { with: [], item: 'window' });

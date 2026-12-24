@@ -58,10 +58,9 @@ export function createCrumbs(scene) {
     }
     q.tr = r; q.ta = a;
   }
-  function add(kind, from) {
-    const n = serial++, q = { kind, n, j: rnd(n, 12.9), a: FACE + (rnd(n, 78.2) - 0.5) * 1.9, r: 0, h: rnd(n, 37.7), spin: rnd(n, 5.3) * 6.28, look: LOOK[kind]?.[n % LOOK[kind].length], t: from ? 0 : 9, from, out: -1 };
-    if (list.length >= MOST) list.splice(0, list.length - MOST + 1);
-    place(q); q.cr = q.tr; q.ca = q.ta; list.push(q); dirty = true;
+  function add(kind, from) { // 满了：最早的那粒让出位置，后来的正好落在那儿，别的都不动，下回打开也还是这样
+    const full = list.length >= MOST, slot = serial++ % MOST, n = full ? list[slot].n : list.length, q = { kind, n, j: rnd(n, 12.9), a: FACE + (rnd(n, 78.2) - 0.5) * 1.9, r: 0, h: rnd(n, 37.7), spin: rnd(n, 5.3) * 6.28, look: LOOK[kind]?.[n % LOOK[kind].length], t: from ? 0 : 9, from, out: -1 };
+    place(q); q.cr = q.tr; q.ca = q.ta; if (full) list[slot] = q; else list.push(q); dirty = true;
   }
   return {
     root, add,

@@ -81,19 +81,24 @@ export const feeding = {
     if (F.pour) return this.pourOn(f, F, dt);
     // 少了：最上头的一粒缩进嘴里
     F.wait = (F.wait || 0) - dt; if (goal < F.n && F.wait < 0) { F.n--; F.going.push([F.n, 0]); F.wait = F.n - goal > 12 ? 0.02 : 0.16; }
-    if (F.going.length) { for (const q of F.going) { q[1] += dt / 0.3; const p = L[q[0]]; put(...F.slot[q[0]], p, 1 - q[1], p.x, p.y - 0.02 * q[1], p.z, p.q); } F.going = F.going.filter((q) => q[1] < 1); }
-    // 有谁的嘴正埋在里面拱：最上面那几粒跟着动
-    const who = this.pets.find((p) => p.slot?.f === f && p.reachOut && p.action.mouth), low = max(0, F.n - 26); F.stir += ((who ? 1 : 0) - F.stir) * min(1, dt * 6);
-    if (F.stir > 0.02 || F.shook) {
-      const [mx, mz] = who ? this.local(f, who.action.mouth.x, who.action.mouth.z) : F.at || [0, 0]; F.at = [mx, mz]; F.shook = F.stir > 0.02;
-      for (let i = low; i < F.n; i++) { const p = L[i], k = F.stir * max(0, 1 - hypot(p.x - mx, p.z - mz) / 0.22), t = this.time * 13 + i * 2; put(...F.slot[i], p, 1, p.x + 0.009 * k * sin(t), p.y + 0.012 * k * max(0, sin(t * 0.8 + 1)), p.z + 0.009 * k * cos(t * 1.1), Q.setFromAxisAngle(AX.set(1, 0, 0), 0.25 * k * sin(t * 0.7)).multiply(p.q)); }
-    }
+    this.eaten(F, dt);
+    this.stirBowl(f, F, dt);
     // 蹦到外面的几粒，谁路过谁捡走
     for (const s of F.spilt) if (s.eat === undefined) { for (const p of this.pets) if (p.onFloor && !p.asleep && p.lv === (f.lv || 0)) { const j = p.rig.joint[4], [x, z] = this.local(f, j.x + p.fwd.x * 0.25 * p.k, j.z + p.fwd.z * 0.25 * p.k); if (hypot(x - s.x, z - s.z) < 0.3) s.eat = 0; } } else { s.eat += dt / 0.35; put(F.P, F.a + s.i, s, 1 - s.eat); }
     F.spilt = F.spilt.filter((s) => !(s.eat >= 1));
   },
+  // 刚吃掉的那几粒缩没。接着就倒粮的话，也让它们先缩完
+  eaten(F, dt) { if (!F.going.length) return; for (const q of F.going) { q[1] += dt / 0.3; const p = heap()[q[0]]; put(...F.slot[q[0]], p, 1 - q[1], p.x, p.y - 0.02 * q[1], p.z, p.q); } F.going = F.going.filter((q) => q[1] < 1); },
+  // 有谁的嘴正埋在里面拱：最上面那几粒跟着动。嘴拿开了、开始倒粮了，慢慢停下来
+  stirBowl(f, F, dt) {
+    const L = heap(); const who = !F.pour && this.pets.find((p) => p.slot?.f === f && p.reachOut && p.action.mouth), low = max(0, F.n - 26); F.stir += ((who ? 1 : 0) - F.stir) * min(1, dt * 6);
+    if (F.stir > 0.02 || F.shook) {
+      const to = who ? this.local(f, who.action.mouth.x, who.action.mouth.z) : F.at || [0, 0], [ax, az] = F.at || to, near = min(1, dt * 8), mx = ax + (to[0] - ax) * near, mz = az + (to[1] - az) * near; F.at = [mx, mz]; F.shook = F.stir > 0.02;
+      for (let i = low; i < F.n; i++) { const p = L[i], k = F.stir * min(1, (i - low) / 8) * max(0, 1 - hypot(p.x - mx, p.z - mz) / 0.22), t = this.time * 13 + i * 2; put(...F.slot[i], p, 1, p.x + 0.009 * k * sin(t), p.y + 0.012 * k * max(0, sin(t * 0.8 + 1)), p.z + 0.009 * k * cos(t * 1.1), Q.setFromAxisAngle(AX.set(1, 0, 0), 0.25 * k * sin(t * 0.7)).multiply(p.q)); }
+    }
+  },
   pour(f, F, goal) {
-    const L = heap(), from = F.n, n = goal - from, span = clamp(n / 62, 0.35, 2), list = []; F.going = [];
+    const L = heap(), from = F.n, n = goal - from, span = clamp(n / 62, 0.35, 2), list = [];
     for (let i = from; i < goal; i++) { const p = L[i], k = 0.32 + 0.2 * random(); list.push({ i, p, slot: F.slot[i], at: 0.78 + (span * (i - from + random() * 0.9)) / n, hx: p.x * k + (random() - 0.5) * 0.05, hz: p.z * k + (random() - 0.5) * 0.05, hy: max(p.y, (L[i - 1]?.top ?? 0.1) + 0.02), spin: (random() - 0.5) * 9, roll: 0.24 + 0.14 * random() }); }
     if (n > 40) for (let i = 0; i < SPILL; i++) if (!F.spilt.some((s) => s.i === i)) { // 有几粒蹦出碗外
       const a = random() * PI * 2, r = 0.64 + random() * 0.34, s = { i, x: sin(a) * r, y: 0.034, z: cos(a) * r, s: 1, q: new Quaternion().setFromAxisAngle(new Vector3(cos(a), 0, sin(a)), PI / 2) }, w = toWorld(f, this.unit, s.x, s.z); if (this.navs[f.lv || 0].clearance(w.x, w.z) < 0.05) continue;
@@ -108,7 +113,7 @@ export const feeding = {
     this.supper(f); this.lookIn(f, F.pour.end + 1.7);
   },
   pourOn(f, F, dt) {
-    const J = F.pour, t = (J.t += dt), y0 = this.yOf(f.lv), u = this.unit; this.pouring = true;
+    this.eaten(F, dt); this.stirBowl(f, F, dt); const J = F.pour, t = (J.t += dt), y0 = this.yOf(f.lv), u = this.unit; this.pouring = true;
     if (!J.rang && t > 0.62) { J.rang = true; this.sound?.('pour', null, 0.85); }
     const show = smooth(t / 0.3) * (1 - smooth((t - J.end - 0.42) / 0.3)), tip = smooth((t - 0.28) / 0.55) * (1 - smooth((t - J.end) / 0.45)), up = 0.55 * (1 - show), j = this.jar;
     if (j) { j.visible = show > 0.01; j.position.set(f.x, y0 + (MOUTH + up) * u, f.z); j.scale.setScalar(max(0.001, u * j.userData.size * (0.35 + 0.65 * show))); const a = 1.98 * tip + (tip > 0.98 ? 0.05 * sin(t * 21) : 0); j.userData.turn.rotation.z = a; j.userData.level(smooth((t - 0.5) / 0.35) * tip, clamp((t - 0.78) / (J.end - 0.78), 0, 1)); }

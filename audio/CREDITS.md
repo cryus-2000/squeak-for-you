@@ -1,6 +1,6 @@
 # 声音来源
 
-游戏里没有合成音，全部裁自下面 13 段真实录音。原始录音不在仓库里，按链接可以在来源页找到。
+动物叫、碰东西的响动和窗外声，全部裁自下面 13 段真实录音，没有合成音。背景音乐里有三首是用 Suno 生成的，单列在后面。原始录音不在仓库里，按链接可以在来源页找到。
 
 所有录音都做过改动：裁切、滤掉低频和部分高频、淡入淡出、调整响度，再压成 mp3。各自另外的处理写在表里。
 裁切的具体起止时间在 `cut.cjs` 里。
@@ -28,7 +28,17 @@ CC0 的说明见 https://creativecommons.org/publicdomain/zero/1.0/
 | 26.07.27- Cat drinking water | Valerie-Vivegnis | CC0 | https://freesound.org/people/Valerie-Vivegnis/sounds/865411/ | `lap1-4` 舔水 | 裁成 4 段（trimmed），轻度降噪 |
 | Australia Day Room Tone | DeppStudios1977 | CC0 | https://freesound.org/people/DeppStudios1977/sounds/790707/ | `day.mp3` 白天窗外 | 取 66 秒之后的 50.45 秒（trimmed），滤低频，提响，首尾交叉淡化成循环 |
 | Ambiance_Nature_Night_Cricket_Calm_Loop_Stereo.wav | Nox_Sound | CC0 | https://freesound.org/people/Nox_Sound/sounds/637083/ | `night.mp3` 夜里窗外 | 取 50.01 秒（trimmed），滤低频，提响，首尾交叉淡化成循环 |
-| Gymnopédie No. 1（Erik Satie） | 演奏 Robin Alciatore，Musopen | 公有领域 | https://commons.wikimedia.org/wiki/File:Erik_Satie_-_gymnopedies_-_la_1_ere._lent_et_douloureux.ogg | `satie.mp3` 背景音乐，`bell1-2` 小铃铛 | 去掉开头空白、结尾淡出（trimmed）；铃铛是其中两个高音，滤掉低音并升高八度 |
+| Gymnopédie No. 1（Erik Satie） | 演奏 Robin Alciatore，Musopen | 公有领域 | https://commons.wikimedia.org/wiki/File:Erik_Satie_-_gymnopedies_-_la_1_ere._lent_et_douloureux.ogg | `satie.mp3` 背景音乐，设置里叫“萨蒂钢琴”，`bell1-2` 小铃铛 | 去掉开头空白、结尾淡出（trimmed）；铃铛是其中两个高音，滤掉低音并升高八度 |
+
+## 用 Suno 生成的音乐
+
+设置里叫“小窝的曲子”。这三首不是录音，也不是谁弹的：人写描述，由 [Suno](https://suno.com/)（v6.1 模型）生成。2026-12-25 在付费订阅期间生成，当天下载，没有用 Remix、Cover 或别人的素材。条款：https://suno.com/terms
+
+| 文件 | 歌名 | 来源 | 什么时候放 | 改动 |
+| --- | --- | --- | --- | --- |
+| `music-day.mp3` | Sunny Nest Afternoon | https://suno.com/song/28567fc0-c856-433a-8818-b92f5e33e771 | 白天在窝里 | 取原曲 43.780–105.186 秒，首尾叠成循环，转单声道，调响度 |
+| `music-night.mp3` | Hushed Little Lullaby | https://suno.com/song/6219cf72-92a6-45b4-bb66-db9edfb181d8 | 夜里，或者都睡着了 | 取原曲 43.320–104.340 秒，首尾叠成循环，转单声道，调响度 |
+| `music-car.mp3` | Tiny Wooden Car | https://suno.com/song/15f064d3-6ce7-4f41-9dd4-b2dedb821059 | 开小木车 | 取原曲 10.050–91.226 秒，首尾叠成循环，转单声道，调响度 |
 
 ## 替代的声音
 

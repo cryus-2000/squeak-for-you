@@ -266,16 +266,16 @@ export function createTree(scene, room, { plan, lite } = {}) {
       parts.forEach((p, i) => { const gone = l !== null && i > l; if (gone === !!p.gone) return; p.gone = gone; if (quick) { p.y = gone ? api.lift : 0; pose(p); p.g.visible = !gone; } else move(p, gone ? api.lift : 0, 1, 0.35, 0, gone ? inn : out, gone ? () => { p.g.visible = false; } : null); });
     },
     rise: (lv) => partOf(lv)?.y || 0, seen: (lv) => lv < n && !!partOf(lv)?.g.visible && (partOf(lv).s ?? 1) > 0.9,
-    update(t, dt, d) {
-      dusk = d; bulb.userData.day.value = 1 - d; if (shown !== null && room.branch) room.branch.visible = false; // 布置的时候地上不留窗外那枝叶子的影子
+    update(t, dt, d, sky, lamps) { const on1 = lamps || (() => d); // 灯亮到几成，见 house.js
+      dusk = on1(0.7); bulb.userData.day.value = 1 - d; if (shown !== null && room.branch) room.branch.visible = false; // 布置的时候地上不留窗外那枝叶子的影子
       for (const q of [...plans]) { q[0] += dt; if (q[1](q[0])) plans = plans.filter((e) => e !== q); }
       for (const p of parts) if (p.m) { const m = p.m; m.t += dt; if (m.t < 0) { p.g.visible = m.c > 0.01; continue; } p.g.visible = true; const e = clamp(m.t / m.dur, 0, 1), q = m.ease(e); p.y = lerp(m.a, m.b, min(1, q)); p.s = lerp(m.c, m.d, q); if (e === 1) { p.y = m.b; p.s = m.d; p.m = null; m.end?.(); } pose(p); }
       if (!whole && shown === null && n && !api.busy && !parts.some((p) => p.gone)) merged();
       if (lit !== glowTo) lit = glowTo > lit ? min(glowTo, lit + dt / 0.8) : glowTo; glow();
       // 手机上只有一盏，跟着看的那块走；整棵树的时候挂在前面照着一片
-      const l1 = shown ?? api.look; lights.forEach((p, i) => { const solo = lights.length < 2, l = solo ? min(l1 ?? 9, 2) : i, q = solo && l1 === null ? [1.2, Y1 + 1.6, 2.6, 24] : LAMP[l], on = !partOf(l) || (partOf(l).g.visible && l < n) || !l; p.position.set(q[0], q[1] + (l ? partOf(l)?.y || 0 : 0), q[2]); p.distance = q[3]; p.intensity = MathUtils.damp(p.intensity, on ? (0.8 + (l ? 15 : 7) * d) * (solo && l1 === null ? 2.2 : 1) : 0, 9, dt || 1); });
+      const l1 = shown ?? api.look; lights.forEach((p, i) => { const solo = lights.length < 2, l = solo ? min(l1 ?? 9, 2) : i, q = solo && l1 === null ? [1.2, Y1 + 1.6, 2.6, 24] : LAMP[l], on = !partOf(l) || (partOf(l).g.visible && l < n) || !l; p.position.set(q[0], q[1] + (l ? partOf(l)?.y || 0 : 0), q[2]); p.distance = q[3]; p.intensity = MathUtils.damp(p.intensity, on ? (0.8 + (l ? 15 : 7) * on1(solo ? 0 : (0.5 * i) / lights.length)) * (solo && l1 === null ? 2.2 : 1) : 0, 9, dt || 1); });
       veil.opacity = MathUtils.damp(veil.opacity, shown ? 0.25 : 0, 10, dt); shade.visible = veil.opacity > 0.004; if (shown) shade.position.y = FL[shown].y - SLAB - 0.3;
-      paper.emissiveIntensity = 0.35 + 1.2 * d; core.emissiveIntensity = 0.03 + 0.3 * d; bulbs.rotation.z = 0.006 * sin(t * 0.7); if (scene.fog) scene.fog.color.lerpColors(fogDay, fogNight, d); if (room.fill) room.fill.intensity = 0.45 - 0.2 * d;
+      paper.emissiveIntensity = 0.35 + 1.2 * on1(0.1); core.emissiveIntensity = 0.03 + 0.3 * on1(0.1); bulbs.rotation.z = 0.006 * sin(t * 0.7); if (scene.fog) scene.fog.color.lerpColors(fogDay, fogNight, d); if (room.fill) room.fill.intensity = 0.45 - 0.2 * d;
     },
     // 树屋没有墙：小旗、窗帘不挂。换灯（罩子、灯泡的形状和颜色）照样能换
     mount: (k = n) => ({ n: k, parts: Object.assign(parts.map((p) => p.g), { [k]: root }), string: null, hang: [], extra() {}, lights(d, plain) { dress = { ...d, tint: plain ? null : d.tint }; for (const m of shades()) { m.geometry.dispose(); m.geometry = shadeOf(); } bulbs.geometry.dispose(); bulbs.geometry = d.bulb(); glow(true); }, bulbsAt: () => seat.map((p) => [...p]), ripple() { lit = 0; glowTo = 1; } }),

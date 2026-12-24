@@ -20,6 +20,12 @@ const tests = {
   async '几层楼都换得了垫料：浪头一层层铺过去，铺完就停'() {
     const M = await X; for (const t of M.TYPES) { const w = nest(M, t), L = w.h.room.litter, P = M.planOf(t); assert.equal(w.h.lvs, P.most, t); assert(L.fronts.length >= P.most, t); w.run(1); w.care.clean = 0.2; w.run(1); w.care.clean = 1; w.run(0.5); assert(L.busy, t); w.run(9); assert(!L.busy, t); }
   },
+  async '晚上灯都亮，快快地换楼层也不报错'() {
+    const M = await X; for (const t of M.TYPES) { const { h } = nest(M, t), on = () => { let k = 0; h.scene.traverse((o) => { if (o.isPointLight && o.parent) k += o.intensity; }); return k; }, go = (d) => { for (let i = 0; i < 40; i++) h.room.update(i / 10, 0.1, d, 0, {}, () => d); return on(); }; const day = go(0), night = go(1); assert(night > day + 5, `${t} 白天 ${day} 晚上 ${night}`); for (let i = 0; i < 12; i++) { h.room.house.show(i % h.lvs, false); h.room.update(i / 10, 0.02, 1, 0, {}, () => 1); } }
+  },
+  async '每层都问得出哪儿摆得下：留空的地方是圆的也算'() {
+    const M = await X; for (const t of M.TYPES) { const { h } = nest(M, t), f = h.items.find((q) => !q.fixed), was = [f.x, f.z, f.r]; let n = 0; for (let lv = 0; lv < h.lvs; lv++) for (const [, x, z] of h.places(f, lv, was)) { n++; assert(Number.isFinite(x + z), t); } assert(n > 0, t); }
+  },
   async '送的那几样摆在哪儿，规矩都认'() {
     const M = await X; for (const t of M.TYPES.slice(1)) { const { h } = nest(M, t); for (const f of h.items.filter((q) => !q.fixed)) assert(!h.problem(f), `${t} ${f.key} lv${f.lv || 0} ${h.problem(f)}`); }
   },
@@ -33,7 +39,7 @@ const tests = {
     const M = await X; for (const key of ['syrian', 'pearl', 'striped']) for (const seed of [1, 2]) {
       const w = nest(M, 'wood', seed, key), { h } = w, p = h.pets[0], bowl = h.items.find((q) => q.key === 'bowl'), at = () => [2, 4].map((j) => ({ x: p.shown[j].x, z: p.shown[j].z })), off = (a, b) => Math.hypot(a.x - b.x, a.z - b.z); let picks = 0, was = null, move = 0, sunk = 0, miss = 0, dip = null, last = ''; p.choose = () => 'gather'; h.night = true;
       w.run(150, () => {
-        w.care.food = 1; Object.assign(p.need, { energy: 0.9, food: 0.9, water: 0.9 }); const on = /挑粮|塞/.test(p.status), now = at(); if (!on) { was = null; last = p.status; return; }
+        if (w.care.food < 0.5) w.care.food = 1; Object.assign(p.need, { energy: 0.9, food: 0.9, water: 0.9 }); const on = /挑粮|塞/.test(p.status), now = at(); if (!on) { was = null; last = p.status; return; }
         if (/挑粮/.test(p.status) && p.action.mouth) { const m = p.rig.mouthPoint(); dip = [off(m, p.action.mouth), off(m, bowl) / h.unit]; } if (/塞/.test(p.status) && !/塞/.test(last)) { picks++; miss = Math.max(miss, dip[0]); assert(dip[1] < 0.6, `${key} 嘴没到碗里 ${dip[1]}`); was ||= now; }
         if (was) { now.forEach((q, i) => (move = Math.max(move, off(q, was[i])))); for (const c of p.circles()) if (c.at <= p.J[3]) sunk = Math.max(sunk, Math.hypot(...p.nav.push(c.x, c.z, c.r))); } last = p.status;
       }); assert(picks > 5, `${key} 只挑了 ${picks} 粒`); assert(move < 0.02, `${key} 装粮时挪了 ${move}`); assert(sunk < 0.05, `${key} 身子进了碗 ${sunk}`); assert(miss < 0.15, `${key} 嘴离粮 ${miss}`);
