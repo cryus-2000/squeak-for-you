@@ -105,13 +105,13 @@ export function createTree(scene, room, { plan, lite } = {}) {
   // 护栏：树枝扶手、一根麻绳，中间夹透明板
   const rail = (g, L, { gap = 1.15, clear = true, h = 0.8 } = {}) => { const P = along(L, gap); P.forEach((p, i) => { const e = 0.02 * sin(i * 2.7); stick(g, [p[0], p[1] - 0.12, p[2]], [p[0] + e, p[1] + h + 0.03, p[2]], 0.062, 0.052); }); const S = along(L, 0.5); line(g, S.map((p, i) => [p[0], p[1] + h + 0.012 * sin(i * 1.3), p[2]]), 0.052, post, 3); line(g, S.map((p) => [p[0], p[1] + 0.42, p[2]]), 0.022, rope, 3); if (clear) pane(g, along(L, 0.25), 0.05, h - 0.05); };
   // 这层的护栏照 plan 的 rails。还没搭的那条路，口子先用一截护栏拦着，不留缺口
-  const fences = (g, lv, n, opt) => {
+  const fences = (g, lv, n, opt, gate) => { // gate：绳桥那个口子上的一截另外放，桥搭起来就拿掉（side）
     const R = []; for (const { line: L } of FL[lv].rails) { const last = R.at(-1), a = last?.at(-1); if (a && hypot(a[0] - L[0][0], a[1] - L[0][1]) < 0.01) last.push(...L.slice(1)); else R.push([...L]); }
     if (R.length > 1 && hypot(R[0][0][0] - R.at(-1).at(-1)[0], R[0][0][1] - R.at(-1).at(-1)[1]) < 0.01) R[0] = [...R.pop(), ...R[0].slice(1)];
     const E = grow(FL[lv].area.poly, 0.05), up = (L) => L.map((q) => { const [x, z] = E[FL[lv].area.poly.indexOf(q)] || q; return [x, opt?.y || 0, z]; }); /* 柱子立在板边上，不占脚下的地方 */ for (const L of R) rail(g, up(L), opt);
     const P = FL[lv].area.poly, m = P.length, clearOf = ([x, z]) => hypot(x - TRUNK.x, z - TRUNK.z) > trunkR(FL[lv].y + 0.4) + 0.16; let cur = [];
     const shutNow = P.map((p) => clearOf(p) && !R.some((L) => L.some((q) => hypot(q[0] - p[0], q[1] - p[1]) < 0.02)) && !LK.some((l) => n >= l.min && (l.from === lv || l.to === lv) && near(l.line, ...p).d < 0.72)), k = shutNow.indexOf(false);
-    for (let i = 0; i <= m; i++) { const j = (k + i) % m; if (shutNow[j]) cur.push(P[j]); else { if (cur.length) { const a = P[(j + m - cur.length - 1) % m]; rail(g, up([a, ...cur, P[j]]), opt); } cur = []; } }
+    for (let i = 0; i <= m; i++) { const j = (k + i) % m; if (shutNow[j]) cur.push(P[j]); else { if (cur.length) { const a = P[(j + m - cur.length - 1) % m]; rail(gate && cur.some((p) => near(LK[plan.wing - 1].line, ...p).d < 0.72) ? gate : g, up([a, ...cur, P[j]]), opt); } cur = []; } }
   };
   // 一块块横着的木板，沿 L 铺。w 多宽，s 每块多长
   const treads = (g, L, w, s, m, th = 0.075) => { const P = along(L, s); for (let i = 0; i < P.length - 1; i++) { const a = V(P[i]), b = V(P[i + 1]), d = b.clone().sub(a), c = box(g, w + 0.06 * sin(i * 2.3), th, d.length() - 0.035, m, 0, 0, 0); c.position.copy(a).add(b).multiplyScalar(0.5); c.rotation.set(-atan2(d.y, hypot(d.x, d.z)), atan2(d.x, d.z), 0, 'YXZ'); c.position.y -= th / 2; } };
@@ -150,11 +150,12 @@ export function createTree(scene, room, { plan, lite } = {}) {
   ];
   // 一团团叶子：中间一个深色的芯，外面叶片一层压一层。团和团之间透着气
   const TUFTS = [[-7.3, 10.2, -1.7, 1.15, 0.76], [-5.1, 10.75, -1.5, 1.85, 1.0], [-3.2, 11.5, -4.0, 1.9, 1.02], [-1.8, 11.05, -1.9, 1.05, 0.68], [0.3, 11.75, -3.0, 2.3, 1.16], [1.55, 10.65, -0.9, 1.05, 0.66], [3.6, 11.35, -4.0, 1.7, 1.0], [4.6, 10.75, -1.8, 1.9, 1.0], [7.0, 10.2, -2.8, 1.2, 0.76]];
-  const crown = () => {
-    const g = new Group(), s = new Shape(); s.moveTo(0, 0); s.bezierCurveTo(0.3, 0.12, 0.3, 0.58, 0, 0.86); s.bezierCurveTo(-0.3, 0.58, -0.3, 0.12, 0, 0);
+  const crown = () => foliage(new Group(), TUFTS, lite ? 60 : 118);
+  const foliage = (g, TUFTS, per0) => {
+    const s = new Shape(); s.moveTo(0, 0); s.bezierCurveTo(0.3, 0.12, 0.3, 0.58, 0, 0.86); s.bezierCurveTo(-0.3, 0.58, -0.3, 0.12, 0, 0);
     const pos = [], idx = []; for (let j = 0; j <= 6; j++) { const t = j / 6, w = 0.27 * sin(PI * t ** 0.8) ** 0.75; for (const e of [-1, -0.5, 0, 0.5, 1]) pos.push(e * w, t * 0.86, 0.32 * abs(e * w) - 0.3 * t * t); if (j < 6) for (let i = 0; i < 4; i++) { const a = j * 5 + i; idx.push(a, a + 1, a + 5, a + 1, a + 6, a + 5); } }
     const q = new BufferGeometry(); q.setAttribute('position', new Float32BufferAttribute(pos, 3)); q.setIndex(idx); q.computeVertexNormals();
-    const per0 = lite ? 60 : 118, many = TUFTS.map((t) => round(per0 * (t[3] / 1.6) ** 1.6)), m = new InstancedMesh(q, leaf, many.reduce((a, b) => a + b, 0)), up = new Vector3(0, 1, 0), n = new Vector3(), d = new Vector3(), mx = new Matrix4(), side = new Vector3(); let k = 0;
+    const many = TUFTS.map((t) => round(per0 * (t[3] / 1.6) ** 1.6)), m = new InstancedMesh(q, leaf, many.reduce((a, b) => a + b, 0)), up = new Vector3(0, 1, 0), n = new Vector3(), d = new Vector3(), mx = new Matrix4(), side = new Vector3(); let k = 0;
     for (const [t, [x, y, z, r, h]] of TUFTS.entries()) { const per = many[t];
       for (let i = 0; i < per; i++) { // 叶尖朝外、朝下，像瓦一样一片盖一片
         const v = 1 - (2 * (i + 0.5)) / per, a = i * 2.39996 + x, w = sqrt(1 - v * v), j = 0.84 + rnd() * 0.3; n.set(cos(a) * w, v, sin(a) * w); o.position.set(x + n.x * r * j, y + n.y * h * j, z + n.z * r * 0.93 * j);
@@ -165,7 +166,7 @@ export function createTree(scene, room, { plan, lite } = {}) {
   };
   // 灯串：从左边的枝头，绕过前面，搭到右边
   const N = 30, K = [[-7.3, 9.65, -1.2], [-4.0, 9.3, -1.5], [-0.4, 9.1, -0.7], [3.1, 9.2, -2.0], [6.9, 9.55, -2.2]], wire = (t) => { const q = t * (K.length - 1), i = min(K.length - 2, Math.floor(q)), e = q - i; return K[i].map((v, j) => lerp(v, K[i + 1][j], e) - (j === 1 ? 0.5 * 4 * e * (1 - e) : 0)); };
-  let bulbs = null, lit = 1, glowTo = 1; const seat = Array.from({ length: N }, (_, i) => { const p = wire((i + 0.5) / N); return [p[0], p[1] - 0.08, p[2]]; });
+  let bulbs = null, lit = 1, glowTo = 1, wide = false; const seat = Array.from({ length: N }, (_, i) => { const p = wire((i + 0.5) / N); return [p[0], p[1] - 0.08, p[2]]; });
   const string = () => { bulbs = new InstancedMesh(new SphereGeometry(0.075, 10, 8), bulb, N); const m = new Matrix4(); seat.forEach((p, i) => bulbs.setMatrixAt(i, m.setPosition(...p))); bulbs.castShadow = false; return bulbs; };
 
   // —— 树下 ——  垫料、刨花借窝里的那份（换垫料、变脏都照旧），只把形状换成这块木板的
@@ -180,7 +181,7 @@ export function createTree(scene, room, { plan, lite } = {}) {
     const g = new Group(), P = FL[lv].area.poly, y0 = FL[lv].y, local = (L) => L.map(([x, y, z]) => [x, y - y0, z]);
     add(g, fan(P, () => 0, 6, 0.28), deck); add(g, fan(P, () => -SLAB, 2, 0.28, true), deck); add(g, hem(P, [[-0.02, 0], [0.07, -0.01], [0.13, -0.08], [0.12, -0.17], [0.03, -0.25], [-0.02, -SLAB]]), bark);
     { const R = grow(P, -0.34); add(g, fan(R, (x, z, t) => (t > 0.99 ? 0.004 : FL[lv].cloth + 0.006 * sin(x * 2.3 + z) * cos(z * 3 - x)), lite ? 16 : 34, 0.36), rugs[lv]); line(g, [...R, R[0], R[1]].filter((_, i) => i % 2 === 0).map(([x, z]) => [x, 0.022, z]), 0.026, rope, 2); }
-    fences(g, lv, n);
+    const gate = new Group(); fences(g, lv, n, undefined, lv === 1 && plan.wing ? gate : null);
     for (const b of plan.beams) if (b.min === LK[lv - 1].min) { const L = local(b.line), top = L.at(-1); if (top[1] > -0.6) add(g, limb(L.filter((_, i) => i % 4 === 0), (t) => lerp(b.line[0][3], b.line.at(-1)[3], t), 20, 12), bark); }
     if (lv === 1) for (const [x, z, r] of POSTS) { add(g, limb([[x, -y0 - 0.06, z], [x + 0.07, -2.3, z + 0.04], [x - 0.05, -1.1, z], [x, -SLAB, z]], (t) => r * (1.25 - 0.35 * t), 18, 10), bark); for (const e of [-1, 1]) add(g, limb([[x, -1.15, z], [x + e * 0.35, -0.6, z - e * 0.2], [x + e * 0.62, -SLAB, z - e * 0.3]], (t) => 0.1 - 0.03 * t, 10, 8), bark); }
     // 通到这层来的坡道跟着这层一起
@@ -192,7 +193,7 @@ export function createTree(scene, room, { plan, lite } = {}) {
     } else { rail(g, beside(cut(T, 0.05, 0.93), -h, 0), { clear: false, gap: 1.05 }); { const I = beside(cut(T, 0.09, 0.93), h, 0); line(g, I.map(([x, y, z]) => [x, y + 0.1, z]), 0.045, post, 3); line(g, I.map(([x, y, z]) => [x, y + 0.45, z]), 0.026, rope, 3); for (const p of along(I, 1.25)) { stick(g, [p[0], p[1] - 0.12, p[2]], [p[0], p[1] + 0.5, p[2]], 0.055, 0.045); add(g, new SphereGeometry(0.055, 10, 8), post, p[0], p[1] + 0.5, p[2]); } } // 靠树干这边：矮柱子、一根麻绳，两头都拴在柱子上
       for (const t of [0.36, 0.6, 0.84]) { const p = S[round((S.length - 1) * t)], a = atan2(p[2] - TRUNK.z, p[0] - TRUNK.x), y = p[1] - 0.18; add(g, limb([at(a, trunkR(y + y0) - 0.35, y - 0.3), at(a, 2.3, y - 0.17), at(a, 3.08, y)], (u) => (0.13 - 0.05 * u) * sqrt(max(0.02, 1 - max(0, (u - 0.85) / 0.15) ** 2)), 28, 10), bark); } }
     if (lv === 1 && n > 3) lamps(g, [[5.3, Y2 - Y1 - 0.62, 1.86, -3.75, 0.2]]); if (lv === 2) { lamps(g, [[-5.5, -SLAB, -0.95, -1.0, 0.25]]); nest(g); }
-    return weld(g);
+    weld(g); for (const m of [...weld(gate).children]) { m.userData.gate = true; m.visible = !wide; g.add(m); } return g;
   };
 
   // —— 吊桥和鸟窝 ——  和高台一起搭起来，零点在高台的高度
@@ -221,7 +222,7 @@ export function createTree(scene, room, { plan, lite } = {}) {
       for (const k of names) q.setAttribute(k, new Float32BufferAttribute(arr[k], arr[k].length / nv)); q.setIndex(new BufferAttribute(ix, 1)); const o = new Mesh(q, mat); o.castShadow = L.some(([c]) => c.castShadow); o.receiveShadow = L[0][0].receiveShadow; o.renderOrder = L[0][0].renderOrder; whole.add(o);
     }
     const count = shadesOf.reduce((s, [c]) => s + c.count, 0), lamp = new InstancedMesh(shadeOf(), paper, count); let k = 0; for (const [c, y] of shadesOf) { for (let i = 0; i < c.count; i++) { c.getMatrixAt(i, m4); m4.elements[13] += y; lamp.setMatrixAt(k++, m4); } c.visible = false; } lamp.userData.shade = true; lamp.receiveShadow = true; whole.add(lamp); void v; root.add(whole);
-  }, apart = () => { if (!whole) return; root.remove(whole); whole.traverse((o) => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); }); whole = null; for (const g of [trunk, ...parts.map((p) => p.g)]) for (const c of g.children) c.visible = true; };
+  }, apart = () => { if (!whole) return; root.remove(whole); whole.traverse((o) => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); }); whole = null; for (const g of [trunk, ...parts.map((p) => p.g)]) for (const c of g.children) c.visible = !(c.userData.gate && wide); };
 
   // —— 搭和拆 ——
   const lights = Array.from({ length: lite ? 1 : 3 }, () => { const p = new PointLight(0xffc07a, 0, 9, 1.5); root.add(p); return p; }), LAMP = [[TRUNK.x, 1.95, TRUNK.z + 0.75, 6], [3.7, Y1 + 1.75, -1.1, 11], [-4.6, Y2 + 1.7, -0.9, 11]];
@@ -239,7 +240,7 @@ export function createTree(scene, room, { plan, lite } = {}) {
   };
   const inPoly = (Q, x, z) => { let s = false; for (let i = 0, j = Q.length - 1; i < Q.length; j = i++) { const [a, b] = Q[i], [c, d] = Q[j]; if (b > z !== d > z && x < a + ((z - b) / (d - b)) * (c - a)) s = !s; } return s; };
   // 太阳跟木屋搭了楼以后一样低一点、正一点，影子的范围刚好装下整棵树
-  const old = room.sun && { sun: room.sun.position.clone(), aim: room.sun.target.position.clone(), cam: { ...room.sun.shadow.camera }, fog: scene.fog }, sunlight = () => { const { sun, branch } = room; if (!sun) return; const c = sun.shadow.camera, dir = new Vector3(-6.2, 8.6, 10).normalize(); sun.target.position.set(0.4, 4.9, -1); sun.position.copy(sun.target.position).addScaledVector(dir, 24); Object.assign(c, { left: -12, right: 12, top: 10.6, bottom: -10.6, near: 1, far: 46 }); c.updateProjectionMatrix(); if (branch) { branch.position.copy(sun.target.position).addScaledVector(dir, 17).add(new Vector3(-2, 1, 0)); branch.scale.setScalar(1.5); } scene.fog ||= new Fog(0x8a6442, 60, 140); };
+  const old = room.sun && { sun: room.sun.position.clone(), aim: room.sun.target.position.clone(), cam: { ...room.sun.shadow.camera }, fog: scene.fog }, sunlight = () => { const { sun, branch } = room; if (!sun) return; const c = sun.shadow.camera, dir = new Vector3(-6.2, 8.6, 10).normalize(); sun.target.position.set(wide ? 3.6 : 0.4, 4.9, -1); sun.position.copy(sun.target.position).addScaledVector(dir, 24); const S = wide ? 15 : 12; Object.assign(c, { left: -S, right: S, top: 10.6, bottom: -10.6, near: 1, far: 46 }); c.updateProjectionMatrix(); if (branch) { branch.position.copy(sun.target.position).addScaledVector(dir, 17).add(new Vector3(-2, 1, 0)); branch.scale.setScalar(1.5); } scene.fog ||= new Fog(0x8a6442, 60, 140); };
   // 灯串亮到第几颗，从中间往两边
   const cold = new Color('#cdbb98'), warm = new Color('#fff3d6'), hot = new Color(), one = new Color(), none = new Color(1, 1, 1); let wired = '';
   const glow = (force) => { const id = round(dusk * 50) + '/' + lit; if (!force && id === wired) return; wired = id; hot.copy(warm).multiplyScalar(1 + 1.6 * dusk); for (let i = 0; i < N; i++) bulbs.setColorAt(i, one.lerpColors(cold, hot, clamp(lit * (N / 2 + 1) - abs(i + 0.5 - N / 2), 0, 1) * (0.55 + 0.45 * dusk)).multiply(dress?.tint?.(i) || none)); bulbs.instanceColor.needsUpdate = true; };
@@ -251,7 +252,11 @@ export function createTree(scene, room, { plan, lite } = {}) {
   const partOf = (lv) => parts[min(lv, 2)];
 
   const api = {
-    root, lift: 3, look: null, get n() { return n; }, get parts() { return parts; }, get busy() { return plans.length > 0 || parts.some((p) => p.m); }, get bulbs() { return bulbs; }, get lit() { return lit; },
+    root, lift: 3, glim: lights,
+    // 给侧屋用的料和零件，见 porch-tree.js。side：绳桥搭起来了，树台上那个口子的护栏拿掉
+    kit: { M, bark, deck, post, rope, coral, cream, moss, rugs, bulb, limb, fan, hem, grow, along, beside, treads, line, stick, lamps, fences, foliage, weld, dress: () => dress },
+    side(on) { if (on === wide) return; apart(); wide = on; for (const p of parts) for (const c of p.g.children) if (c.userData.gate) c.visible = !on; if (n) sunlight(); },
+    look: null, get n() { return n; }, get parts() { return parts; }, get busy() { return plans.length > 0 || parts.some((p) => p.m); }, get bulbs() { return bulbs; }, get lit() { return lit; },
     get lamps() { return LAMP.slice(1).filter((_, i) => parts[i + 1]?.g.visible).map((q, i) => [q[0], q[1] + parts[i + 1].y, q[2]]); },
     // 搭到 n 块。grow：新板子从树干里长出来，从里往外舒展开再落稳，每块叫一次 land；still 直接换好。返回要几秒
     build(k, how = {}) {

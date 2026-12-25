@@ -1,5 +1,6 @@
 // 房子的平面：把一份数据（plans/*.js 的 PLAN）变成窝里用的那几个问法。纯计算，不碰 three 和 DOM，存档、规则、窝、测试共用。
 // 单位：1 = 10 厘米。lv 是第几块地面，n 是这会儿开着几块（开着的总是前 n 块）。各字段见 PLAN.md 第 2 节
+// 侧屋（raw.wing）：贴着房子的一间平地，永远排在最后一块，不算“楼”。base 是楼有几层，up(n) 是这会儿搭着几层楼，loft(lv) 才是要爬好久的高处
 const { abs, min, max, hypot, sin, cos, atan2, ceil, PI, round } = Math;
 
 // —— 形状 ——  [x0,x1,z0,z1] 长方形；{ poly: [[x,z]…], inset? } 多边形；{ disc: [x,z,r] } 圆。离边多远，里面为正；hit 带回边上最近的一点
@@ -57,10 +58,31 @@ const strips = (L, r) => L.slice(1).map((b, i) => { const a = L[i], dx = b[0] - 
 
 // 上下楼时头顶那句话怎么说。各家不一样的写在自己的 words 里
 const WORDS = { up: '上楼去', down: '下楼去', on: '正在爬楼梯', wait: '在楼梯口等着', scout: '去楼上看看', first: '头一回上楼，到处闻闻', higher: '想上楼看看', lower: '想下楼看看', smell: '闻到楼下有好吃的', over: '到对面去', crossing: '正往对面走', waitOver: '等着过去' };
+// 去侧屋、从侧屋回来：是平地，不说上楼下楼。各家要换说法写在 wing.talk：to、back，pass 正走在门口，rail 去栏杆边、趴在那儿
+const BESIDE = { to: { scout: '去新屋子看看', first: '头一回进来，到处闻闻', higher: '想过去看看', lower: '想过去看看', find: '过去找' }, back: { down: '回屋里去', higher: '想回屋里看看', lower: '想回屋里看看', smell: '闻到屋里有好吃的', find: '过去找' } };
 
-export function makePlan(raw) {
+// 房子只填自己的 wing，这里把它拆成一块地面、一道平门、两边门口留的空、一套家具、一步“搭起来”
+function annex(raw) {
+  const w = raw.wing; if (!w) return raw; const i = raw.floors.length, from = w.from ?? 0, y = w.y ?? raw.floors[from].y, last = raw.stages.at(-1), D = w.door, say = raw.say.keep;
+  const heavy = Object.fromEntries(['bowl', 'bottle', 'peas', 'wheel'].flatMap((k) => { const v = Object.values(raw.ban?.[k] || {})[0]; return v ? [[k, v]] : []; })); // 吃喝、跑轮和楼上一样，留在一楼
+  const own = (o) => ({ wing: true, ...o, lv: o.lv ?? i }), V = raw.view, G = w.view || {}, only = (f) => (typeof f === 'function' ? (...a) => { const n = a.at(-1); return f(...a.slice(0, -1), min(n, i)); } : f), plus = (f, g) => (n) => [...(typeof f === 'function' ? f(min(n, i)) : f || []), ...(n > i ? g || [] : [])];
+  const H = V.house, N = V.window;
+  return {
+    ...raw, stages: [...raw.stages, { rats: last.rats, floors: i + 1, want: w.want, wing: true }],
+    floors: [...raw.floors, { cloth: 0.03, rails: [], room: 6, ...w, y, wing: true, ban: { ...heavy, ...w.ban } }],
+    links: [...raw.links, { from, to: i, kind: 'level', cap: 2, w: D.w, line: D.line, ...(D.shade ? { shade: D.shade } : {}), wing: true }],
+    zones: [...raw.zones, { key: 'wingdoor', lv: from, rect: D.out, wing: true, say }, { key: 'wingin', lv: i, rect: D.in, wing: true, say }, ...(w.zones || []).map(own)],
+    roofs: [...(raw.roofs || []).map((r) => (typeof r.y === 'function' ? { ...r, y: (x, z, n) => r.y(x, z, min(n, i)) } : r)), ...(w.roof ? [{ wing: true, lv: [i], y: w.roof }] : [])],
+    fixtures: [...(raw.fixtures || []), ...(w.fixtures || []).map(own)], kits: [...raw.kits, w.kit.map((q) => ({ ...q, lv: i }))],
+    panels: raw.panels && ((n) => [...raw.panels(min(n, i), n > i), ...(n > i ? w.panels : [])]), screens: raw.screens && ((n) => raw.screens(min(n, i))),
+    view: { ...V, house: { ...H, at: (n) => (n > i && G.at) || (typeof H.at === 'function' ? H.at(min(n, i)) : H.at), pts: plus(H.pts, G.pts) }, window: { ...N, rows: only(N.rows), peaks: only(N.peaks) }, floors: [...V.floors, G.floor], side: { ...G, lv: i } },
+  };
+}
+
+export function makePlan(given) {
+  const raw = annex(given), base = given.floors.length, wing = given.wing ? base : null, up = (n) => min(n, base);
   const { floors: F, links: K, stages: G, zones: Z = [], roofs = [], beams = [] } = raw, slab = raw.slab ?? 0.2;
-  const live = (o, n) => n >= (o.min ?? 1) && n <= (o.max ?? 99), links = K.map((l, i) => ({ i, cap: 2, side: l.w / 2 + 0.12, pads: [], rungs: 0.42, ...l, min: l.min ?? max(l.from, l.to) + 1 }));
+  const live = (o, n) => (o.wing ? n > base : up(n) >= (o.min ?? 1) && up(n) <= (o.max ?? 99)), links = K.map((l, i) => ({ i, cap: 2, side: l.w / 2 + 0.12, pads: [], rungs: 0.42, ...l, min: l.min ?? max(l.from, l.to) + 1 }));
   // 坡面：直的给 a、b，弯的给 path；平的（桥、门洞）没有 ramp，脚下就是那条线
   const slope = links.map((l) => { const r = l.ramp; if (!r) return null; if (r.path) return { path: r.path, len: near(r.path, 0, 0).len }; const { a, b } = r, dx = b[0] - a[0], dz = b[2] - a[2], L = hypot(dx, dz), H = b[1] - a[1], len = hypot(L, H); return { a, dx, dz, L, H, len, up: len / L, k: round(len / l.rungs), path: [a, b] }; });
   const yOf = (lv) => (lv ? F[lv].y + F[lv].cloth : 0), walkOf = (lv) => F[lv].walk || F[lv].area;
@@ -74,7 +96,7 @@ export function makePlan(raw) {
   function ceiling(lv, x, z, n, y0 = F[lv].y) {
     let h = Infinity; const under = (y) => { if (y > y0 + 0.3) h = min(h, y - y0); };
     for (let l = 0; l < n && l < F.length; l++) if (l !== lv && F[l].y > y0 + 0.3 && deeper(F[l].over || F[l].area, x, z, F[l].over ? 0 : -0.1) && !(F[l].holes || []).some((q) => depthIn(q, x, z) >= 0)) under(F[l].y - (F[l].slab ?? slab));
-    for (const r of roofs) if (live(r, n) && (!r.lv || r.lv.includes(lv)) && (!r.shape || depthIn(r.shape, x, z) > -1e-9)) under(typeof r.y === 'function' ? r.y(x, z, n) : r.y);
+    for (const r of roofs) if (live(r, n) && (r.lv ? r.lv.includes(lv) : lv !== wing) && (!r.shape || depthIn(r.shape, x, z) > -1e-9)) under(typeof r.y === 'function' ? r.y(x, z, n) : r.y);
     for (const b of beams) if (live(b, n)) for (const [a, y, c, r] of b.line) if (hypot(a - x, c - z) < r) under(y - r);
     for (const l of links) if (l.shade && n >= l.min) { const L = l.shade.line || slope[l.i]?.path || l.line; if (!beside(L, x, z, l.w / 2 + 0.12)) continue; const q = near(L, x, z); under(q.y - (l.shade.t ?? 0.16)); }
     return h;
@@ -83,7 +105,7 @@ export function makePlan(raw) {
   const lows = new Map();
   function tooLow(lv, x, z, n, need) {
     const id = `${lv},${n},${need}`, y0 = F[lv].y, bad = (y) => y > y0 + 0.3 && y - y0 < need; let L = lows.get(id);
-    if (!L) lows.set(id, (L = { floors: F.slice(0, n).filter((f, l) => l !== lv && f.y > y0 + 0.3 && bad(f.y - (f.slab ?? slab))), roofs: roofs.filter((r) => live(r, n) && (!r.lv || r.lv.includes(lv)) && (typeof r.y === 'function' || bad(r.y))), beams: beams.filter((b) => live(b, n)).flatMap((b) => b.line.filter(([, y, , r]) => bad(y - r))), links: links.filter((l) => l.shade && n >= l.min).map((l) => [l, l.shade.line || slope[l.i]?.path || l.line]) }));
+    if (!L) lows.set(id, (L = { floors: F.slice(0, n).filter((f, l) => l !== lv && f.y > y0 + 0.3 && bad(f.y - (f.slab ?? slab))), roofs: roofs.filter((r) => live(r, n) && (r.lv ? r.lv.includes(lv) : lv !== wing) && (typeof r.y === 'function' || bad(r.y))), beams: beams.filter((b) => live(b, n)).flatMap((b) => b.line.filter(([, y, , r]) => bad(y - r))), links: links.filter((l) => l.shade && n >= l.min).map((l) => [l, l.shade.line || slope[l.i]?.path || l.line]) }));
     return L.floors.some((f) => deeper(f.over || f.area, x, z, f.over ? 0 : -0.1) && !(f.holes || []).some((q) => depthIn(q, x, z) >= 0)) || L.roofs.some((r) => (!r.shape || depthIn(r.shape, x, z) > -1e-9) && bad(typeof r.y === 'function' ? r.y(x, z, n) : r.y))
       || L.beams.some(([a, , c, r]) => hypot(a - x, c - z) < r) || L.links.some(([l, K]) => beside(K, x, z, l.w / 2 + 0.12) && bad(near(K, x, z).y - (l.shade.t ?? 0.16)));
   }
@@ -137,14 +159,15 @@ export function makePlan(raw) {
   // 尾巴撞得到的板：自己写了就用自己的；没写就按栏杆和坡道凑一份（墙、柱子、隔板还是得自己写）
   const panels = (n) => (raw.panels ? raw.panels(n) : [
     ...F.slice(0, n).flatMap((f) => (f.rails || []).flatMap(({ line: L }) => L.slice(1).map((b, i) => [[L[i][0], f.y, L[i][1]], [b[0], f.y, b[1]], -0.2, 0.84, 0.12]))),
-    ...links.filter((l) => n >= l.min && l.ramp).flatMap((l) => { const P = slope[l.i].path, o = l.w / 2 + 0.1; return P.slice(1).flatMap((b, i) => { const a = P[i], L = hypot(b[0] - a[0], b[2] - a[2]), nx = (-(b[2] - a[2]) / L) * o, nz = ((b[0] - a[0]) / L) * o; return [...[-1, 1].map((e) => [[a[0] + nx * e, a[1], a[2] + nz * e], [b[0] + nx * e, b[1], b[2] + nz * e], -0.06, 0.84, 0.12]), [a, b, -0.058, 0.058, l.w + 0.16]]; }); }),
+    ...links.filter((l) => n >= l.min && l.ramp).flatMap((l) => { const P = slope[l.i].path, o = l.w / 2 + 0.1; return P.slice(1).flatMap((b, i) => { const a = P[i], L = hypot(b[0] - a[0], b[2] - a[2]), nx = (-(b[2] - a[2]) / L) * o, nz = ((b[0] - a[0]) / L) * o; return [...[-1, 1].map((e) => [[a[0] + nx * e, a[1], a[2] + nz * e], [b[0] + nx * e, b[1], b[2] + nz * e], -0.06, 0.84, 0.12]), [a, b, -0.058, 0.058, l.w + 0.16]]; }); }), ...(n > base ? raw.wing.panels : []),
   ]);
   // 一块块地面的长方形外框：y 楼面，front 前沿，rect 摆家具的，walk 走路的，cloth 布面高出多少。边上是弯的，准数另问 depthIn / edgeOf
   const LV = F.map((f, l) => { const rect = boxOf(f.area), S = walkOf(l), [a, b, c, d] = boxOf(S), e = S.inset ?? 0; return { name: f.name, y: f.y, cloth: f.cloth, front: rect[3], rect, walk: [a + e, b - e, c + e, d - e] }; });
   const edges = [];
-  const stageOf = (rats) => G.reduce((s, g, i) => (rats >= g.rats ? i : s), 0);
+  const stageOf = (rats) => G.reduce((s, g, i) => (!g.wing && rats >= g.rats ? i : s), 0); // 侧屋不看住了几只，另有条件（wing.goal）
   return {
-    ...raw, words: { ...WORDS, ...raw.words }, LV, links, slab, snap, zoneBox, onSlope, yOf, walkOf, zonesOf, solidsOf, inZone, panels, ceiling, trouble, underfoot, centre, linksOf, route, banned, stageOf,
+    ...raw, words: { ...WORDS, ...raw.words }, wordsFor(from, to) { const { wing } = this; return wing === null || from === to || (from !== wing && to !== wing) ? this.words : { ...this.words, ...BESIDE[to === wing ? 'to' : 'back'], ...F[wing].talk?.[to === wing ? 'to' : 'back'] }; }, LV, links, slab, snap, zoneBox, onSlope, yOf, walkOf, zonesOf, solidsOf, inZone, panels, ceiling, trouble, underfoot, centre, linksOf, route, banned, stageOf,
+    base, wing, up, beside: (lv) => (lv === wing ? [links.at(-1).from] : [lv - 1, lv + 1].filter((l) => l >= 0 && l < base)), loft: (lv) => lv > 1 && lv !== wing, home: (lv, n) => (lv < n ? lv : lv === wing ? links.at(-1).from : min(up(n), lv) - 1), // home：n 块里没有 lv 了，在那儿的回哪一块。beside：追着玩的时候顺着跑去哪儿，侧屋的门窄，只出不进
     allowed: (key, lv) => !!F[lv] && !F[lv].bare && !banned(key, lv), most: F.length,
     openFloors: (rats) => G[stageOf(rats)].floors, floorsAt: (stage) => G[min(stage, G.length - 1)].floors, stageAt: (n) => G.reduce((s, g, i) => (n >= g.floors ? i : s), 0),
     keeping: (lv, n, x, z, m = 0) => zonesOf(lv, n).some((k) => !k.linger && inZone(k, x, z, m)),

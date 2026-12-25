@@ -345,8 +345,6 @@ html, body {
 #cut canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
 #cut .soft { inset:-24px; width:calc(100% + 48px); height:calc(100% + 48px); filter:blur(7px); }
 #cut.edgeless { -webkit-mask:linear-gradient(90deg,#0000,#000 14% 86%,#0000),linear-gradient(#0000,#000 14% 86%,#0000); -webkit-mask-composite:source-in; mask:linear-gradient(90deg,#0000,#000 14% 86%,#0000) intersect,linear-gradient(#0000,#000 14% 86%,#0000); }
-#cut.right { -webkit-mask:linear-gradient(90deg,#000 84%,#0000); mask:linear-gradient(90deg,#000 84%,#0000); }
-#cut.left { -webkit-mask:linear-gradient(270deg,#000 84%,#0000); mask:linear-gradient(270deg,#000 84%,#0000); }
 #loft.arrive :is(header,#where,#dock) { animation:arrive .42s ease-out; }
 @keyframes arrive { 0%,30% { opacity:0; } }
 /* 放片子：按钮都让开，四边收进来一圈奶油色 */
@@ -1054,6 +1052,13 @@ html, body {
 #loft.low.editing .lot { display:contents; }
 #loft.low.editing .lot h3 { grid-column:1/3; position:static; display:block; writing-mode:horizontal-tb; }
 #loft.low.editing .ware { width:auto; touch-action:pan-y; }
+@media (max-width:379px) { #loft.home.tall.five:not(.editing) .chip b { display:none; } #loft.home.tall.five:not(.editing) .chip { padding:0 5px; } }
+@media (max-width:440px) { #loft.home.tall.six:not(.editing) .chip b { display:none; } #loft.home.tall.six:not(.editing) .chip { padding:0 5px; } #loft.home.tall.six:not(.editing) #floors button { padding:0 3px; } }
+/* 布置的时候五块地面都列着（露营车、树屋加上侧屋）：那排窄一点，左边的字小一点，不叠在一起 */
+@media (max-width:440px) { #loft.tall.editing.five #floors [data-lv] { min-width:44px; padding:0 3px; } #loft.tall.editing.five #yard { font-size:20px; letter-spacing:0; } }
+@media (max-width:379px) { #loft.tall.editing.five #yard { font-size:18px; } }
+@media (max-width:345px) { #loft.tall.editing.five #yard { visibility:hidden; } }
+@media (max-width:330px) { #loft.home.tall.six:not(.editing) #floors button { min-width:40px; padding:0 1px; } }
 @media (max-width:365px) { #loft.tall #yard { font-size:24px; } #loft.editing #floors [data-lv] { min-width:44px; padding:0 4px; } }
 /* 【特写】上面：名字、亲密度、瓜子，它喜欢怎么摸；右上设置 */
 #loft.close { --row:55px; --h:calc(var(--t) + var(--round)); }

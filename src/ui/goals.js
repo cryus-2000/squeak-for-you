@@ -88,13 +88,13 @@ export function createGoalsUI({ ui, sim, sound, open, home, arrange, gifts }) {
   // “看看”：底下那几件里头一件没做的，挪到眼前亮一下
   function point(box) { const li = [...box.querySelectorAll('.tasks li')].find((q) => q.querySelector('.way')) || box.querySelector('.tasks li'); if (!li) return; li.scrollIntoView({ block: 'center', behavior: ui.calm ? 'auto' : 'smooth' }); li.classList.remove('here'); void li.offsetWidth; li.classList.add('here'); (li.querySelector('.way') || li.querySelector('button'))?.focus({ preventScroll: true }); }
   // 开工：合上单子，回到大鼠家；手上一空，原来那段搭楼的片子就开始。搭好了，“木料搬来了”就不再说
-  async function start() { const F = sim.floors(), folded = F.shown < F.built; /* 收着楼的时候不当场搭，就不说木料搬来了 */ if (!sim.startFloor()) return; sound.play('place', null, 0.6); $('#todayBox').close(); ui.root.querySelector('#fresh:not([hidden]) button:not(.main)')?.click(); /* 新来的那张名片还开着就先收起，不然一直等着 */ if (home()?.key !== 'rats') await ui.visitHome('rats'); if (!folded) ui.notice.push({ kind: 'reply', text: GOAL_SAY.building, ms: 3200, art: ICONS.nest, when: () => !!sim.goal()?.building }); ui.refresh(); }
+  async function start() { const F = sim.floors(), folded = F.shown < F.built; /* 收着楼的时候不当场搭，就不说木料搬来了 */ if (!sim.startFloor()) return; sound.play('place', null, 0.6); $('#todayBox').close(); ui.root.querySelector('#fresh:not([hidden]) button:not(.main)')?.click(); /* 新来的那张名片还开着就先收起，不然一直等着 */ if (home()?.key !== 'rats') await ui.visitHome('rats'); if (!folded) ui.notice.push({ kind: 'reply', text: sim.goal()?.text || GOAL_SAY.building, ms: 3200, art: ICONS.nest, when: () => !!sim.goal()?.building }); ui.refresh(); }
 
   // —— 窝里 ——
   const taken = () => ['#dock .barline > *', '#dock .cloth', '#where > *', '.pill', '#secret', '.switches button'].flatMap((q) => ui.all(q)).map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => [r.left, r.top, r.right, r.bottom]);
   function frame(dt) {
     const h = home(); if (!h) return; if ((nextAt -= dt) < 0) { nextAt = 0.5; shown = 0; naps = h.pets.map((p) => ({ i: p.index, asleep: !!p.asleep })); }
-    if (h.key === 'rats' && h.type === 'wood') { let p = posts.get(h); if (!p) posts.set(h, p = new Post(h)); const g = ui.gated || sim.state.guide < 2 ? null : sim.goal(); p.step(dt, g?.building ? null : g, taken); }
+    if (h.key === 'rats' && (h.type === 'wood' || sim.goal())) { let p = posts.get(h); if (!p) posts.set(h, p = new Post(h)); const g = ui.gated || sim.state.guide < 2 ? null : sim.goal(); p.step(dt, g?.building ? null : g, taken); }
     cheer(h); if (!h.keeps) return; let s = shelf.get(h); if (!s) shelf.set(h, s = new Prints(h)); if (!shown) { shown = 1; s.set(sim.prints()); } s.step(dt);
     for (const M of [posts, shelf]) for (const [k, v] of M) if (k !== h && !k.scene.children.length) { v.dispose(); M.delete(k); } // 那个家收走了
   }

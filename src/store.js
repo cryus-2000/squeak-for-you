@@ -5,10 +5,14 @@ import { HABITS } from './sim/guide.js';
 import { checkHoard } from './sim/larder.js';
 import { styleKey } from './sim/styles.js';
 import { readLook, readStyles } from './sim/style.js';
-import { MOST, allowed, rectOf } from './home/levels.js';
+import { allowed } from './home/levels.js';
 import { depthIn } from './home/plan.js';
+import { planOf } from './home/plans/index.js';
+const { most: MOST, base: BASE } = planOf('wood'); // MOST 连侧屋一共几块地面
+const rectOf = (lv) => planOf('wood').LV[lv]?.rect || null;
 import { readHouses } from './sim/houses.js';
 import { readGoals } from './sim/goals.js';
+import { apart, joined, readWings } from './sim/wings.js';
 import { readFeel } from './sim/feel.js';
 
 export const DECOR = [
@@ -51,28 +55,42 @@ export function checkLayout(home, value) {
   for (const p of value.slice(0, 60)) {
     const o = obj(p), g = typeof o.key === 'string' && own(FURNITURE, o.key);
     if (!g) continue;
-    const lv = o.lv === undefined ? 0 : o.lv, a = Number.isInteger(lv) && lv > 0 ? !h.solo && lv < MOST && allowed(g.key, lv) && rectOf(lv) : lv === 0 && [-h.size[0] / 2, h.size[0] / 2, -h.size[1] / 2, h.size[1] / 2];
-    const ok = a && Number.isFinite(o.x) && Number.isFinite(o.z) && o.x >= a[0] && o.x <= a[1] && o.z >= a[2] && o.z <= a[3];
-    if (!ok || !fits(g, h.solo) || (count[g.key] || 0) >= most(g, h.solo, MOST)) { if (g.cost) saved.push(g.key); continue; }
+    const lv = o.lv === undefined ? 0 : o.lv, a = Number.isInteger(lv) && lv > 0 ? !h.solo && lv < MOST && allowed(g.key, lv) && rectOf(lv) : lv === 0 && (h.solo ? [-h.size[0] / 2, h.size[0] / 2, -h.size[1] / 2, h.size[1] / 2] : rectOf(0)), z = !h.solo && !lv && Number.isFinite(o.fz) ? o.fz : o.z; // fz 见下面的 tuck
+    const ok = a && Number.isFinite(o.x) && Number.isFinite(z) && o.x >= a[0] && o.x <= a[1] && z >= a[2] && z <= a[3];
+    if (!ok || !fits(g, h.solo) || (count[g.key] || 0) >= most(g, h.solo, BASE)) { if (g.cost) saved.push(g.key); continue; }
     count[g.key] = (count[g.key] || 0) + 1;
     const nest = int(o.nest, 0, 36, 0), worn = int(o.worn, 0, 99, 0); // 纸巾铺了几条、啃了刨了几回
     const s = styleKey(g.key, o.s); // 款式：本来的样子不写，认不出的当本来的样子
-    keep.push({ key: g.key, x: o.x, z: o.z, r: Number.isInteger(o.r) ? ((o.r % 4) + 4) % 4 : 0, ...(lv ? { lv } : {}), ...(nest ? { nest } : {}), ...(worn ? { worn } : {}), ...(s ? { s } : {}) });
+    keep.push({ key: g.key, x: o.x, z, r: Number.isInteger(o.r) ? ((o.r % 4) + 4) % 4 : 0, ...(lv ? { lv } : {}), ...(nest ? { nest } : {}), ...(worn ? { worn } : {}), ...(s ? { s } : {}) });
   }
   if (count.bowl && count.bottle) return { layout: keep, saved };
   for (const p of keep) if (FURNITURE[p.key].cost) saved.push(p.key);
   return { layout: null, saved };
 }
 
+// 木屋一楼后来往前加深过。先前的页面只认得 z 到 4.75，再往前的当成摆到了外面，粮碗在那儿的话整套布置都不要了。
+// 所以写进存档的时候 z 收回老地方里头，真的位置另记在 fz 上：老页面照样摆得出来，新的读 fz
+const OLD = 4.75;
+export function tuck(layout) {
+  if (!Array.isArray(layout) || !layout.some((p) => !p.lv && p.z > OLD)) return layout;
+  const down = layout.filter((p) => !p.lv && p.z <= OLD); // 挑个离别的东西远一点的地方，右前角的楼梯口空出来
+  return layout.map((p) => {
+    if (p.lv || !(p.z > OLD)) return p;
+    let z = 1.75, far = -1; for (let q = p.x > 4 ? 1.75 : 3; q >= -3.5; q -= 0.25) { const d = Math.min(1.8, ...down.map((o) => Math.hypot(o.x - p.x, o.z - q))); if (d > far + 0.01) far = d, z = q; }
+    const t = { ...p, z, fz: p.z }; down.push(t); return t;
+  });
+}
+const tucked = (q, s = apart(q)) => (s?.layouts?.rats ? { ...s, layouts: { ...s.layouts, rats: tuck(s.layouts.rats) } } : s); // 侧屋也拆开放，见 sim/wings.js
+
 // 地上留着的：瓜子壳、没叼走的纸巾、没吃完的零食
 function readMarks(h, v, P) { // P：不是木屋的，问它的平面
-  const o = obj(v), W = h.size[0] / 2 + 2, D = h.size[1] / 2 + 1, onto = ([x, z, l]) => { const lv = int(l, 0, (P?.most || MOST) - 1, 0); return (P ? depthIn(P.floors[lv].area, x, z) >= -1 : Math.abs(x) <= W && Math.abs(z) <= D) && [x, z, h.solo ? 0 : lv]; }, at = (q) => (Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1]) && onto(q)) || null, take = (L, n) => list(L).map(at).filter(Boolean).slice(-n);
+  const o = obj(v), W = h.size[0] / 2 + 2, D = h.size[1] / 2 + 1, far = h.solo ? D : rectOf(0)[3] + 1, onto = ([x, z, l]) => { const lv = int(l, 0, (P?.most || MOST) - 1, 0); return (P || planOf('wood').wing === lv ? depthIn((P || planOf('wood')).floors[lv].area, x, z) >= -1 : P ? depthIn(P.floors[lv].area, x, z) >= -1 : Math.abs(x) <= W && z >= -D && z <= far) && [x, z, h.solo ? 0 : lv]; }, at = (q) => (Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1]) && onto(q)) || null, take = (L, n) => list(L).map(at).filter(Boolean).slice(-n);
   return { husks: take(o.husks, 28), papers: take(o.papers, 14), treats: list(o.treats).map((q) => { const p = Array.isArray(q) && [...SNACKS, ...GREENS].some((g) => g.key === q[0]) && at(q.slice(1)); return p ? [q[0], ...p] : null; }).filter(Boolean).slice(0, 8) };
 }
 
 // 把任何来路的数据理成一份完整的存档。旧字段的规则和 1.x 一样，2.0 只多加字段
 export function readSave(raw) {
-  const e = obj(raw), fresh = !Object.keys(e).length;
+  const e = joined(obj(raw)), fresh = !Object.keys(e).length;
   const mine = readOwn(e.own), real = (i) => Number.isInteger(i) && i >= 0 && i < CORE + mine.length, KNOWN = (1 << (CORE + mine.length)) - 1, ours = KNOWN & ~ALL_PETS;
   const t = {
     version: 1,
@@ -164,6 +182,7 @@ export function readSave(raw) {
   // 楼层：want 想搭几层（0 是有几层搭几层），seen 已经搭起来给看过的
   const fl = obj(e.floors), whole = (v, lo, or) => (Number.isInteger(v) && v >= lo && v <= MOST ? v : or);
   t.floors = { want: whole(fl.want, 0, 0), seen: whole(fl.seen, 1, 1) };
+  t.wings = readWings(e); // 侧屋能不能搭，见 sim/wings.js
   t.goals = readGoals(e, t); // 加盖点过头没有、小事做了几件、小脚印，见 sim/goals.js
   // 小知识翻开了哪几页。at：0 还没提过，1 提过了，2 看过了
   t.book = {};
@@ -221,6 +240,7 @@ export function loadSave() {
   try { raw = retell(raw, JSON.parse(localStorage.getItem(TOLD_KEY))); } catch {}
   try { raw = refeel(raw, JSON.parse(localStorage.getItem(FEEL_KEY))); } catch {}
   try { raw = mendHouses(raw, JSON.parse(localStorage.getItem(HOUSE_KEY))); } catch {}
+  try { raw = mendWings(raw, JSON.parse(localStorage.getItem(WING_KEY))); } catch {}
   try { if (own(obj(raw), 'tune') === undefined && localStorage.getItem(TUNE_KEY) === 'satie') raw = { ...obj(raw), tune: 'satie' }; } catch {}
   return readSave(raw);
 }
@@ -267,11 +287,15 @@ function again(t, k) {
   }
   t.stock = next;
 }
-export const backup = (s) => (s.own?.length || s.steps > 0 ? JSON.stringify({ steps: s.steps, here: s.here, own: s.own || [], pets: s.pets.slice(CORE), pats: s.pats, rubbed: s.rubbed, intro: s.intro, kissed: s.kissed, which: s.which, stock: s.stock, layouts: s.layouts, ...Object.fromEntries(LATER.map((f) => [f, s[f]])) }) : null);
+export const backup = (q, s = tucked(q)) => (s.own?.length || s.steps > 0 ? JSON.stringify({ steps: s.steps, here: s.here, own: s.own || [], pets: s.pets.slice(CORE), pats: s.pats, rubbed: s.rubbed, intro: s.intro, kissed: s.kissed, which: s.which, stock: s.stock, layouts: s.layouts, ...Object.fromEntries(LATER.map((f) => [f, s[f]])) }) : null);
 // 房子和盼头也另存一份：上一版页面认得 own、却不认得 houses 和 goals，写一回就把另外几座的布置、做过的小事和小脚印丢了。新版每次都写 houses（哪怕是空的），没有这一项就是旧版写的
 export const HOUSE_KEY = SAVE_KEY + ':houses';
 export function mendHouses(raw, b) { const e = obj(raw), k = obj(b); return own(e, 'houses') !== undefined || !k.houses || !grown(e, k) ? raw : { ...e, house: k.house, houses: k.houses, ...(own(e, 'goals') === undefined && k.goals ? { goals: k.goals } : {}) }; }
-export const houseBackup = (s) => (Object.keys(obj(s.houses)).length || s.steps > 0 ? JSON.stringify({ steps: s.steps, here: s.here, pats: s.pats, house: s.house, houses: s.houses, goals: s.goals }) : null);
+export const houseBackup = (q, s = apart(q)) => (Object.keys(obj(s.houses)).length || s.steps > 0 ? JSON.stringify({ steps: s.steps, here: s.here, pats: s.pats, house: s.house, houses: s.houses, goals: s.goals }) : null);
+// 侧屋又是上一版不认得的一格，道理同上
+export const WING_KEY = SAVE_KEY + ':wings';
+export const mendWings = (raw, b) => { const e = obj(raw), k = obj(b); return own(e, 'wings') !== undefined || !k.wings || !grown(e, k) ? raw : { ...e, wings: k.wings }; };
+export const wingBackup = (q, s = apart(q)) => (Object.keys(obj(s.wings)).length ? JSON.stringify({ steps: s.steps, here: s.here, pats: s.pats, wings: s.wings }) : null);
 export const WHO_KEY = SAVE_KEY + ':who';
 const me = Math.random().toString(36).slice(2, 10);
 let known = null, wrote = '';
@@ -281,10 +305,10 @@ export const isStale = () => { const w = who(); return w !== null && w !== me &&
 export function writeSave(state) {
   if (isStale()) return 'stale';
   try {
-    const text = JSON.stringify(state);
+    const text = JSON.stringify(tucked(state));
     if (text === wrote && who() === me) return true;
     localStorage.setItem(SAVE_KEY, text); localStorage.setItem(WHO_KEY, me); wrote = text;
-    for (const [key, f] of [[OWN_KEY, backup], [HOUSE_KEY, houseBackup], [TOLD_KEY, retold], [FEEL_KEY, refelt], [TUNE_KEY, tuned]]) try { const b = f(state); if (b) localStorage.setItem(key, b); else localStorage.removeItem(key); } catch {} // 备份存不下，不算没存好；一份存不下，别的照存
+    for (const [key, f] of [[OWN_KEY, backup], [HOUSE_KEY, houseBackup], [TOLD_KEY, retold], [FEEL_KEY, refelt], [TUNE_KEY, tuned], [WING_KEY, wingBackup]]) try { const b = f(state); if (b) localStorage.setItem(key, b); else localStorage.removeItem(key); } catch {} // 备份存不下，不算没存好；一份存不下，别的照存
     return true;
   } catch { return false; }
 }
@@ -294,7 +318,7 @@ export function writeSave(state) {
 export const UNDO_KEY = SAVE_KEY + ':undo';
 export function swapSave(next, kept) {
   if (isStale()) return 'stale';
-  const keys = [SAVE_KEY, OWN_KEY, HOUSE_KEY, TOLD_KEY, FEEL_KEY, TUNE_KEY, WHO_KEY, UNDO_KEY]; let was;
+  const keys = [SAVE_KEY, OWN_KEY, HOUSE_KEY, TOLD_KEY, FEEL_KEY, TUNE_KEY, WING_KEY, WHO_KEY, UNDO_KEY]; let was;
   try { was = keys.map((k) => [k, localStorage.getItem(k)]); localStorage.setItem(UNDO_KEY, kept); if (writeSave(next) === true) return true; } catch {}
   wrote = ''; if (!was) return false;
   try { for (const [k] of was) localStorage.removeItem(k); } catch {} // 先腾出地方，原来那些一定放得回去

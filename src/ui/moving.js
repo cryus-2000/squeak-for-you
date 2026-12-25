@@ -17,7 +17,7 @@ export function createMoving({ ui, sim, canvas, renderer, homes, make, use, busy
   // 堵着上楼的路、只好收起来的：进木箱，说一声
   function tidy(h) {
     if (!h.stowed?.length || looking) return; const L = h.stowed; h.stowed = []; sim.setLayout(h.key, h.layout()); for (const q of L) sim.store(q.key, h.key, q.s);
-    ui.note(`有 ${L.length} 件家具挡着上楼的路，先收进木箱了。`);
+    ui.note(`有 ${L.length} 件家具挡着${h.lvs > h.plan.base ? '门口' : '上楼'}的路，先收进木箱了。`);
   }
   // 停下眼前的，搭新的。搭不成就当没换过。饿不饿、困不困跟着老鼠走；它们各自待在哪层，新家自己安排
   function build(type, ctx) {

@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { add, box, cyl, materials, tube } from './furniture.js';
 import { Leaves, can, coat, flowerBox, pot, varnish, vine } from './green-props.js';
 import { dyed } from './looks.js';
-import { BACK, OUT, WALL as T, X, arch, ridgeOf, springOf } from './plans/green.js';
+import { BACK, OUT, WALL as T, WING, X, arch, ridgeOf, springOf } from './plans/green.js';
 import { setting, weld } from './stage.js';
 import { canvas, gingham, reseed, rnd } from './textures.js';
 
@@ -16,7 +16,7 @@ const same = (o) => ({ wide: o, tall: o }), ANCHORS = {
   shelf: { wide: { x: -9.7, y: -0.5, z: 3.4, a: 0.5, k: 0.9 }, tall: { x: -0.5, y: -0.5, z: 7.3, a: 0.16, k: 0.86 } }, wall: null,
   parcel: same({ x: 6.5, y: -0.5, z: 6, a: PI, k: 1 }), scale: { wide: { x: 0.6, y: -0.5, z: 7, a: 0.1, k: 1 }, tall: { x: 2.4, y: -0.5, z: 7.3, a: -0.1, k: 0.9 } },
 };
-const LIFT = 3.6, ZB = BACK - T / 2, ZF = 4.83, SIDE = X + T / 2, MID = 0.98; // MID：拱顶盖到这儿，再往前只剩门脸那一道拱
+const LIFT = 3.6, ZB = BACK - T / 2, ZF = 4.83, SIDE = X + T / 2, MID = 0.98, GATE = [WING.door - WING.half - 0.1, WING.door + WING.half + 0.1]; // GATE：右墙上通小花房的门洞。MID：拱顶盖到这儿，再往前只剩门脸那一道拱
 
 export function createGreen(scene, room, { plan: P, lite = false } = {}) {
   const LV = P.floors.map((f) => ({ ...f, poly: f.area.poly })), RAMPS = P.links.map((l) => ({ ...l.ramp, w: l.w })), SLAB = P.slab, MOST = LV.length, POSTS = P.zones.filter((z) => z.key === 'post').map(({ lv, rect: [a, b, c, d] }) => [lv, (a + b) / 2, (c + d) / 2]);
@@ -33,7 +33,9 @@ export function createGreen(scene, room, { plan: P, lite = false } = {}) {
 
   const stage = setting(room); root.add(stage);
   // 桌上：浇水壶、几只空盆、一盆矮的
+  let sided = false; // 右边接着小花房：右墙开门，桌上这几样挪到短廊两边
   const props = (g, L) => {
+    if (sided) { can(g, 8.75, -0.5, 3.05, 1, -1.15); for (const [x, z, y, r] of [[8.35, -1.55, -0.5, 0.38], [8.37, -1.57, -0.32, 0.37], [9.05, -2.1, -0.5, 0.33]]) pot(g, x, y, z, r, 0.52, M.coral, M.coral); return; }
     can(g, 10.2, -0.5, 0.6, 1.25, 0.5);
     pot(g, 9.7, -0.5, -3.2, 0.78, 1.3, M.coral); cyl(g, 1.0, 0.92, 0.1, M.ceramic, 9.7, -0.45, -3.2); for (let i = 0; i < 46; i++) { const a = i * 2.4, r = Math.sqrt(i / 46); L.leaf(9.7 + sin(a) * 0.3 * r, 0.7 + 0.5 * (1 - r), -3.2 + cos(a) * 0.3 * r, a, 0.25 + 1.0 * r, 0.85 + 0.35 * rnd() - 0.2 * r, 0.8); }
     for (let i = 0; i < 9; i++) { const a = i * 2.4 + 0.4, r = 0.25 + 0.45 * rnd(); L.flower(9.7 + sin(a) * r, 1.75 + 0.45 * rnd() - r * 0.4, -3.2 + cos(a) * r, 0.3 + (rnd() - 0.5) * 0.8, 0.5, 0.2, ['#e79a86', '#fff4e4', '#f3c9b8'][i % 3]); }
@@ -87,7 +89,7 @@ export function createGreen(scene, room, { plan: P, lite = false } = {}) {
     box(g, 2 * SIDE, skirt, 0.18, white, 0, y0 + skirt / 2, ZB); box(g, 2 * SIDE, 0.08, 0.2, white, 0, y0 + skirt, ZB + 0.02); sheet(g, 2 * SIDE, h - skirt, FAR, 0, y0 + skirt + (h - skirt) / 2, ZB);
     for (const x of [-4.55, -1.52, 1.52, 4.55]) box(g, 0.09, h, 0.09, white, x, m, ZB);
     for (const s of [-1, 1]) { for (const z of [ZB, MID]) box(g, 0.2, h, 0.2, white, s * SIDE, m, z); box(g, 0.09, h, 0.09, white, s * SIDE, m, -1.9); if (last) box(g, 0.2, 0.18, MID - ZB, white, s * SIDE, y1 - 0.06, (MID + ZB) / 2); }
-    box(g, 0.18, skirt, MID - ZB, white, -SIDE, y0 + skirt / 2, (MID + ZB) / 2); box(g, 0.2, 0.08, MID - ZB, white, -SIDE + 0.02, y0 + skirt, (MID + ZB) / 2); sheet(g, MID - ZB, h - skirt, FAR, -SIDE, y0 + skirt + (h - skirt) / 2, (MID + ZB) / 2, PI / 2); sheet(g, MID - ZB, h, NEAR, SIDE, m, (MID + ZB) / 2, PI / 2);
+    box(g, 0.18, skirt, MID - ZB, white, -SIDE, y0 + skirt / 2, (MID + ZB) / 2); box(g, 0.2, 0.08, MID - ZB, white, -SIDE + 0.02, y0 + skirt, (MID + ZB) / 2); sheet(g, MID - ZB, h - skirt, FAR, -SIDE, y0 + skirt + (h - skirt) / 2, (MID + ZB) / 2, PI / 2); if (sided && !y0) { const [a, b] = GATE, t = 1.95; sheet(g, a - ZB, h, NEAR, SIDE, m, (a + ZB) / 2, PI / 2); sheet(g, MID - b, h, NEAR, SIDE, m, (MID + b) / 2, PI / 2); sheet(g, b - a, h - t, NEAR, SIDE, (y1 + t) / 2, (a + b) / 2, PI / 2); } else sheet(g, MID - ZB, h, NEAR, SIDE, m, (MID + ZB) / 2, PI / 2);
     if (last) box(g, 2 * SIDE, 0.16, 0.16, white, 0, y1 - 0.06, ZB);
   };
 
@@ -100,10 +102,10 @@ export function createGreen(scene, room, { plan: P, lite = false } = {}) {
     // 前面和两侧前半截：矮框加一片透明板。正前方没有横木，只有底下一道矮木边；两侧的横木细一点
     const low = (x0, z0, x1, z1, bar, up = 1.1) => { const l = hypot(x1 - x0, z1 - z0), ry = atan2(x1 - x0, z1 - z0), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; box(g, T, 0.24, l, white, cx, 0, cz, [0, ry, 0]); if (bar) box(g, bar * 1.4, bar, l, white, cx, up, cz, [0, ry, 0]); const q = new PlaneGeometry(l - 0.1, up - 0.11); film(add(g, q, glass, cx, up / 2 + 0.07, cz, [0, ry - PI / 2, 0]), NEAR); };
     low(-SIDE, ZF, SIDE, ZF); for (const s of [-1, 1]) low(s * SIDE, MID, s * SIDE, ZF, 0.06, 0.6); // 前半截矮一点：转到侧面看，横木不挡靠边那只的脸
-    low(SIDE, ZB, SIDE, MID, 0.06);
+    if (sided) { low(SIDE, ZB, SIDE, GATE[0], 0.06); low(SIDE, GATE[1], SIDE, MID, 0.06); } else low(SIDE, ZB, SIDE, MID, 0.06);
     for (const s of [-1, 1]) { box(g, 0.2, 1.3, 0.2, white, s * SIDE, 0.53, ZF); const b = add(g, new SphereGeometry(0.13, 16, 12), white, s * SIDE, 1.29, ZF); b.scale.y = 0.9; }
     // 花箱靠在外头的台沿上，左边一只长的，右边一只短的，中间让出来看里面
-    flowerBox(g, P, honey, -5.55, -0.5, 5.5, 3.6, { h: 0.5, d: 0.6, tall: 0.42 }); flowerBox(g, P, honey, 3.3, -0.5, 5.5, 2.6, { h: 0.5, d: 0.6, tall: 0.4 });
+    flowerBox(g, P, honey, -5.55, -0.5, 5.5, 3.6, { h: 0.5, d: 0.6, tall: 0.42 }); flowerBox(g, P, honey, 3.7, -0.5, 5.5, 2.6, { h: 0.5, d: 0.6, tall: 0.4 });
     // 藤：从左后角的盆里爬上来，绕着柱子
     pot(g, -7.0, -0.012, -4.25, 0.42, 0.62, M.coral); const up = n > 1 ? 3.3 : h - 0.1; vine(g, P, string, [[-7.05, 0.5, -4.35], [-7.3, 1.2, -4.6], [-7.32, up * 0.6, -4.55], [-7.35, up, -4.6]], { step: 0.1, out: [0.6, 0, 0.8], size: 0.24, bloom: 0.18 });
     props(g, P); if (n > 1) { ramp(g, RAMPS[0], 0); under(g); doormat(g); }
@@ -168,17 +170,19 @@ export function createGreen(scene, room, { plan: P, lite = false } = {}) {
     one((g) => ground(g, k > 1 ? LV[1].y : S), 0); if (k > 1) one((g) => gallery(g, S - LV[1].y), LV[1].y); if (k > 2) one(loft, LV[2].y); parts.push({ g: tidy(roof()), base: S, y: 0 }); for (const p of parts) { root.add(p.g); p.g.position.y = p.base; }
   };
   const sunlight = () => {
-    const { sun, branch } = room, c = sun.shadow.camera, dir = new Vector3(-5.4, 9.2, 9.4).normalize(), top = ridgeOf(n), Q = n > 1 ? 11.4 : 10;
-    sun.target.position.set(0.4, top * 0.38, 0); sun.position.copy(sun.target.position).addScaledVector(dir, 24); Object.assign(c, { left: -Q, right: Q, top: Q * 0.95, bottom: -Q * 0.95, near: 1, far: 48 }); branch.position.copy(sun.target.position).addScaledVector(dir, 17).add(new Vector3(-3.5, 1.5, 0)); branch.scale.setScalar(1.3); scene.fog ||= new Fog(0x8a6442, 60, 140); c.updateProjectionMatrix();
+    const { sun, branch } = room, c = sun.shadow.camera, dir = new Vector3(-5.4, 9.2, 9.4).normalize(), top = ridgeOf(n), Q = sided ? 14.4 : n > 1 ? 11.4 : 10;
+    sun.target.position.set(sided ? 3.4 : 0.4, top * 0.38, 0); sun.position.copy(sun.target.position).addScaledVector(dir, 24); Object.assign(c, { left: -Q, right: Q, top: Q * 0.95, bottom: -Q * 0.95, near: 1, far: 48 }); branch.position.copy(sun.target.position).addScaledVector(dir, 17).add(new Vector3(-3.5, 1.5, 0)); branch.scale.setScalar(1.3); scene.fog ||= new Fog(0x8a6442, 60, 140); c.updateProjectionMatrix();
   };
   const out = (t) => 1 - (1 - t) ** 3, inn = (t) => t * t, both = (t) => t * t * (3 - 2 * t);
   const move = (p, y, dur, wait = 0, ease = both, end) => { p.g.visible = true; p.m = { a: p.y, b: y, t: -wait, dur, ease, end }; };
   const finish = () => { for (let k = 0; k < 40 && (plan.length || parts.some((p) => p.m) || lit !== glowTo); k++) api.update(0, 0.5, dusk); };
   const day = new Color('#cdb48c'), night = new Color('#2a1c13'), pday = new Color(0xeaf6f2), pnight = new Color(0x5a6a78);
   // 储物架、新纸箱、秤摆哪儿：wide 横屏，tall 竖屏。a 朝向，k 大小。没有墙，木架挂不上
-  const anchors = (k) => (k > 1 ? ANCHORS : { ...ANCHORS, shelf: { ...ANCHORS.shelf, tall: { ...ANCHORS.shelf.tall, x: 0.35 } } }); // 只有一层的时候手机上凑得近，往里让一点，不出画
+  const anchors = (k) => (k > 1 ? ANCHORS : { ...ANCHORS, shelf: { ...ANCHORS.shelf, tall: { ...ANCHORS.shelf.tall, x: -0.2, k: 0.8 } } }); // 只有一层的时候手机上凑得近，往里让一点，不出画；再小一号，旁边留得下小木梯
 
   const api = {
+    glim: lights, kit: { M, white, honey, string, tile, paper, bulb, glass, film, tidy, FAR, NEAR, dress: () => dress }, // 给侧屋用的灯和料
+    side(on) { if (on === sided) return; sided = on; if (!n) return; if (api.busy) finish(); const l = lit, was = shown; make(n); lit = glowTo = l; wire(true); shown = null; if (was !== null) api.show(was, true); },
     root, lift: LIFT, get n() { return n; }, get parts() { return parts; }, get busy() { return plan.length > 0 || parts.some((p) => p.m); },
     build(k, how = {}) {
       if (api.busy) finish(); k = clamp(k, 1, MOST); shown = null; const was = n || k; if (k === n) return 0;
@@ -188,7 +192,7 @@ export function createGreen(scene, room, { plan: P, lite = false } = {}) {
       return 0.46 + 0.45 * max(0, k - was) + 0.95 + 0.7;
     },
     skip: finish, prime(compile) { compile(); return false; },
-    mount: () => ({ n, parts: parts.map((p) => p.g), string: room.wire || string, hang: n > 1 ? [[1, -7.2, n > 2 ? -2.8 : 2.8, 2.55, n > 2 ? 2 : 4]] : [], extra() {}, lights: hangLights, bulbsAt, ripple() { lit = 0; glowTo = 1; } }),
+    mount: () => ({ n, sided, parts: parts.map((p) => p.g), string: room.wire || string, hang: n > 1 ? [[1, -7.2, n > 2 ? -2.8 : 2.8, 2.55, n > 2 ? 2 : 4]] : [], extra() {}, lights: hangLights, bulbsAt, ripple() { lit = 0; glowTo = 1; } }),
     anchors, ground: { height: () => 0.02, litter: 'paper', tray: false },
     get bulbs() { return bulbs; }, get lit() { return lit; }, get lamps() { return spots.flatMap((q, i) => (q ? [[q[0], q[1] + 0.36 + (parts[i + 1]?.y || 0), q[2] - 0.3]] : [])); },
     show(l = null, still) {

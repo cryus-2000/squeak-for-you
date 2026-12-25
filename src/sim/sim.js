@@ -55,7 +55,7 @@ const ON = { treatsolo: 'treat', nestplay: 'nest' };
 
 // 日记：每种事一天最多写几条。吃喝睡天天有，少写；难得的多写
 const PER_KIND = { hungry: 1, eat: 1, drink: 1, sleep: 1, wake: 1, greet: 1, chew: 1, tunnel: 1, scale: 1, wave: 1, peek: 1, stand: 1 };
-const WEIGHTY = { eat: 0.3, drink: 0.25, wake: 0.3, greet: 0.35, sleep: 0.4, tunnel: 0.4, chew: 0.5, dig: 0.6, hide: 0.6, cool: 0.6, cross: 0.6, forage: 0.6, smell: 0.4, lounge: 0.5, petted: 0.7, carry: 0.6 };
+const WEIGHTY = { eat: 0.3, drink: 0.25, wake: 0.3, greet: 0.35, sleep: 0.4, tunnel: 0.4, chew: 0.5, dig: 0.6, hide: 0.6, cool: 0.6, cross: 0.6, forage: 0.6, smell: 0.4, lounge: 0.5, bask: 0.6, petted: 0.7, carry: 0.6 };
 // 小知识翻开了要提一声：手停下来多久以后，离上一回提多久
 const HUSH = 6000, SPACE = 240e3;
 
@@ -86,37 +86,40 @@ export function createSim({ save, now = () => Date.now(), random = Math.random, 
   // 住的不是木屋，层数、每层送什么都问那座房子的平面（plan）；den 是它自己那份布置，见 sim/houses.js
   const wood = () => s.house === 'wood', plan = () => planOf(s.house), den = () => denOf(s), laid = (key) => (key === 'rats' ? den().layout : s.layouts[key]) ?? null;
   const strewn = (home) => home !== 'rats' || !!plan().bed; // 这个家的地上铺不铺垫料：花房是石子路，露营车是草地和地板
-  const room = () => (wood() ? openFloors : plan().openFloors)(residents('rats').length), open = () => (wood() ? min(room(), max(s.floors.seen, s.goals.ok)) : room()), built = () => min(open(), den().floors.seen), shown = () => min(built(), den().floors.want || plan().most);
+  // 侧屋排在楼后头，不看住了几只：楼搭满了，自己那几样凑齐、点过开工才有（见 goals.js、wings.js）
+  const aside = (type, n, seen) => { const w = planOf(type).wing; return w !== null && n >= w && (seen > w || !!s.wings[type]?.ok) ? w + 1 : n; };
+  const room = () => (wood() ? openFloors : plan().openFloors)(residents('rats').length), open = () => aside(s.house, wood() ? min(room(), max(s.floors.seen, s.goals.ok)) : room(), den().floors.seen), built = () => min(open(), den().floors.seen), shown = () => min(built(), den().floors.want || plan().most);
   const upTo = (key, n) => laid(key)?.filter((p) => (p.lv || 0) < n) ?? null, stowed = () => den().layout?.filter((p) => (p.lv || 0) >= shown()) || [];
   // 收在楼上的不算数：舒适度、睡位、小事都只看搭着的几层
   const keysIn = (key) => (homeOf(key).solo ? laid(key) : upTo(key, shown()))?.map((p) => p.key) || DEFAULT_KEYS[homeOf(key).solo ? 'hamster' : 'rats'];
   const extra = (key) => (key === 'rats' ? builtIn(s.house, shown()) : []), bedsIn = (key) => keysIn(key).reduce((n, k) => n + FURNITURE[k].sleep, 0) + extra(key).reduce((n, q) => n + q.sleep, 0); // 房子自带的窝也算
   const countIn = (key, what) => keysIn(key).filter((k) => k === what).length;
   // 买的时候连收着的一起数，免得搭回来放不下
-  const countAll = (key, what) => countIn(key, what) + (key === 'rats' ? stowed().filter((p) => p.key === what).length : 0), limit = (g, h) => most(g, h.solo, wood() || h.solo ? built() : plan().stageAt(built()) + 1);
+  const countAll = (key, what) => countIn(key, what) + (key === 'rats' ? stowed().filter((p) => p.key === what).length : 0), limit = (g, h) => most(g, h.solo, wood() || h.solo ? min(built(), plan().base) : min(plan().stageAt(built()) + 1, plan().stages.filter((q) => !q.wing).length)); // 侧屋不多给名额：上一版页面读回去也不会嫌多
   // 新的一层搭好了：每层的东西只送一回，之后都是玩家自己的
   function raise() {
     if (!wood()) return raiseHere(); const to = open(), was = s.floors.seen, before = shown(); if (to <= was) return null;
     const list = (s.layouts.rats || GROUND).map((p) => ({ ...p })), kit = [];
-    for (let lv = was; lv < to; lv++) if (!list.some((p) => p.lv === lv)) for (const p of KITS[lv]) if (list.filter((q) => q.key === p.key).length < most(FURNITURE[p.key], false, to)) { list.push({ ...p }); kit.push({ ...p }); }
+    for (let lv = was; lv < to; lv++) if (!list.some((p) => p.lv === lv)) for (const p of KITS[lv]) if (list.filter((q) => q.key === p.key).length < most(FURNITURE[p.key], false, min(to, plan().base))) { list.push({ ...p }); kit.push({ ...p }); }
     s.layouts.rats = list; s.floors.seen = to;
-    for (let lv = was; lv < to; lv++) write({ id: `new:floor${lv}`, text: FLOOR_DIARY[lv], pets: [residents('rats')[0]] }, 'must');
+    for (let lv = was; lv < to; lv++) write({ id: `new:floor${lv}`, text: lv === plan().wing ? sideSay().diary : FLOOR_DIARY[lv], pets: [residents('rats')[0]] }, 'must');
     fillTasks(); change(); const quiet = shown() === before;
-    return { from: was, to, shown: shown(), quiet, kit, text: quiet ? FLOORS.quiet : to - was > 1 ? FLOORS.both : to > 2 ? FLOORS.three : FLOORS.two };
+    return { from: was, to, shown: shown(), quiet, kit, text: to > plan().base ? sideSay()[quiet ? 'quiet' : 'built'] : quiet ? FLOORS.quiet : to - was > 1 ? FLOORS.both : to > 2 ? FLOORS.three : FLOORS.two };
   }
   // 别的房子：名字从平面来，一步可能多出两块地面
+  const sideSay = () => plan().floors[plan().wing].words;
   function raiseHere() {
     const P = plan(), d = den(), to = open(), was = d.floors.seen, before = shown(); if (to <= was) return null;
     const list = gifts(s.house, d.layout || [], P.stageAt(was), P.stageAt(to)), kit = list.slice((d.layout || []).length), names = P.floors.slice(was, to).map((f) => f.name).join('和'); d.layout = list; d.floors.seen = to;
-    write({ id: `new:${s.house}${to}`, text: `${P.name}的${names}也收拾好了，能上去了。`, pets: [residents('rats')[0]] }, 'must');
-    fillTasks(); change(); const quiet = shown() === before; return { from: was, to, shown: shown(), quiet, kit, text: quiet ? `${names}也备好了，想搭的时候去“布置”里搭起来。` : `${names}也收拾好了，我们上去看看吧。` };
+    write({ id: `new:${s.house}${to}`, text: to > P.base && was >= P.base ? sideSay().diary : `${P.name}的${names}也收拾好了，能上去了。`, pets: [residents('rats')[0]] }, 'must');
+    fillTasks(); change(); const quiet = shown() === before; return { from: was, to, shown: shown(), quiet, kit, text: to > P.base && was >= P.base ? sideSay()[quiet ? 'quiet' : 'built'] : quiet ? `${names}也备好了，想搭的时候去“布置”里搭起来。` : `${names}也收拾好了，我们上去看看吧。` };
   }
   // —— 换房子 ——  不要瓜子。木屋搭好三层以后随时能换，换过的一直能换；每座各记各的布置，搬走了也不丢
-  const movable = () => s.floors.seen >= KITS.length || TYPES.some((t) => s.houses[t]);
-  const houses = () => TYPES.map((type) => { const P = planOf(type), here = s.house === type, been = type === 'wood' || !!s.houses[type]; return { type, name: P.name, floors: P.floors.map((f) => f.name), text: ABOUT[type], state: here ? '住着' : been ? '住过' : '没住过', here, been, ok: movable() }; });
+  const movable = () => s.floors.seen >= planOf('wood').base || TYPES.some((t) => s.houses[t]);
+  const houses = () => TYPES.map((type) => { const P = planOf(type), here = s.house === type, been = type === 'wood' || !!s.houses[type]; return { type, name: P.name, floors: P.floors.slice(0, P.base).map((f) => f.name), text: ABOUT[type], state: here ? '住着' : been ? '住过' : '没住过', here, been, ok: movable() }; });
   // 只看一眼：给界面搭一座来看，什么都不记。layout、look 都是抄出来的，改了也不算
   function peekHouse(type) {
-    if (!isType(type)) return null; const P = planOf(type), n = residents('rats').length, d = JSON.parse(JSON.stringify(type === 'wood' ? { layout: s.layouts.rats, floors: s.floors, look: s.look.rats } : s.houses[type] || firstTime(type, n))), up = min(P.openFloors(n), d.floors.seen, d.floors.want || P.most);
+    if (!isType(type)) return null; const P = planOf(type), n = residents('rats').length, d = JSON.parse(JSON.stringify(type === 'wood' ? { layout: s.layouts.rats, floors: s.floors, look: s.look.rats } : s.houses[type] || firstTime(type, n))), up = min(aside(type, P.openFloors(n), d.floors.seen), d.floors.seen, d.floors.want || P.most);
     return { type, floors: up, layout: d.layout?.filter((p) => (p.lv || 0) < up) ?? null, look: styling.fullLook(d.look) };
   }
   // 搬过去；搬回来也是它。bring：把这座里花钱买的收进柜子带走。调之前界面先把窝里的布置存好
@@ -128,9 +131,11 @@ export function createSim({ save, now = () => Date.now(), random = Math.random, 
   }
   // 想搭几层。收起来的家具原样留着，搭回来还在老地方
   function fold(n) {
-    if (!Number.isInteger(n) || n < 1 || n > plan().most) return false; n = plan().snap(n);
+    if (!Number.isInteger(n) || n < 1 || n > max(plan().base, built())) return false; n = plan().snap(n);
     den().floors.want = n >= built() ? 0 : n; fillTasks(); change(); return true;
   }
+  // 都搭回来。侧屋没搭的时候也算数：界面数的层数里有它，这里只认搭好了的
+  const unfold = () => fold(max(plan().base, built()));
   // 出厂的摆法：一楼那套，加上搭好的几层里白送的和还在手里的。买得着的从柜子里拿，来回重摆也不会多出来
   function factory() {
     if (!wood()) return afresh(s, s.house, plan().stageAt(built())); if (built() < 2) return null;
@@ -333,7 +338,7 @@ export function createSim({ save, now = () => Date.now(), random = Math.random, 
     if (!sure) {
       // 越写越稀：短短来一趟能有几条，待一晚上也不至于十分钟写满
       if (t - lastLine < min(n * 30, 270) * 1000 && t >= lastLine) return;
-      if (random() > (WEIGHTY[kind] ?? 1)) return;
+      if (random() > (WEIGHTY[kind.split('.')[0]] ?? 1)) return;
       if (mine.filter((q) => q.id.split(':')[0] === kind).length >= (PER_KIND[kind] || 2)) return;
       if (mine.filter((q) => q.pets[0] === i).length >= 3) return;
     }
@@ -525,12 +530,12 @@ export function createSim({ save, now = () => Date.now(), random = Math.random, 
         if (b === undefined || PETS[i].hamster) return null;
         for (const j of all) count(j, 'huddle'); progress(kind, { pet: i, home }); jot(kind, i, { all, b }); break;
       case 'lookout': case 'hammock': count(i, 'climb'); // 接着往下
-      case 'eat': case 'drink': case 'wheel': case 'sleep': case 'wake': case 'dig': case 'hoard': case 'nest': case 'peas': case 'bath': case 'hide': case 'tunnel': case 'chew': case 'cool': case 'cross': case 'forage': case 'smell': case 'lounge':
-        count(i, kind); progress(kind, { pet: i, home }); jot(kind, i, { b, where, food }); break;
+      case 'eat': case 'drink': case 'wheel': case 'sleep': case 'wake': case 'dig': case 'hoard': case 'nest': case 'peas': case 'bath': case 'hide': case 'tunnel': case 'chew': case 'cool': case 'cross': case 'forage': case 'smell': case 'lounge': case 'bask':
+        count(i, kind); progress(kind, { pet: i, home }); jot(LINES[`${kind}.${d.item}`] ? `${kind}.${d.item}` : kind, i, { b, where, food }); break; // 侧屋里那几件有自己的说法
       case 'hungry': jot(kind, i); change(); return null; // 碗空着，闻了闻又抬头看你
       case 'stash': if (PETS[i].hamster) return null; count(i, kind); jot(kind, i, { food: food || '零食' }); break; // 大鼠往窝里藏零食
       case 'drive': // 开了一趟小木车；你带过路的算多一点
-        if (PETS[i].hamster) return null; count(i, 'drive'); bondUp(i, 'play', d.led ? 1.6 : 0.6); if (d.led) paw('drive', 'nest'); progress('drive', { pet: i, home }); jot(d.led ? 'led' : 'drive', i, {}, !!d.led && !today().some((q) => q.pets[0] === i && q.id.startsWith('led:'))); warm(i); break; // 你带着开的，每只每天头一趟一定记上
+        if (PETS[i].hamster) return null; count(i, 'drive'); bondUp(i, 'play', d.led ? 1.6 : 0.6); if (d.led) paw('drive', 'nest'); progress('drive', { pet: i, home }); jot(d.led ? 'led' : 'drive', i, { how: d.how }, !!d.led && !today().some((q) => q.pets[0] === i && q.id.startsWith('led:'))); warm(i); break; // 你带着开的，每只每天头一趟一定记上
       case 'selfie': if (PETS[i].hamster || !has(KIND, d.how)) return null; count(i, kind); progress(kind, { pet: i, home }); jot(KIND[d.how], i); break; // 自己按了小相机，拍成什么样写什么样
       case 'sign': out = signed(i, d.sign); if (!out) return null; break; // 招牌动作
       default: return null;
@@ -658,7 +663,7 @@ export function createSim({ save, now = () => Date.now(), random = Math.random, 
   const goals = createGoals({
     next, s, now: clock, random, change: () => change(), notice: (t, m) => onNotice(t, null, null, m), write, name, come, level, arrived, rats: () => residents('rats'), countIn, paw, bondUp, around, wooden: wood, rack: () => plan().rack !== false /* 花房和树屋没有墙挂小木架 */, signs: (i) => signsOf(PETS[i], i).filter((k) => !SIGN_NEEDS[k] || countIn(PETS[i].home, SIGN_NEEDS[k])), today: () => today3(), bond: () => topLevel(), shelf, homes: () => opened().map((h) => ({ key: h.key, name: h.name, solo: !!h.solo, level: homeLevel(h.key), bed: strewn(h.key) })),
     silent: () => abs(clock() - saidAt), playing: () => abs(clock() - rubbedAt) < 60e3, nearly: (i) => { const b = bond(i); return b.level < 5 ? b : null; },
-    floors: () => ({ due: wood() && open() > s.floors.seen, seen: s.floors.seen }), quiet: () => !sitting && s.guide >= 2 && abs(clock() - rubbedAt) > HUSH && abs(clock() - saidAt) > HUSH && abs(clock() - movedIn) > 20e3,
+    floors: () => ({ due: open() > den().floors.seen, seen: den().floors.seen }), side: () => ({ plan: plan(), type: s.house }), quiet: () => !sitting && s.guide >= 2 && abs(clock() - rubbedAt) > HUSH && abs(clock() - saidAt) > HUSH && abs(clock() - movedIn) > 20e3,
   });
   const today3 = () => { settle(); if (fillTasks()) change(); return s.daily.tasks.map((q) => { const d = T[q.kind], need = d.need || 1; return { id: d.cat, kind: q.kind, text: say(q), have: min(need, floor(q.have + 1e-6)), need, done: q.have >= need - 1e-6, taken: q.taken, reward: REWARD[d.cat], home: near(q), pet: q.pet }; }); };
 
@@ -724,7 +729,7 @@ export function createSim({ save, now = () => Date.now(), random = Math.random, 
     // 换房子：houses 列出来（名字、每块地面叫什么、住着 / 住过 / 没住过、能不能换），peekHouse 只看不记，moveTo 搬过去。house 这会儿住哪种，marks 地上留着的那些
     house: () => s.house, houses, peekHouse, moveTo, marks: (key) => (key === 'rats' ? den().marks : s.marks[key]),
     // due：又该加一层了（木屋要点过开工），界面挑个时候放动画、再 raise()；stowed：楼上收着几件
-    floors: () => ({ open: open(), built: built(), shown: shown(), want: den().floors.want, due: open() > den().floors.seen, stowed: stowed().length }), floorNames: () => plan().floors.map((f) => f.name), raise, fold,
+    floors: () => ({ open: open(), built: built(), shown: shown(), want: den().floors.want, due: open() > den().floors.seen, stowed: stowed().length }), floorNames: () => plan().floors.map((f) => f.name), raise, fold, unfold,
     // 图鉴。guide() 是新玩家引导，早就有了，所以这个叫 book()
     book, readPage(key) { const q = has(s.book, key) && s.book[key]; if (!q || q.at > 1) return false; q.at = 2; change(); return true; },
     beds: strewn, tidy: (key) => TIDY[strewn(key) ? 'bed' : 'bare'], // 铺不铺垫料；收拾一回那几句怎么说

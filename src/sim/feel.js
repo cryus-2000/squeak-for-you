@@ -8,7 +8,7 @@ export const KEYS = ['food', 'water', 'energy', 'joy'];
 // 二十分钟从满降到 0.4 就停。自己玩、互相理毛也高兴一点，但到不了满；你陪着的才涨得多
 export const JOY = { rest: 0.4, fall: 0.6 / 1200, alone: 0.7, rub: 0.05, close: 0.03, act: 0.2 };
 const YOURS = { treat: 0.15, toy: 0.3, carry: 0.12, gift: 0.1 };
-const THEIRS = { greet: 0.01, groom: 0.03, play: 0.05, chase: 0.05, huddle: 0.02, wheel: 0.04, bath: 0.04, dig: 0.02, tunnel: 0.02, hide: 0.02, hammock: 0.02, lookout: 0.02, lounge: 0.02, drive: 0.06, selfie: 0.03, peas: 0.03, forage: 0.02, chew: 0.02, cross: 0.02 };
+const THEIRS = { greet: 0.01, groom: 0.03, play: 0.05, chase: 0.05, huddle: 0.02, wheel: 0.04, bath: 0.04, dig: 0.02, tunnel: 0.02, hide: 0.02, hammock: 0.02, lookout: 0.02, lounge: 0.02, bask: 0.03, drive: 0.06, selfie: 0.03, peas: 0.03, forage: 0.02, chew: 0.02, cross: 0.02 };
 export const fade = (joy, dt) => (joy > JOY.rest ? max(JOY.rest, joy - JOY.fall * dt) : joy);
 export const lift = (joy, by) => min(1, joy + by);
 // 窝里发生了一件事：是你陪的，还是它们自己玩的

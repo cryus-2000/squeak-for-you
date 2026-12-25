@@ -80,6 +80,7 @@ export const ICONS = {
   ball: svg('<circle cx="16" cy="16" r="11" fill="#f3cf9b"/><path d="M16 5q-7 11 0 22M16 5q7 11 0 22" fill="#dd8468"/><circle cx="16" cy="5.5" r="1.6" fill="#fff3dc"/>'),
   up: svg('<path d="m9 19 7-7 7 7" stroke-width="2.8"/>'),
   upstairs: svg('<path d="M4 27h6v-6h6v-6h6V9h6"/><path d="m5 13 6-7m-5 0h5v5" stroke="#c9694a"/>'),
+  aside: svg('<path d="M4 28V9l10-5v24M4 28h24V17l-14-3"/><path d="M10 22h12m-4-4 4 4-4 4" stroke="#c9694a"/>'),
   downstairs: svg('<path d="M4 9h6v6h6v6h6v6h6"/><path d="m20 5 6 7m0-5v5h-5" stroke="#c9694a"/>'),
 };
 // 小头像：i 是 PETS 里的那一项，e 是编号。老五只的画法保持原样，后来的各有各的脸

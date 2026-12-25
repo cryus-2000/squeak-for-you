@@ -301,8 +301,9 @@ export class Pantry {
   // 一层：横屏在左前方，竖屏在画面下沿；有楼的：电脑上在房子左边的空桌上，手机上在房子前面
   spot() {
     const H = this.home, [W, D] = H.size, asp = innerWidth / innerHeight, tall = asp < 0.85, low = innerHeight < 500;
-    const A = H.anchor('shelf'); if (A) return [A.x, A.z, A.a, A.k]; if (H.lvs > 1) return tall ? this.corner() : low ? [-5.3, 6.7, 0.3, 1] : this.beside();
-    const k = H.data.solo ? (H.unit < 0.8 ? 0.72 : 0.84) : 1; const q = k * (H.data.solo ? 0.92 : 0.86); return tall ? [W / 2 + 0.24 + 0.85 * q, -D / 2 + 2.75 * k, 1.37, q] : [-W / 2 + 2.1 * k, D / 2 + 1.9 * k, 0.42, k];
+    const S = H.annex?.desk?.shelf; if (S && !tall && !low) return S; // 旁边搭了侧屋，电脑上架子到它自己说的那处去
+    const A = H.anchor('shelf'); if (A) return [A.x, A.z, A.a, A.k]; if (H.lvs > 1) return tall ? this.corner() : low ? [-5.3, 8.7, 0.3, 1] : this.beside();
+    const k = H.data.solo ? (H.unit < 0.8 ? 0.72 : 0.84) : 1; const q = k * (H.data.solo ? 0.92 : 0.86); return tall ? [W / 2 + 0.24 + 0.85 * q, H.mid - D / 2 + 2.75 * k, 1.37, q] : [-W / 2 + 2.1 * k, H.mid + D / 2 + 1.9 * k, 0.42, k];
   }
   // 照平常那个镜头，桌上一点落在画面横着的哪儿
   lens(mode, P) {
@@ -312,14 +313,14 @@ export class Pantry {
   fresh() { const id = [innerWidth, innerHeight, this.home.lvs].join(); if (this.sideOf === id) return false; this.sideOf = id; return true; }
   // 竖屏：房子前面，贴着画面左边，给右下的楼层按钮让地方
   corner() {
-    if (!this.fresh()) return this.side; const w = innerWidth, q = this.lens('window', { t: 96, r: 0, b: 132, l: 0 } /* 上面那枚、下面两行真占的地方，见 homeview.js 的 measure */), three = this.home.lvs > 2, short = three && innerHeight < 700, z = short ? 6.7 : three ? 6.85 : 6.95, k = short ? 0.8 : three ? 0.86 : 0.92; let x = -2.5;
+    if (!this.fresh()) return this.side; const w = innerWidth, q = this.lens('window', { t: 96, r: 0, b: 132, l: 0 } /* 上面那枚、下面两行真占的地方，见 homeview.js 的 measure */), three = this.home.lvs > 2, short = three && innerHeight < 700, z = short ? 8.7 : three ? 8.85 : 8.95, k = short ? 0.8 : three ? 0.86 : 0.92; let x = -2.5;
     while (x > -7 && q.edges(x - 0.1, z, 0.24, k)[0] > w * 0.02) x -= 0.1; return (this.side = [round(x * 100) / 100, z, 0.24, k]);
   }
   // 电脑：房子左边还剩多宽就摆多大；窄得摆不下，就到房子前面去
   beside() {
-    if (!this.fresh()) return this.side; const w = innerWidth, h = innerHeight, q = this.lens('house', { t: h * 0.04, r: w * 0.04, b: h * 0.09, l: w * 0.04 }), wall = q.px(-7.7, -0.5, 4.95), z = 5.2, a = 0.5;
+    if (!this.fresh()) return this.side; const w = innerWidth, h = innerHeight, q = this.lens('house', { t: h * 0.04, r: w * 0.04, b: h * 0.09, l: w * 0.04 }), wall = q.px(-7.7, -0.5, 6.95), z = 6.4, a = 0.5;
     for (const k of [1.12, 1, 0.92, 0.84, 0.76]) for (let x = -9; x > -14; x -= 0.15) { const [l, r] = q.edges(x, z, a, k); if (r > wall - 8) continue; if (l > w * 0.015) return (this.side = [round(x * 100) / 100, z, a, k]); break; } // 右边离墙角留一点，左边别出画面
-    return (this.side = [-4.4, 6.7, 0.34, 0.8]);
+    return (this.side = [-4.4, 8.7, 0.34, 0.8]);
   }
   place(now) {
     const q = this.spot(), key = q.join(); if (key === this.key) return true; if (!now && this.show > 0.01) return false; // 先收起来，再在新地方摆出来

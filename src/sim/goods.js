@@ -54,13 +54,13 @@ export const BEDDING = [
 export const FURNITURE = Object.fromEntries(GOODS.map((g) => [g.key, g]));
 // 没动过布置的家里有什么，和 furniture.js 的 DEFAULTS 一致
 export const DEFAULT_KEYS = {
-  rats: ['house', 'hammock', 'wheel', 'tunnel', 'bowl', 'bottle', 'bed'],
+  rats: ['house', 'hammock', 'wheel', 'tunnel', 'bowl', 'bottle', 'bed', 'bottle'],
   hamster: ['house', 'wheel', 'tunnel', 'bowl', 'bottle', 'sand'],
 };
 // 大鼠家出厂的摆法，和 furniture.js 的 DEFAULTS.rats 一模一样。加了楼层以后要把它和楼上的写在一起
 export const GROUND = [
-  { key: 'house', x: -5.25, z: -2.75, r: 0 }, { key: 'hammock', x: 0, z: -3.25, r: 0 }, { key: 'wheel', x: 4.5, z: -3.5, r: 0 },
-  { key: 'tunnel', x: -1.75, z: 0.75, r: 1 }, { key: 'bowl', x: 3, z: 1.5, r: 0 }, { key: 'bottle', x: 6.75, z: 1.75, r: 3 }, { key: 'bed', x: -5.5, z: 2.75, r: 1 },
+  { key: 'house', x: -5.5, z: -2.75, r: 0 }, { key: 'hammock', x: 0.25, z: -3.25, r: 0 }, { key: 'wheel', x: 5.25, z: -3.5, r: 0 }, { key: 'tunnel', x: -0.5, z: 5.75, r: 1 },
+  { key: 'bowl', x: 2.5, z: 1.75, r: 0 }, { key: 'bottle', x: 6.75, z: 1.25, r: 3 }, { key: 'bed', x: -5.75, z: 5, r: 1 }, { key: 'bottle', x: -6.75, z: 1, r: 1 },
 ];
 export const fits = (g, solo) => !g.only || (g.only === 'hamster') === !!solo;
 // 一个家最多放几个

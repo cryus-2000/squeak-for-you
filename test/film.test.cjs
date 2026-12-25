@@ -18,7 +18,7 @@ function page() {
   const make = (q) => { const e = Object.assign(any(), { querySelectorAll: () => [], querySelector: find, closest: () => null, textContent: '', hidden: true, classList: list(q), append: (t) => { if (q === '#note') { last = t; e.textContent = t; } }, getContext: () => any(), animate: () => ({ cancel() {} }) }); e.children = q === 'cut' ? [] : [0, 1].map(() => ({ style: {}, getContext: () => any(), animate: () => ({ cancel() {} }), querySelector: find })); return e; };
   function find(q) { if (q === 'dialog[open]') return null; if (!seen.has(q)) seen.set(q, make(q)); return seen.get(q); }
   const rats = Object.assign(any(), { key: 'rats', data: { solo: false, name: '鼠鼠家', pets: [0] }, pets: [], live: true, film: () => { let end; const done = new Promise((r) => (end = r)); film = { end }; return { done, skip: () => end({ skipped: true }), release() {} }; } });
-  const home = Object.assign(any(), { home: rats, open(k) { opened.push(k); }, lifting: false });
+  const home = Object.assign(any(), { home: rats, open(k) { opened.push(k); }, near: async () => {}, slide(k, ms, ready) { opened.push(k); ready?.(); return new Promise((r) => setTimeout(r, 1000)); }, lifting: false });
   const store = new Map(), g = {
     document: Object.assign(make(''), { createElement: () => make('div'), hidden: false, documentElement: make('') }), matchMedia: () => ({ matches: false, addEventListener() {} }), addEventListener() {}, innerWidth: 1280, innerHeight: 800, requestAnimationFrame: () => 0, performance: { now: () => now },
     setTimeout: (f, ms = 0) => { timers.push([now + ms, id, f]); return id++; }, clearTimeout: (n) => { timers = timers.filter((t) => t[1] !== n); }, setInterval: () => 0, clearInterval() {}, getComputedStyle: any, hollow: (n) => (n === 'createHomeView' ? () => home : any()),
@@ -27,7 +27,7 @@ function page() {
   const was = Object.keys(g).map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
   for (const k in g) Object.defineProperty(globalThis, k, { value: g[k], configurable: true, writable: true });
   const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); await new Promise((r) => setImmediate(r)); };
-  return { find, make, said, opened, settle, get film() { return film; }, note: () => (find('#note').classList.contains('shown') ? find('#note').textContent : ''), async pass(ms) { const till = now + ms; for (;;) { timers.sort((a, b) => a[0] - b[0]); if (!timers.length || timers[0][0] > till) break; const [t, , f] = timers.shift(); now = Math.max(now, t); f(); await settle(); } now = till; }, leave() { for (const [k, d] of was) d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k]; } };
+  return { find, make, said, opened, home, settle, get film() { return film; }, note: () => (find('#note').classList.contains('shown') ? find('#note').textContent : ''), async pass(ms) { const till = now + ms; for (;;) { timers.sort((a, b) => a[0] - b[0]); if (!timers.length || timers[0][0] > till) break; const [t, , f] = timers.shift(); now = Math.max(now, t); f(); await settle(); } now = till; }, leave() { for (const [k, d] of was) d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k]; } };
 }
 
 (async () => {
@@ -47,6 +47,9 @@ function page() {
     ui.hop('syrian'); assert(ui.moving); hit(ui); await w.settle(); await w.pass(3000);
     assert(!ui.moving, '不能一直当自己还在路上'); assert.deepEqual(w.opened, ['syrian'], '到了，只到一回');
     ui.hop('pearl'); await w.pass(3000); assert.deepEqual(w.opened, ['syrian', 'pearl'], '还能再走');
+  });
+  await run('备隔壁那家的时候出了错：照样换过去，不会卡在路上', async (w, m) => {
+    const ui = await enter(w, m), say = console.error; console.error = () => {}; w.home.near = async () => { throw Error('试一下'); }; w.opened.length = 0; ui.hop('syrian'); await w.settle(); await w.pass(100); console.error = say; assert.deepEqual(w.opened, ['syrian']); assert(!ui.moving);
   });
   await run('片子前没说完的话，放完了从头说，说够时间', async (w, m) => {
     const ui = await enter(w, m); ui.scenes.skip(); await w.settle(); const line = '这一句要看得清楚，别一闪就没了。';

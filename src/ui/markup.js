@@ -58,7 +58,7 @@ export const markup = () => `
 
   <div id="where">
     <div id="place"></div>
-    <nav id="floors" aria-label="看哪层" hidden><button data-lv="all"><b>整栋</b></button>${[...LV, { name: '' }].map((l, i) => `<button data-lv="${i}"><b>${l.name}</b><small></small></button>`).reverse().join('')}<button id="fold" hidden></button></nav>
+    <nav id="floors" aria-label="看哪层" hidden><button data-lv="all"><b>整栋</b></button>${[...LV, { name: '' }, { name: '' }].map((l, i) => `<button data-lv="${i}"><b>${l.name}</b><small></small></button>`).reverse().join('')}<button id="fold" hidden></button></nav>
     <section id="card" class="paper" aria-label="这只鼠鼠" hidden></section>
     <nav class="row12" aria-label="选一只鼠鼠"><div class="pets">${petRow()}</div>${slot}</nav>
   </div>

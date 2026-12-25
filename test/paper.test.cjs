@@ -69,7 +69,7 @@ const TOP = { house: 0.62, bed: 1.4, pocket: 0.55, mushroom: 0.7, teapot: 0.7 },
     const M = await X, h = nest(M); let seen = 0, low = 0, all = 0, body = 0;
     for (let i = 0; i < 5400 && seen < 700; i++) {
       if (i % 200 === 0) { const p = h.pets.find((q) => q.free && !q.prop); if (p) { h.dropPaper(p.c.x + 1, p.c.z, p.lv); p.interrupt(p.paper(), 'paper'); } }
-      h.frame(1 / 60); for (const p of h.pets) if (p.prop?.userData.sway) { seen++; const t = world(M, p.prop), m = p.rig.mouthPoint(new M.T.Vector3()); let near = 9; for (let q = 0; q < t.length; q += 3) { all++; near = Math.min(near, Math.hypot(t[q] - m.x, t[q + 1] - m.y, t[q + 2] - m.z)); if (!p.link && !p.inside && !p.slot && t[q + 1] < h.yOf(p.lv)) low++; if (Math.hypot(t[q] - m.x, t[q + 1] - m.y, t[q + 2] - m.z) > 0.2 * p.k && M.depth(p.rig, t[q], t[q + 1], t[q + 2]) > 0.02) body++; assert.ok(Number.isFinite(t[q + 1])); } assert.ok(near < 0.2 * p.k, '离了嘴 ' + near); }
+      h.frame(1 / 60); for (const p of h.pets) if (p.prop?.userData.sway) { seen++; const t = world(M, p.prop), m = p.rig.mouthPoint(new M.T.Vector3()); let near = 9; for (let q = 0; q < t.length; q += 3) { all++; near = Math.min(near, Math.hypot(t[q] - m.x, t[q + 1] - m.y, t[q + 2] - m.z)); if (!p.link && !p.inside && !p.slot && t[q + 1] < (p.lv ? h.yOf(p.lv) : h.earth(t[q], t[q + 2]))) low++; /* 垫料有高有低：低处比零还低一点，照真的地面量 */ if (Math.hypot(t[q] - m.x, t[q + 1] - m.y, t[q + 2] - m.z) > 0.2 * p.k && M.depth(p.rig, t[q], t[q + 1], t[q + 2]) > 0.02) body++; assert.ok(Number.isFinite(t[q + 1])); } assert.ok(near < 0.2 * p.k, '离了嘴 ' + near); }
     }
     assert.ok(seen > 200, '只叼着走了 ' + seen); assert.equal(low, 0); assert.ok(body / all < 0.002, '穿过身子 ' + body); return seen + ' 帧';
   },

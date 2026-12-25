@@ -276,7 +276,7 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
         ${backup.html()}
         <details><summary>怎么玩</summary><div class="howto">
           <p><b>摸</b>按住一只来回划。想抱过来慢慢摸，点右下角的“摸摸”，或者双击任意一只。</p><p><b>托起来</b>按住一只不动，等小圈画满，它就进了小布兜。拖到亮着的家具那儿松手，它自己会去用；放在空地上，它就接着玩。</p><p><b>叫过来</b>点一下某一只，底下就能叫它过来。点“它那页”，能看它的脾气、喜好，还有跟你熟不熟。</p><p><b>看</b>空地上拖着转，两指捏合或滚轮拉近，两指一起拖或右键拖着平移。</p>
-          ${sim.floors().built > 1 ? '<p><b>楼层</b>点下面的楼层按钮看哪一层，再点一下看回整栋。在“布置”里，把家具拖到楼层按钮上就能搬上搬下，也能收起一层。</p>' : ''}${sim.adoption() || save.own.length ? '<p><b>再接一只</b>点下面那个家的名字，里头有只小纸箱。自己挑花色、耳朵、毛和脾气，给它取个名字，最多接三只。名字在图鉴里能改。</p>' : ''}<p><b>照看</b>点粮碗添粮，点水壶换水。也可以点“照看”，换垫料也在那儿。</p><p><b>小木车</b>点桌上那辆车，或者在“一起玩”里点“小车”，叫一只大鼠来开。它上了车，按住桌面就能给它带路。</p><p><b>小相机</b>夹在围板上，大鼠想拍了会自己去按。照片在“回忆”的相册里，喜欢的可以用小别针别上，也能存下来。</p><p><b>图鉴</b>在“回忆”里，日记也在。看见它们做了什么，对应的一页就会翻开。桌上要是摆着本子、盒子和小篮子，点它们也行。</p><p><b>新来的</b>摸摸、添粮、陪着玩，都会让下一位早点到。门口的小纸箱动了，点一下打开。</p>${touchy ? '' : `<p><b>键盘</b>W A S D 挪着看，按住 Shift 快一点，Q、E 和方向键转，加减号缩放，0 回正，方括号键换一只，${sim.floors().built > 1 ? `${Array.from({ length: sim.floors().built }, (_, i) => i + 1).join('、')} 看哪一层，` : ''}空格摸，回车抱到跟前，Z X C V 是下面那几格，H 去谁家，T 今天的小事，Esc 放下手里的东西。布置时选中一件，W A S D 或方向键挪它，R 转一转。抱到跟前以后，A、D 转着看它。</p>`}<button data-k="guide">再看一遍引导</button></div></details>
+          ${sim.floors().built > 1 ? '<p><b>楼层</b>点下面的楼层按钮看哪一层，再点一下看回整栋。在“布置”里，把家具拖到楼层按钮上就能搬上搬下，也能收起一层。</p>' : ''}${sim.adoption() || save.own.length ? '<p><b>再接一只</b>点下面那个家的名字，里头有只小纸箱。自己挑花色、耳朵、毛和脾气，给它取个名字，最多接三只。名字在图鉴里能改。</p>' : ''}<p><b>照看</b>点粮碗添粮，点水壶换水。也可以点“照看”，换垫料也在那儿。</p><p><b>小木车</b>点桌上那辆车，或者在“一起玩”里点“小车”，叫一只大鼠来开。点一下桌面，它自己开过去；按住桌面，它跟着你走。</p><p><b>小相机</b>夹在围板上，大鼠想拍了会自己去按。照片在“回忆”的相册里，喜欢的可以用小别针别上，也能存下来。</p><p><b>图鉴</b>在“回忆”里，日记也在。看见它们做了什么，对应的一页就会翻开。桌上要是摆着本子、盒子和小篮子，点它们也行。</p><p><b>新来的</b>摸摸、添粮、陪着玩，都会让下一位早点到。门口的小纸箱动了，点一下打开。</p>${touchy ? '' : `<p><b>键盘</b>W A S D 挪着看，按住 Shift 快一点，Q、E 和方向键转，加减号缩放，0 回正，方括号键换一只，${sim.floors().built > 1 ? `${Array.from({ length: sim.floors().built }, (_, i) => i + 1).join('、')} 看哪一层，` : ''}空格摸，回车抱到跟前，Z X C V 是下面那几格，H 去谁家，T 今天的小事，Esc 放下手里的东西。布置时选中一件，W A S D 或方向键挪它，R 转一转。抱到跟前以后，A、D 转着看它。</p>`}<button data-k="guide">再看一遍引导</button></div></details>
         <details><summary>声音是哪儿来的</summary><div class="credits"><p>叫声和响动全是真实录音，裁短、调过响度。</p>
           <p>小窝的曲子有三首，白天、夜里和开小木车时各放一首，都是用 <a href="https://suno.com/" target="_blank" rel="noopener">Suno</a> 做的，也就是人写要求、AI 生成的音乐：Sunny Nest Afternoon、Hushed Little Lullaby、Tiny Wooden Car。</p>
           <p>“<a href="https://freesound.org/people/Sabacky/sounds/824747/" target="_blank" rel="noopener">Wood Shavings Crackling and Handling</a>”，Sabacky，<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>：钻垫料、刨垫料、倒粮、扯纸巾。有裁切。</p>
@@ -350,9 +350,14 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
   }
   // 去另一个家。四个家照顺序摆在一张长桌上，往那边挪过去。dir 不说就按顺序
   // ready：那个家刚打开、还没露出来的时候做的事
-  function hop(key, ms = pick(700, 420), dir = 0, ready) {
-    if (key === home.home?.key || moving) return Promise.resolve(); const at = (k) => HOMES.findIndex((h) => h.key === k), d = dir || Math.sign(at(key) - at(home.home.key));
-    moving = true; cut.clear(); return swap(() => { home.open(key); ready?.(); return () => (dir === 'fade' ? cut.fade(ms) : cut.slide(d, ms)); });
+  // 动画收着的时候直接切过去；从暗里亮出来的（fade）照旧淡
+  function hop(key, ms, dir = 0, ready) {
+    if (key === home.home?.key || moving) return Promise.resolve();
+    moving = true; cut.clear(); if (dir === 'fade' || ui.calm || scenes.brief() || !home.home.cam) return swap(() => { home.open(key); home.home.room.share(); ready?.(); return () => (dir === 'fade' ? cut.fade(ms || pick(700, 420)) : cut.clear()); });
+    return (async () => {
+      try { await home.near(key); hurry = home.rush; await home.slide(key, ms, ready); } catch (e) { console.error(e); if (home.home.key !== key) home.open(key); }
+      moving = false; hurry = null; ui.refresh();
+    })();
   }
   // 点开纸箱。在大鼠家等的是大鼠，就地打开；别的情况先过去再打开
   function meetNext() {
@@ -444,6 +449,6 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
     // 切走了：手松开，声音停下；隔久了回来再打个招呼
     away() { left = Date.now(); if (view === 'home') { home.cancel(); sound.stop(); } else close.cancel(); persist(); },
     back() { if (stale || isStale()) return location.reload(); close.closeup.resetFps?.(); sim.tick(0, gated); if (left && !gated && Date.now() - left > 6e5) { const t = sim.visit(); if (view === 'home') home.say(t); } left = 0; light(); ui.refresh(); },
-    lost() { scenes.skip(); cut.clear(); },
+    lost() { scenes.skip(); cut.clear(); home.row.cold(); },
   });
 }

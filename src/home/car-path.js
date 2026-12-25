@@ -38,15 +38,6 @@ export function veer(p, want, d, clear) {
   let best = null; for (let i = 0; i <= 24; i++) { const k = -most + (2 * most * i) / 24; if ((best === null || abs(k - want) < abs(best - want)) && safe(roll(p, d, k), clear)) best = k; }
   return best;
 }
-// 离跑道远了怎么开回去：直走、缓拐、急拐几种走法一格格往外试，先碰上跑道的那条最短。返回沿路的点，找不着是 null
-export function way(p, T, clear, most = 9000) {
-  const step = 0.36, K = [0, -1 / 1.4, 1 / 1.4, -1 / 1.12, 1 / 1.12], seen = new Set(), key = (q) => Math.round(q.x / 0.24) + ',' + Math.round(q.z / 0.24) + ',' + (((Math.round(q.h / (PI / 12)) % 24) + 24) % 24), Q = [{ ...p, up: null }];
-  for (let i = 0; i < Q.length && i < most; i++) {
-    const q = Q[i]; if (abs(T.off(q)) < 0.2 && abs(wrap(T.at(T.along(q)).h - q.h)) < 0.25) { const L = []; for (let a = q; a; a = a.up) L.push(a); return L.reverse(); }
-    for (const k of K) { const n = roll(q, step, k), id = key(n); if (seen.has(id) || !safe(n, clear)) continue; seen.add(id); n.up = q; Q.push(n); }
-  }
-  return null;
-}
 // 车占的地方，沿车身一串圆 [x, z, r]，盖住四个角
 export const discs = (p) => [-0.2, 0.32, 0.85].map((o) => [p.x + sin(p.h) * o, p.z + cos(p.h) * o, 0.73]);
 // 停车的地方 → 上下车时鼠站哪儿、装零食的小碟放哪儿（都在跑道外圈，车扫不到碟子）

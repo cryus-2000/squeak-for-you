@@ -4,12 +4,12 @@
 //  3 灯：没亮的、照不到的那盏，着色器里跳过去
 import { BackSide, DoubleSide, FrontSide, MeshDepthMaterial, NearestFilter, PCFSoftShadowMap, RGBADepthPacking, ShaderChunk, WebGLRenderTarget } from 'three';
 
-const { abs } = Math;
+const { abs, max } = Math;
 // 用到的字样在新版 three 里要是变了，就当没这回事，画面照旧
 { const at = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );', T = ShaderChunk.lights_fragment_begin, i = T.indexOf('getPointLightInfo( pointLight'), j = T.indexOf(at, i); if (i > 0 && j > 0) ShaderChunk.lights_fragment_begin = T.slice(0, j) + 'if ( directLight.visible ) ' + T.slice(j); }
 
-// every 影子最密隔几帧画一次，map 影子图多大（0 照原来的），fur 毛的密度乘几：都归画质那边（pace.js）改。bake 关掉就是老办法
-export const SHADE = { every: 1, map: 0, fur: 1, bake: true, drawn: 0, baked: 0, skipped: 0 };
+// every 影子最密隔几帧画一次，map 影子图多大（0 照原来的），fur 毛的密度乘几：都归画质那边（pace.js）改。bake 关掉就是老办法。lead：一帧里画几个窝的时候，底图归谁；别家的影子就不烤，隔几帧画一回。hold：先别动影子
+export const SHADE = { every: 1, map: 0, fur: 1, bake: true, lead: null, hold: false, drawn: 0, baked: 0, skipped: 0 };
 const CALM = 45, FEW = 8, NEAR = 1e-3, TINY = 3e-3; // 静下来多少回才算不会动；少于几件不值得烤；挪多少算动了（影子图一格大约 .007）
 const suns = new Map(), recs = new WeakMap();
 let sheet = null, owner = null; // 底图只有一张，谁在台上归谁
@@ -43,11 +43,12 @@ export function thrift(renderer) {
     try { was.apply(map, args); } finally { renderer.clear = own; for (const o of off) o.castShadow = true; }
   };
   map.render = function (lights, scene, camera) {
+    if (SHADE.hold) return;
     if (!map.enabled || !lights.length || (!map.autoUpdate && !map.needsUpdate)) return was.call(map, lights, scene, camera);
     const sun = lights[0]; if (!SHADE.bake || lights.length > 1 || !sun.isDirectionalLight || map.type !== PCFSoftShadowMap || !scene.isScene) return was.call(map, lights, scene, camera);
     let S = suns.get(sun); if (!S) suns.set(sun, (S = { baked: new Set(), who: 0, turn: 0, wait: 0, key: '', at: 0 })); if (SHADE.map && sun.shadow.mapSize.x !== SHADE.map) { sun.shadow.mapSize.setScalar(SHADE.map); sun.shadow.map?.dispose(); sun.shadow.map = null; } const now = performance.now(), force = map.needsUpdate || !sun.shadow.map; S.at = now;
     for (const [q, o] of suns) if (now - o.at > 3000) { q.shadow.map?.dispose(); q.shadow.map = null; suns.delete(q); if (owner === q) owner = null; } // 下了台的家，影子图不留着，回来头一帧再画
-    if (!force && ++S.turn < SHADE.every) return; S.turn = 0;
+    const guest = SHADE.lead && SHADE.lead !== sun; if (!force && ++S.turn < (guest ? max(3, SHADE.every) : SHADE.every)) return; S.turn = 0; if (guest) { S.baked.clear(); S.key = ''; return pass([lights, scene, camera], []); }
     const L = casters(scene, []), key = pose(sun), args = [lights, scene, camera]; let go = force || key !== S.key, stale = go || owner !== sun || !sheet || frame(sheet) === undefined, held = 0, ripe = 0, who = L.length; S.wait++;
     for (const o of L) {
       who = (who * 31 + o.id) | 0; if (o.limb) continue; if (o.rig) { if (stirred(o.rig)) go = true; continue; }
@@ -75,10 +76,11 @@ export function sorted(home) {
 
 // —— 先编好 ——  renderer.compile 只编画面用的，影子用的那几份要到头一回画才编，一份几十毫秒，全挤在一帧里。这里照着投影子的东西一起发出去编
 const FLIP = { [FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: DoubleSide }, plain = new Map(); let dot = null;
-export function forge(renderer, scene, camera, target = null) {
-  renderer.compile(scene, camera, target); const map = renderer.shadowMap; if (!map?.enabled) return;
-  const list = [], seen = new Set(), nil = () => {};
-  scene.traverse((o) => {
+// only：只编这几样，一大批可以分几回发
+export function forge(renderer, scene, camera, target = null, only = null) {
+  const nil = () => {}, some = only && { traverse: (f) => only.forEach(f), traverseVisible: nil }; renderer.compile(some || scene, camera, some ? scene : target); const map = renderer.shadowMap; if (!map?.enabled) return;
+  const list = [], seen = new Set();
+  (some || scene).traverse((o) => {
     if (!o.isMesh || !o.castShadow) return; for (const m of [].concat(o.material)) {
       const side = m.shadowSide ?? FLIP[m.side], own = o.customDepthMaterial, cut = m.alphaTest > 0, key = [side, m.map ? 1 : 0, cut ? m.uuid : 0, own ? own.customProgramCacheKey() + own.defines : 0].join();
       let d = plain.get(key); if (!d) { plain.set(key, (d = new MeshDepthMaterial({ depthPacking: RGBADepthPacking, side }))); if (own) { d.onBeforeCompile = own.onBeforeCompile; d.customProgramCacheKey = own.customProgramCacheKey; if (own.defines) d.defines = { ...own.defines }; } } // 用替身去编：好几个家共用的那份不能动，不然这边的影子得等那边编完

@@ -444,7 +444,7 @@ const tests = {
   },
   '楼层：收起来再搭回去一件不少，收着的不算数'() {
     const w = make({ ...FULL, seeds: 200 }), s = w.sim; s.state.pets.forEach((p) => (p.xp = 400)); s.raise(); const mine = [...s.layout('rats'), { key: 'dig', x: 0.5, z: -2, r: 1, lv: 1 }, { key: 'stone', x: 3, z: -1.5, r: 0, lv: 2 }]; assert(s.setLayout('rats', mine)); const full = JSON.stringify(s.layout('rats'));
-    const score = () => { s.refill('rats', 'food'); s.refill('rats', 'water'); s.clean('rats'); return s.comfort('rats').score; }, high = score(); assert(s.fold(1)); assert.deepEqual([s.floors().shown, s.floors().stowed, s.state.floors.want], [1, 6, 1]); assert.equal(s.layout('rats').length, 7); assert(s.layout('rats').every((p) => !p.lv)); assert(score() < high);
+    const score = () => { s.refill('rats', 'food'); s.refill('rats', 'water'); s.clean('rats'); return s.comfort('rats').score; }, high = score(); assert(s.fold(1)); assert.deepEqual([s.floors().shown, s.floors().stowed, s.state.floors.want], [1, 6, 1]); assert.equal(s.layout('rats').length, goods.GROUND.length); assert(s.layout('rats').every((p) => !p.lv)); assert(score() < high);
     assert(!s.today().some((q) => ['ratdig', 'hide'].includes(q.kind))); assert.equal(s.shop('rats').find((q) => q.key === 'dig').full, true); // 收着的也占数
     assert(s.setLayout('rats', s.layout('rats'))); assert.equal(s.floors().stowed, 6); const v = again(w).sim; assert.equal(v.floors().stowed, 6); assert(v.fold(2)); assert.equal(v.floors().stowed, 3); assert(v.fold(3)); assert.equal(v.state.floors.want, 0); assert.equal(JSON.stringify(v.layout('rats')), full);
     // 收着一楼摆弄家具，楼上的不动；想往收着的那层放也放不上去
@@ -455,7 +455,7 @@ const tests = {
   },
   '楼层：送的东西只送一回，来回重摆不会多'() {
     const w = make(FULL), s = w.sim, st = s.state; s.raise(); const own = (k) => s.layout('rats').filter((p) => p.key === k).length + st.stock[k], had = [own('box'), own('lantern')]; assert.deepEqual(had, [1, 1]);
-    for (let k = 0; k < 5; k++) { s.setLayout('rats', null); assert.deepEqual([own('box'), own('lantern')], had); assert.equal(s.layout('rats').length, 11); }
+    for (let k = 0; k < 5; k++) { s.setLayout('rats', null); assert.deepEqual([own('box'), own('lantern')], had); assert.equal(s.layout('rats').length, goods.GROUND.length + levels.KITS[1].length + levels.KITS[2].length); }
     for (let k = 0; k < 4; k++) { s.store('box', 'rats'); s.setLayout('rats', s.layout('rats').filter((p) => p.key !== 'box')); assert.equal(own('box'), 1); s.setLayout('rats', null); assert.equal(own('box'), 1); assert.equal(st.stock.box, 0); }
     // 柜子里没有了就不摆，不凭空送
     s.setLayout('rats', s.layout('rats').filter((p) => p.key !== 'lantern')); s.setLayout('rats', null); assert.equal(own('lantern'), 0); assert.equal(again(w).sim.raise(), null);

@@ -61,8 +61,8 @@ float lvPatch(vec2 p, float dirt) { float w = textureLod(uWear, (p - uRect.xy) /
 const CLEAR = 1e3;
 
 export function createLitter(room, home, lite) {
-  const [W, D] = home.size, wave = { uFrom: { value: new Vector2(W / 2 + 0.6, D / 2 + 0.6) }, uDirt: { value: 0 }, uDirt0: { value: 0 } }, fronts = Array.from({ length: max(3, planOf(room.type).most) }, () => ({ value: CLEAR })), decks = [];
-  const deck = (lv) => (decks[lv] ||= (() => { const nx = 96, nz = 64, t = new DataTexture(new Uint8Array(nx * nz * 2), nx, nz, RGFormat); t.magFilter = t.minFilter = LinearFilter; t.needsUpdate = true; return { nx, nz, tex: { value: t }, rect: { value: new Vector4(-W / 2, -D / 2, W, D) } }; })());
+  const [W, D] = home.size, mid = home.mid || 0, wave = { uFrom: { value: new Vector2(W / 2 + 0.6, mid + D / 2 + 0.6) }, uDirt: { value: 0 }, uDirt0: { value: 0 } }, fronts = Array.from({ length: max(3, planOf(room.type).most) }, () => ({ value: CLEAR })), decks = [];
+  const deck = (lv) => (decks[lv] ||= (() => { const nx = 96, nz = 64, t = new DataTexture(new Uint8Array(nx * nz * 2), nx, nz, RGFormat); t.magFilter = t.minFilter = LinearFilter; t.needsUpdate = true; return { nx, nz, tex: { value: t }, rect: { value: new Vector4(-W / 2, mid - D / 2, W, D) } }; })());
   const bind = (s, lv, more = {}) => Object.assign(s.uniforms, wave, { uWave: fronts[lv], uWear: deck(lv).tex, uRect: deck(lv).rect }, more);
   const std = (o) => new MeshStandardMaterial({ roughness: 1, ...o });
 
@@ -168,7 +168,7 @@ export function createLitter(room, home, lite) {
       else { dirt = d; wave.uDirt.value = d; if (t < 0) wave.uDirt0.value = d; }
       if (t >= 0) {
         t += dt; const R = 1 + t * t * 1.4 + 5.2 * t; fronts.forEach((f, i) => (f.value = R - i * 3.2)); if (R > span + (h.lvs - 1) * 3.2) settle();
-        next -= dt; if (t >= 0 && next < 0 && room.floor.visible) { next = 0.03; const a = PI + random() * (PI / 2), { x, y } = wave.uFrom.value, r = R - 0.7, X = x + cos(a) * r, Z = y + sin(a) * r; if (abs(X) < W / 2 - 0.2 && abs(Z) < D / 2 - 0.2 && h.navs[0].clearance(X, Z) > 0.15 && !h.pets.some((p) => p.rig.group.visible && !p.lv && !(p.link && p.c.y > 0.6) && hypot(p.c.x - X, p.c.z - Z) < 1.1 * p.k)) h.dust(X, 0.08, Z, cos(a) * 0.7, sin(a) * 0.7, KINDS[kind].tones[(random() * 4) | 0], h.unit); }
+        next -= dt; if (t >= 0 && next < 0 && room.floor.visible) { next = 0.03; const a = PI + random() * (PI / 2), { x, y } = wave.uFrom.value, r = R - 0.7, X = x + cos(a) * r, Z = y + sin(a) * r; if (abs(X) < W / 2 - 0.2 && abs(Z - mid) < D / 2 - 0.2 && h.navs[0].clearance(X, Z) > 0.15 && !h.pets.some((p) => p.rig.group.visible && !p.lv && !(p.link && p.c.y > 0.6) && hypot(p.c.x - X, p.c.z - Z) < 1.1 * p.k)) h.dust(X, 0.08, Z, cos(a) * 0.7, sin(a) * 0.7, KINDS[kind].tones[(random() * 4) | 0], h.unit); }
       }
       if (t >= 0 || abs(litterAt - d) > 0.004) { litterAt = d; strew(); }
       for (const c of crumbs) { c.mesh.visible = c.mesh.userData.any && (!c.lv || (c.lv < h.lvs && room.house?.seen(c.lv) !== false)); c.mesh.position.y = c.lv ? h.yOf(c.lv) + (room.house?.rise(c.lv) || 0) : 0; }

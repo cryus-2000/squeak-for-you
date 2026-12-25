@@ -57,8 +57,9 @@ function loop(now) {
   cost += (performance.now() - began - cost) * 0.05;
   if (!ui.home.home?.grade.brewing) shown++;
   if (shown === 4) ui.opened(); // 窝画出来了，开始界面的按钮这时候才亮
+  if (!chill && view === 'home' && ui.home.lacking) chill = now + 3000; // 换房子的时候手机上收走过几家，新来了一只小仓鼠：趁空再备上
   if (chill && view === 'home' && now > chill && spare()) { chill = 0; idle(() => { if (view !== 'home' || lost || !spare()) return void (chill = performance.now() + 400); const more = ui.warm(); if (more) chill = performance.now() + (more === 'later' ? 2000 : 600); if (more !== 'later') { last = 0; pace.settle(600); } }); } // later：还没进门，进了门再备
-  if (view !== 'home' || rest.thin || ui.moving || !last) return;
+  if (view !== 'home' || rest.thin || ui.moving || ui.home.row.warming || !last) return;
   if (pace.tick(gap, roomOf(cost, gauge.ms))) due = true; note();
 }
 

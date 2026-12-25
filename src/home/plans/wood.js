@@ -1,22 +1,27 @@
-// 原来的木屋。数字全部照抄 levels.js / decks.js / house.js，一个都不许动；levels.js 改成从这儿转出口
+// 木屋。一楼往前加深过 2 格（前沿从 4.75 挪到 6.75），后墙、楼梯、门廊、楼上都没动，老摆法一件都不用挪；levels.js 从这儿转出口
 const { tan, max, abs } = Math;
 export const X = 7.5, BACK = -4.75, WALL = 0.16, SLAB = 0.2, EAVE = 2.3, PITCH = 0.4, OUT = X + WALL;
-const Y = [0, 4, 7.2], FRONT = [4.75, 0.75, -0.75], KEEP = 'keep', food = { 1: 'food', 2: 'food' };
+export const FORE = 6.75, YARD = { size: [2 * X, FORE - BACK], mid: (FORE + BACK) / 2 }; // 大鼠的木屋一楼多大、正中在 z 几。只有一层的时候也是这么大
+// 阳光房贴在左墙外头：x 从 -13.5 到 -7.9，门开在左墙上。top 玻璃顶靠墙那头、靠外那头多高
+export const WING = { x: [-13.5, -7.9], z: [-3, 4.75], door: -0.1, half: 0.62, top: [3.35, 2.45] };
+const Y = [0, 4, 7.2], FRONT = [FORE, 0.75, -0.75], SILL = FORE + 0.08, KEEP = 'keep', food = { 1: 'food', 2: 'food' };
 export const ridgeOf = (n) => Y[n - 1] + EAVE + OUT * tan(PITCH);
 
 const roof = (n) => ({ min: n, max: n, shape: [-99, 99, -99, FRONT[n - 1] + 0.55], y: (x) => Y[n - 1] + EAVE + max(0, OUT - abs(x)) * tan(PITCH) });
-const edit = (a, b, y, f, l) => [[a - 0.2, y, BACK], [l ? b + 0.2 : 9.1, y, l ? BACK : 4.9], [a - 0.2, y, f], [b + 0.2, y, f], [b + 0.2, y, BACK], [a - 0.2, y + 2.6, BACK], [b + 0.2, y + 2.6, BACK]];
+const edit = (a, b, y, f, l) => [[a - 0.2, y, BACK], [l ? b + 0.2 : 9.1, y, l ? BACK : FORE + 0.15], [a - 0.2, y, f], [b + 0.2, y, f], [b + 0.2, y, BACK], [a - 0.2, y + 2.6, BACK], [b + 0.2, y + 2.6, BACK]];
 
 // 尾巴撞得到的板，照抄 decks.js：[从, 到, 低, 高, 厚]
-function panels(n) {
+function panels(n, wing) {
   const L = [], P = (...q) => L.push(q);
   const [y1, y2] = [Y[1], Y[2]];
-  P([7.58, 0, BACK], [7.58, 0, 3.5], -0.3, 1.14, 0.16); P([-7.66, 0, 4.83], [7.7, 0, 4.83], -0.3, 1.14, 0.16); P([7.46, 0, 4.83], [7.7, 0, 4.83], -0.3, 1.3, 0.24);
+  P([7.58, 0, BACK], [7.58, 0, 3.5], -0.3, 1.14, 0.16); P([7.58, 0, 5.2], [7.58, 0, SILL], -0.3, 1.14, 0.16); P([-7.66, 0, SILL], [7.7, 0, SILL], -0.3, 1.14, 0.16); P([7.46, 0, SILL], [7.7, 0, SILL], -0.3, 1.3, 0.24); P([7.46, 0, 5.12], [7.7, 0, 5.12], -0.3, 1.3, 0.16);
   P([9.03, 0, 3.5], [9.03, 0, 5.18], -0.1, 0.84, 0.12); P([7.66, 0, 5.12], [9.09, 0, 5.12], -0.1, 0.84, 0.12);
   for (const e of [-1, 1]) P([8.36 + e * 0.67, 0.02, 3.5], [8.36 + e * 0.67, y1, -3.5], -0.06, 0.84, 0.12); P([8.36, 0.02, 3.53], [8.36, y1, -3.53], -0.058, 0.058, 1.3);
   P([9.03, y1, -3.45], [9.03, y1, -4.84], -0.2, 0.84, 0.12); P([7.66, y1, -4.78], [9.09, y1, -4.78], -0.2, 0.84, 0.12); P([7.66, y1, -4.13], [9.06, y1, -4.13], -0.2, 0, 1.35);
   P([7.56, y1, 0.75], [7.56, y1, -3.45], -0.2, 0.84, 0.12); P([-7.6, y1, 0.75], [7.62, y1, 0.75], -0.26, 0.84, 0.14); P([-OUT, y1, -2], [OUT, y1, -2], -0.2, 0, 5.5);
   P([-OUT, y1, BACK - 0.08], [OUT, y1, BACK - 0.08], 0, 6, WALL); P([-7.58, y1, BACK], [-7.58, y1, 0.75], 0, 3, WALL);
+  if (!wing) P([-7.58, 0, BACK], [-7.58, 0, 0.75], -0.3, 4, WALL); else { const { door: d, half: h } = WING; P([-7.58, 0, BACK], [-7.58, 0, d - h], -0.3, 4, WALL); P([-7.58, 0, d + h], [-7.58, 0, 0.75], -0.3, 4, WALL); } // 左墙，门两边
+  P([-7.58, 0, 0.75], [-7.58, 0, SILL], -0.3, wing ? 1.14 : 2.3, WALL);
   if (n > 2) {
     P([-6.2, y1, -3.47], [-0.5, y2, -3.47], -0.06, 0.84, 0.12); P([-6.23, y1, -4.13], [-0.47, y2, -4.13], -0.058, 0.058, 1.28); P([-0.52, y1, -0.85], [-0.28, y1, -0.85], 0, 3, 0.24);
     P([-0.5, y2, -2.75], [OUT, y2, -2.75], -0.2, 0, 4); P([-0.5, y2, -0.75], [-0.5, y2, -3.45], -0.2, 0.84, 0.12); P([-0.56, y2, -0.75], [7.62, y2, -0.75], -0.26, 0.84, 0.14); P([7.56, y2, -0.75], [7.56, y2, BACK], -0.2, 0.84, 0.12);
@@ -24,11 +29,32 @@ function panels(n) {
   return L;
 }
 
+const [WX0, WX1] = WING.x, [WZ0, WZ1] = WING.z, slope = (x) => WING.top[1] + ((WING.top[0] - WING.top[1]) * (x - WX0)) / (-OUT - WX0);
+// 侧屋：怎么填见 README“给一座房子加侧屋”
+const sunroom = {
+  name: '阳光房', from: 0, area: [WX0, WX1, WZ0, WZ1], walk: [WX0, WX1, WZ0, WZ1 - 0.08], room: 6, want: [0.36, 0.24, 0.18, 0.22], out: '超出阳光房了',
+  rails: [{ line: [[WX0, WZ1], [WX1, WZ1]], peer: true }], // 前面那排窗推开着，扒在窗台上看外面
+  door: { w: 2 * WING.half, line: [[-6, 0, WING.door], [-6.9, 0, WING.door], [-7.6, 0.03, WING.door], [-8.5, 0.03, WING.door], [-9.1, 0.03, WING.door]], out: [-7.5, -5.8, -0.75, 0.5], in: [-9.3, WX1, -0.75, 0.55] },
+  roof: (x) => slope(x) - 0.1,
+  panels: [[[WX0 - 0.08, 0, WZ0], [WX0 - 0.08, 0, WZ1], -0.3, 2.4, WALL], [[WX0 - 0.16, 0, WZ0 - 0.08], [-OUT, 0, WZ0 - 0.08], -0.3, 2.4, WALL], [[WX0 - 0.1, 0, WZ1], [-OUT, 0, WZ1], -0.26, 0.84, 0.14]],
+  fixtures: [{ kind: 'piece', key: 'planter', x: -11.5, z: -2.4, r: 0 }, { kind: 'piece', key: 'sunpad', x: -12.35, z: 2.3, r: 1 }], // 花台、晒垫：样子在 wing-props.js
+  kit: [{ key: 'lantern', x: -8.5, z: -2.5, r: 0 }, { key: 'flower', x: -8.5, z: 4, r: 3 }],
+  goal: { done: 6, close: 7 },
+  words: { gets: '一楼左边开一道门，走进去能晒太阳、闻花、趴在窗边。', building: '木料和玻璃都到啦！手上空下来，我们就搭阳光房。', built: '阳光房搭好啦，门开着呢，看看谁先进去晒太阳。', quiet: '阳光房的木料备好了，想搭的时候去“布置”里搭起来。', diary: '木屋左边搭了间阳光房，放了张软垫，种了一排花。' },
+  view: {
+    at: [-2.3, (ridgeOf(3) + 0.3) / 2 - 0.6, 0], pts: [[WX0 - 0.3, -0.5, WZ1 + 0.15], [WX0 - 0.3, 2.6, WZ1 + 0.15], [WX0 - 0.3, 2.6, WZ0]], pan: [-13.9, 9.1], near: [0, 0.22], // near：片子里跟进去看那只时，镜头放低摆正，串灯和前头的花盆都不挡脸
+    // 桌上：木架挪到右边，日记、礼盒到前面来。左边 x -13.9 到 -7.5、z -3.3 到 5 归阳光房
+    desk: { shelf: [11.7, 3.1, -0.1, 0.98], wide: { diary: [[-0.4, 8.7, 0.22, 1.05], [0.2, 8.2, 0.2, 1], [-12.6, 7.3, 0.4, 1.05], [-12.4, 7, 0.4, 0.9]], gifts: [[-9.8, 8.4, 0.3, 1.05], [-9.4, 8.2, 0.3, 0.9], [6.4, 8.8, 0.2, 0.9]] } },
+    floor: { az: 0.3, el: 0.42, mid: [-10.7, 0.9], x: [-13.7, -7.6], tall: [-13.8, -7.4], z: [WZ0, WZ1], edit: [[-13.7, 0, WZ0], [-7.5, 0, WZ0], [-13.7, 0, WZ1 + 0.1], [-7.5, 0, WZ1 + 0.1], [-13.7, 2.6, WZ0], [-7.5, 2.6, WZ0]], editX: -10.7 },
+  },
+};
+
 export const PLAN = {
-  v: 1, type: 'wood', name: '木屋', bed: true, ground: '一楼', slab: SLAB,
+  wing: sunroom,
+  v: 1, type: 'wood', name: '木屋', yard: YARD, bed: true, ground: '一楼', slab: SLAB,
   stages: [{ rats: 0, floors: 1, want: [1] }, { rats: 6, floors: 2, want: [0.6, 0.4] }, { rats: 9, floors: 3, want: [0.43, 0.3, 0.27] }],
   floors: [
-    { name: '一楼', y: 0, cloth: 0, area: [-7.5, 7.5, -4.75, 4.75], room: 99, out: '超出围栏了', rails: [] },
+    { name: '一楼', y: 0, cloth: 0, area: [-7.5, 7.5, BACK, FORE], room: 99, out: '超出围栏了', rails: [] },
     { name: '二楼', y: 4, cloth: 0.03, area: [-7.5, 7.5, -4.75, 0.75], walk: [-7.5, 7.5, -4.75, 0.67], over: [-7.6, 99, -99, 0.75], room: 6, out: '超出楼板了', rails: [{ line: [[-7.5, 0.75], [7.5, 0.75]], peer: true }] },
     { name: '三楼', y: 7.2, cloth: 0.03, area: [-0.5, 7.5, -4.75, -0.75], walk: [-0.5, 7.42, -4.75, -0.83], over: [-0.6, 99, -99, -0.75], room: 3, out: '超出楼板了', rails: [{ line: [[-0.5, -0.75], [7.42, -0.75]], peer: true }] },
   ],
@@ -53,17 +79,17 @@ export const PLAN = {
   need: { shelf: 3.1 },
   say: { wheel: '跑轮太重，只能放一楼', food: '吃的喝的都放在一楼', keep: '楼梯口要留着走路', low: '这里太矮了，放不下', shut: '这层楼收起来了' },
   fixtures: [],
-  kits: [ // 第 0 套就是 goods.js 的 GROUND（出厂七件）
-    [{ key: 'house', x: -5.25, z: -2.75, r: 0 }, { key: 'hammock', x: 0, z: -3.25, r: 0 }, { key: 'wheel', x: 4.5, z: -3.5, r: 0 }, { key: 'tunnel', x: -1.75, z: 0.75, r: 1 }, { key: 'bowl', x: 3, z: 1.5, r: 0 }, { key: 'bottle', x: 6.75, z: 1.75, r: 3 }, { key: 'bed', x: -5.5, z: 2.75, r: 1 }],
-    [{ key: 'hammock', x: 6.25, z: -1.25, r: 3, lv: 1 }, { key: 'bed', x: -6, z: -0.75, r: 1, lv: 1 }],
+  kits: [ // 第 0 套就是 goods.js 的 GROUND（出厂这几件）
+    [{ key: 'house', x: -5.5, z: -2.75, r: 0 }, { key: 'hammock', x: 0.25, z: -3.25, r: 0 }, { key: 'wheel', x: 5.25, z: -3.5, r: 0 }, { key: 'tunnel', x: -0.5, z: 5.75, r: 1 }, { key: 'bowl', x: 2.5, z: 1.75, r: 0 }, { key: 'bottle', x: 6.75, z: 1.25, r: 3 }, { key: 'bed', x: -5.75, z: 5, r: 1 }, { key: 'bottle', x: -6.75, z: 1, r: 1 }],
+    [{ key: 'hammock', x: 1.5, z: -0.5, r: 2, lv: 1 }, { key: 'bed', x: 6, z: -0.75, r: 2, lv: 1 }],
     [{ key: 'box', x: 6.25, z: -3.25, r: 3, lv: 2 }, { key: 'lantern', x: 7, z: -1.25, r: 0, lv: 2 }],
   ],
   panels,
   screens: null, // 木屋挡点击的那几块还用 decks.js hid() 里原来的算法
   view: {
-    house: { az: 0.34, el: 0.3, x: 0.7, at: (n) => [0.7, (ridgeOf(n) + 0.3) / 2 - 0.6, 0], pts: (n) => { const ridge = ridgeOf(n) + 0.3, zt = FRONT[n - 1] + 0.5, t = Y[n - 1] + 2; return [[-7.7, -0.5, 4.9], [7.7, -0.5, 4.9], [9.1, -0.5, 5.2], [9.1, 4.8, -4.8], [-7.7, 2.3, 4.9], [0, ridge, zt], [0, ridge, BACK - 0.35], [-8.2, t, zt], [8.2, t, zt], [-8.2, t, BACK - 0.35], [8.2, t, BACK - 0.35]]; } },
-    window: { az: 0.24, el: 0.34, x: -0.6, half: 4.9, pan: [-7.7, 9.1], rows: (n) => [[-0.5, 4.9], [Y[n - 1] + 2, 0]], peaks: (n) => [[0, ridgeOf(n) + 0.3, FRONT[n - 1] + 0.5]] },
-    orbit: { az: [-0.35, 1], el: [0.2, 0.62] }, edit: { az: 0.42, el: 1 }, pan: { x: [-7.7, 9.1], z: [-4.75, 4.9] },
+    house: { az: 0.34, el: 0.3, x: 0.7, at: (n) => [0.7, (ridgeOf(n) + 0.3) / 2 - 0.6, 0], pts: (n) => { const ridge = ridgeOf(n) + 0.3, zt = FRONT[n - 1] + 0.5, t = Y[n - 1] + 2; return [[-7.7, -0.5, FORE + 0.15], [7.7, -0.5, FORE + 0.15], [9.1, -0.5, 5.2], [9.1, 4.8, -4.8], [-7.7, 1.15, FORE + 0.15], [0, ridge, zt], [0, ridge, BACK - 0.35], [-8.2, t, zt], [8.2, t, zt], [-8.2, t, BACK - 0.35], [8.2, t, BACK - 0.35]]; } },
+    window: { az: 0.24, el: 0.34, x: -0.6, half: 4.9, pan: [-7.7, 9.1], rows: (n) => [[-0.5, FORE + 0.15], [Y[n - 1] + 2, 0]], peaks: (n) => [[0, ridgeOf(n) + 0.3, FRONT[n - 1] + 0.5]] },
+    orbit: { az: [-0.35, 1], el: [0.2, 0.62] }, edit: { az: 0.42, el: 1 }, pan: { x: [-7.7, 9.1], z: [BACK, FORE + 0.15] },
     floors: [[-7.5, 7.5, 0.48], [-7.5, 7.5, 0.28], [-0.5, 7.5, 0.2]].map(([a, b, el], l) => ({ az: 0.3, el, mid: [(a + b) / 2, (FRONT[l] + BACK) / 2], x: [a - (l === 2 ? 0.7 : 0.2), l === 2 ? b + 0.3 : 9.1], tall: [a - 0.2, 9.1], z: [BACK, FRONT[l]], edit: edit(a, b, Y[l], FRONT[l], l), editX: (a + b) / 2 + (l ? 0 : 0.7) })),
   },
 };

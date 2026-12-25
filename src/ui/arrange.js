@@ -43,10 +43,12 @@ export function arrange(home, how = {}) {
   const was = home.lvs; if (home.shut) home.lvs = max(2, was);
   try { return lay(home, how); } finally { if (home.lvs !== was) { home.lvs = was; home.refresh(); } }
 }
+// 只有她点“帮我摆”才讲究挤不挤：楼梯口、粮碗、水壶、软垫、吊床、圆窝边上，尽量留出两只错身的宽度
+const HUB = ['bowl', 'bottle', 'rug', 'hammock', 'bed'];
 function lay(home, { fresh = true, budget = 650, stay = null, all: every = false, lv = 0, until = Infinity }) { // until：到这一刻怎么都得停
   const all = home.loose(lv), others = home.items.filter((f) => !all.includes(f)), was = all.map((f) => [f.x, f.z, f.r]);
   const [x0, x1, z0, z1] = home.rect(lv), W = x1 - x0, D = z1 - z0, mz = (z0 + z1) / 2, began = performance.now();
-  const size = (f) => home.footprint(f), az = facing(home);
+  const size = (f) => home.footprint(f), az = facing(home), easy = !every, two = 4 * home.girth(), near = (g) => (g > 0.3 && g < two ? (two - g) * 0.7 : 0), E = easy && home.lvs > 1 ? home.ends(lv) : [];
   let best = null;
 
   const spots = (f, wild) => {
@@ -59,9 +61,11 @@ function lay(home, { fresh = true, budget = 650, stay = null, all: every = false
         // 背朝着哪面墙，就看离那面墙多远
         const behind = [back, left, front, right][r], edge = min(back, left, right, front);
         let c = tall ? tall * (min(back, left) * 0.9 + behind * 0.6 + (mouth ? 22 * (1 - Math.cos(az - Math.atan2(...mouth) - (r * PI) / 2)) : r > 1 ? 4 : 0)) : 0;
-        if (!tall) c += 0.35 * max(0, mz - z) + (f.key === 'bottle' ? behind * 3 + (r === 3 ? 0 : 0.8) : f.key === 'bowl' ? 0.25 * hypot(x - W * 0.15, z - D * 0.18) + (edge < 0.5 ? 1 : 0) : edge * 0.45 + (r > 1 ? 0.5 : 0));
+        if (!tall) c += 0.35 * max(0, mz - z) + (f.key === 'bottle' ? behind * 3 + (r === 3 ? 0 : 0.8) : f.key === 'bowl' ? 0.25 * hypot(x - W * 0.15, z - mz - D * 0.12) + (edge < 0.5 ? 1 : 0) : edge * 0.45 + (r > 1 ? 0.5 : 0));
         c += home.tight(f, x, z);
-        for (const [o, b] of down) { const gap = max(abs(x - o.x) - a.w - b.w, abs(z - o.z) - a.d - b.d); if (gap < -0.01) { c = 1e9; break; } c += gap < 1.2 ? (1.2 - gap) * 0.9 : 0; }
+        for (const [o, b] of down) { const gap = max(abs(x - o.x) - a.w - b.w, abs(z - o.z) - a.d - b.d); if (gap < -0.01) { c = 1e9; break; } c += gap < 1.2 ? (1.2 - gap) * 0.9 : 0; if (easy && (HUB.includes(f.key) || HUB.includes(o.key))) c += near(gap); }
+        if (easy && HUB.includes(f.key)) c += near(back) + near(left) + near(right) + near(front);
+        for (const q of E) c += max(0, two - hypot(max(0, abs(x - q.x) - a.w), max(0, abs(z - q.z) - a.d))) * 2;
         if (c < 1e8) out.push([c + random() * wild, r, x, z]);
       }
     }
@@ -95,6 +99,7 @@ function lay(home, { fresh = true, budget = 650, stay = null, all: every = false
       }
       if (!ok) { home.items.pop(); out.push(f); if (f.def.keep || every) return null; }
     }
+    if (easy) cost += 5 * home.cramped(lv).reduce((n, q) => n + q[1], 0);
     return { cost: cost + out.length * 100, out, places: home.loose(lv).map((f) => [f, f.x, f.z, f.r]) };
   };
 
@@ -104,7 +109,7 @@ function lay(home, { fresh = true, budget = 650, stay = null, all: every = false
   for (let n = 0; n < 40 && performance.now() < until && performance.now() - began < budget * (stay || best || n > 5 ? 1 : 4); n++) {
     const t = attempt(1.2 + n * 0.25);
     if (t && (!best || t.cost < best.cost || (t.out.length < best.out.length))) best = t;
-    if (best && !best.out.length && (n >= 5 || stay)) break;
+    if (best && !best.out.length && (n >= (easy ? 9 : 5) || stay)) break;
     if (stay && n > 1) break;
   }
   // 出厂那套只兜底：它不用算分，拿来比总会赢，那样每次点都是同一种摆法

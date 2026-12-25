@@ -13,8 +13,7 @@ let G; const game = () => (G ||= load(`export { CATALOG, BUILT as GREEN } from '
 function check(raw, { map = false, room = true } = {}) {
   const { CATALOG: CAT0, GREEN, PETS, FURNITURE, most, Nav, flood, rectDistance, S, V, WOOD } = game(), bad = [], warn = [], info = {}, F = (k, t) => bad.push([k, t]), W = (k, t) => warn.push([k, t]);
   const rats = PETS.filter((p) => !p.hamster), K = max(...rats.map((p) => p.scale)), BODY = rats[0].body.radius * K * 1.06, R = BODY + 0.06, WALK = 0.94, REAR = 1.49, SLOPE = 30.2, SAG = 15;
-  // 花房自带的两件还没进游戏的 CATALOG：先用打样里量好的
-  const CATALOG = { herbs: GREEN.herbs, plot: GREEN.plot, ...CAT0 };
+  const CATALOG = { ...GREEN, ...CAT0 }; // 房子自带的几件（furniture.js 的 BUILT）也认得
   // 1 格式
   const num = Number.isFinite, pt = (p, n) => Array.isArray(p) && p.length === n && p.every(num), rect = (r) => pt(r, 4) && r[0] < r[1] && r[2] < r[3], shape = (s) => rect(s) || (s && Array.isArray(s.poly) && s.poly.length > 2 && s.poly.every((p) => pt(p, 2))) || (s && pt(s.disc, 3) && s.disc[2] > 0), must = (ok, t) => { if (!ok) F('格式', t); return ok; }, word = (s) => typeof s === 'string' && s.trim() && !/[\p{Extended_Pictographic}]/u.test(s);
   must(raw.v === 1, 'v 要写 1'); must(/^[a-z]{2,12}$/.test(raw.type || ''), 'type 是 2~12 个小写字母'); must(word(raw.name), 'name 要有'); must(word(raw.ground), 'ground 要有（吃的喝的在哪儿）');
@@ -59,7 +58,7 @@ function check(raw, { map = false, room = true } = {}) {
     if (steep > (l.kind === 'level' ? SAG : SLOPE)) F('坡', `${name} ${steep.toFixed(1)}°，最多 ${l.kind === 'level' ? SAG : SLOPE}°`); if (tight < 1) F('弯', `${name} 最急的弯半径 ${tight.toFixed(2)}，要 1 以上`); if (l.w / 2 < BODY) F('宽', `${name} 两边各 ${(l.w / 2).toFixed(2)}，最胖的一只要 ${BODY.toFixed(2)}`);
     if (lowest < WALK) F('头顶', `${name} 最低的地方只有 ${lowest.toFixed(2)}，走过去要 ${WALK}（x ${where.x.toFixed(1)} z ${where.z.toFixed(1)}）`);
     const gap = max(...C.slice(1).map((q, k) => abs(q.y - C[k].y))); if (gap > 0.13) F('脚下', `${name} 中线一步跳了 ${gap.toFixed(2)} 高`); // 0.12 一步，坡再陡也不到这么多
-    for (const [lv, q] of [[l.from, C[0]], [l.to, C.at(-1)]]) { if (abs(q.y - P.yOf(lv)) > 0.12) F('路口', `${name} 在${P.floors[lv].name}那头高 ${q.y.toFixed(2)}，地面是 ${P.yOf(lv).toFixed(2)}`); if (!P.floors[lv].bare && S.depthIn(P.floors[lv].area, q.x, q.z) > -0.3 && !P.zonesOf(lv, 99 < l.min ? 99 : N).some((k) => !k.solid && P.inZone(k, q.x, q.z, 0.01))) F('路口', `${name} 在${P.floors[lv].name}那头没有划出不许摆东西的地方`); }
+    for (const [lv, q] of [[l.from, C[0]], [l.to, C.at(-1)]]) { if (abs(q.y - P.yOf(lv)) > 0.12) F('路口', `${name} 在${P.floors[lv].name}那头高 ${q.y.toFixed(2)}，地面是 ${P.yOf(lv).toFixed(2)}`); if (!P.floors[lv].bare && S.depthIn(P.floors[lv].area, q.x, q.z) > -0.3 && !P.zonesOf(lv, l.wing ? P.most : N).some((k) => !k.solid && P.inZone(k, q.x, q.z, 0.01))) F('路口', `${name} 在${P.floors[lv].name}那头没有划出不许摆东西的地方`); }
     info.路.push(`${name} ${steep.toFixed(1)}°${l.kind === 'curve' ? ` 弯 ${tight.toFixed(2)}` : ''} 头顶 ${f2(lowest)} 长 ${S.near(C.map((q) => [q.x, q.y, q.z]), 0, 0).len.toFixed(1)}${l.cap === 1 ? ' 一次一只' : ''}`);
   });
   for (const n of fold) for (let lv = 1; lv < n; lv++) if (!P.route(0, lv, n)) F('路', `开 ${n} 块的时候去不了${P.floors[lv].name}`);
@@ -115,10 +114,17 @@ function broken() {
   for (const [k, t, hurt] of T) { base[t] ||= new Set(check(copy(RAW[t]), { room: false }).bad.map((q) => q.join())); const p = copy(RAW[t]); hurt(p); let r; try { r = check(p, { room: false }); } catch (e) { bad.push(['自查', `${t} 弄坏「${k}」时检查自己报错：${e.message}`]); continue; } n++; if (!r.bad.some((q) => q[0] === k && !base[t].has(q.join()))) bad.push(['自查', `${t} 弄坏「${k}」没查出来`]); } return { bad, warn: [], info: { 弄坏: `${T.length} 处，查出 ${T.length - bad.length}` } };
 }
 
+// 带侧屋的再查一遍：把侧屋当成最后一块普通的地面，上面那些检查一样不少
+function sided(type) {
+  const { planOf } = load(`export { planOf } from './plans/index.js';`), P = planOf(type), w = P.wing; if (w === null) return null; const free = ({ wing, ...o }) => ({ ...o, min: w + 1, ...(o.say && !P.say[o.say] ? { say: 'keep' } : {}) }), S = P.stages.at(-1), V = P.view, solo = (o) => { const q = { ...o }; delete q.wing; return q; };
+  return { ...P, wing: undefined, floors: P.floors.map(solo), links: P.links.map((l, i) => { const { i: _, side, pads, rungs, ...o } = l; return { ...o, side: l.side, pads: l.pads, rungs: l.rungs, ...(l.wing ? { wing: undefined, min: w + 1 } : {}) }; }), zones: P.zones.map((z) => (z.wing ? free(z) : z)), roofs: (P.roofs || []).map((r) => (r.wing ? free(r) : r.max && r.max >= w ? { ...r, max: 99 } : r.lv ? r : { ...r, lv: P.floors.map((_, l) => l).filter((l) => l !== w) })), fixtures: (P.fixtures || []).map((q) => (q.wing ? free(q) : q)),
+    stages: [P.stages[0], P.stages[1], { ...P.stages[2], floors: S.floors, want: S.want }], kits: [P.kits[0], P.kits[1], [...P.kits[2], ...P.kits[3]]], panels: P.panels, view: { ...V, window: { ...V.window, pan: V.side.pan || V.window.pan } } };
+}
+
 // —— 跑 ——  一种一个进程，同时跑
 const one = opt('one');
-if (one) { let r; try { r = one === 'broken' ? broken() : check(load(`export { PLAN } from './plans/${one}.js';`).PLAN, { map: !!opt('map') }); } catch (e) { r = { bad: [['报错', e.stack.slice(0, 500)]], warn: [], info: {} }; } console.log('\n@@' + JSON.stringify({ bad: r.bad, warn: r.warn, info: r.info, map: r.map })); }
-else Promise.all((only.length ? only : [...TYPES, 'broken']).map((j) => new Promise((done) => { const c = cp.spawn(process.execPath, [__filename, '--one=' + j, ...(opt('map') ? ['--map'] : [])]); let o = '', e = ''; c.stdout.on('data', (d) => (o += d)); c.stderr.on('data', (d) => (e += d)); c.on('close', () => { const i = o.lastIndexOf('\n@@'); done([j, i < 0 ? { bad: [['报错', e.slice(0, 500)]], warn: [], info: {} } : JSON.parse(o.slice(i + 3)), o.slice(0, max(0, i))]); }); }))).then((R) => {
-  let bad = 0; for (const [j, r, map] of R) { bad += r.bad.length; console.log(`${r.bad.length ? 'FAIL' : 'ok  '} ${j === 'broken' ? '故意弄坏' : j}`); if (map) console.log(map); for (const [k, t] of r.bad) console.log(`  FAIL ${k}：${t}`); for (const [k, t] of r.warn) console.log(`  warn ${k}：${t}`); }
+if (one) { let r; try { const side = one.endsWith('+'), raw = side && sided(one.slice(0, -1)); r = one === 'broken' ? broken() : side ? (raw ? check(raw, { map: !!opt('map') }) : { bad: [], warn: [], info: {} }) : check(load(`export { PLAN } from './plans/${one}.js';`).PLAN, { map: !!opt('map') }); } catch (e) { r = { bad: [['报错', e.stack.slice(0, 500)]], warn: [], info: {} }; } console.log('\n@@' + JSON.stringify({ bad: r.bad, warn: r.warn, info: r.info, map: r.map })); }
+else Promise.all((only.length ? only : [...TYPES, 'broken']).flatMap((j) => (TYPES.includes(j) ? [j, j + '+'] : [j])).map((j) => new Promise((done) => { const c = cp.spawn(process.execPath, [__filename, '--one=' + j, ...(opt('map') ? ['--map'] : [])]); let o = '', e = ''; c.stdout.on('data', (d) => (o += d)); c.stderr.on('data', (d) => (e += d)); c.on('close', () => { const i = o.lastIndexOf('\n@@'); done([j, i < 0 ? { bad: [['报错', e.slice(0, 500)]], warn: [], info: {} } : JSON.parse(o.slice(i + 3)), o.slice(0, max(0, i))]); }); }))).then((R) => {
+  let bad = 0; for (const [j, r, map] of R) { bad += r.bad.length; console.log(`${r.bad.length ? 'FAIL' : 'ok  '} ${j === 'broken' ? '故意弄坏' : j.replace('+', '，带侧屋')}`); if (map) console.log(map); for (const [k, t] of r.bad) console.log(`  FAIL ${k}：${t}`); for (const [k, t] of r.warn) console.log(`  warn ${k}：${t}`); }
   console.log(bad ? `${bad} 处不合格` : '全部通过'); process.exitCode = bad ? 1 : 0;
 });

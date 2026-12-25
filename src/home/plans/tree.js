@@ -17,6 +17,11 @@ const O = [
   loop([[1.5, -1.45], [2.75, 0.85], [4.9, 1.7], [6.8, 1], [7.45, -1.1], [7.45, -3.6], [6.1, -5.2], [3.4, -5.45], [1.35, -4.4], [1.1, -2.9]]),
   loop([[-2.12, -2.55], [-3.62, -1.95], [-3.5, -0.45], [-4.95, 0.9], [-6.95, 0.6], [-8.3, -1.3], [-8.4, -3.6], [-6.95, -5.45], [-4.2, -5.6], [-2.3, -4.8], [-1.75, -3.6]]),
 ];
+// 旁边那棵矮树：树干在 STUB，树台绕着它朝前铺开，和主树的树台一样高。中间一座绳桥，从上树的坡道上头跨过去
+export const STUB = { x: 12.55, z: -3.7, r: 0.8, top: 7.2 }, SIDE_POSTS = [[10.95, 1.05, 0.15], [14.35, 0.75, 0.15]];
+const S1 = loop([[9.95, -0.7], [10.15, 1.25], [11.7, 2.2], [13.8, 2.05], [15.25, 0.75], [15.6, -1.6], [14.9, -3.9], [13.2, -5], [11.2, -4.55], [10, -2.9]]);
+export const ROPE = Array.from({ length: 13 }, (_, i) => { const t = i / 12; return [6.72 + 3.4 * t, Y1 + 0.04 - 0.14 * sin(t * PI), 0.98 - 0.23 * t]; }); // 绳桥：两头搭在板子边上，中间垂一点
+const crossing = [[5.1, Y1 + 0.03, 1], [6.1, Y1 + 0.03, 0.98], ...ROPE, [10.8, Y1 + 0.03, 0.72], [11.4, Y1 + 0.03, 0.6]];
 const branch = climb(spline([[5.9, 3.45], [7.25, 2.75], [8.35, 1.25], [8.75, -0.8], [8.35, -2.75], [7.35, -3.75]]), 0.02, Y1 + 0.16).map(([x, y, z]) => [x, Math.min(y, Y1), z]), /* 到板子边上就齐平了，不留一道坎 */ spiral = climb(arc(TRUNK.x, TRUNK.z, 2.68, 34, 162, 32), Y1, Y2), L = at(rad(192), 1.62), D = at(rad(-7), 1.62);
 export const deck = Array.from({ length: 13 }, (_, i) => { const t = i / 12, a = D[0] + 0.12, x = a + (NEST.x - NEST.r + 0.1 - a) * t; return [x, Y2 + 0.04 - 0.16 * sin(t * PI), D[1] + (NEST.z - D[1]) * t]; });
 const limb = (min, r0, r1, a, b, c) => ({ min, line: Array.from({ length: 25 }, (_, i) => { const t = i / 24, q = (e) => (1 - t) ** 2 * a[e] + 2 * t * (1 - t) * b[e] + t * t * c[e]; return [q(0), q(1), q(2), r0 + (r1 - r0) * t]; }) });
@@ -29,9 +34,10 @@ const links = [
 ];
 // 护栏沿着板子的边走，路口、贴着树干的地方空着。朝前的几段可以趴着往外看
 const side = (P) => (P.reduce((s, [x, z], i) => { const [a, b] = P[(i + 1) % P.length]; return s + x * b - a * z; }, 0) > 0 ? 1 : -1);
-const railsOf = (lv, y) => {
-  const P = O[lv], n = P.length, s = side(P), out = [], face = (i) => { const a = P[(i + n - 1) % n], b = P[(i + 1) % n]; return (-(b[0] - a[0]) / hypot(b[0] - a[0], b[1] - a[1])) * s; }; // 往外的那边有多朝前
-  const ok = P.map(([x, z]) => hypot(x - TRUNK.x, z - TRUNK.z) > trunkR(y + 0.4) + 0.16 && !links.some((l) => { if (l.from !== lv && l.to !== lv) return false; const q = near(l.line, x, z); return q.d < 0.7 && q.y < y + 0.95 && q.y > y - 0.9; })), k = ok.indexOf(false); let cur = null;
+const ways = [...links, { from: 1, to: 4, line: crossing }]; // 连绳桥一起算：树台上那个口子一直留着，桥没搭的时候先用一截护栏拦上（panels、house-tree.js 的 gate）
+const railsOf = (lv, y, P = O[lv]) => {
+  const n = P.length, s = side(P), out = [], face = (i) => { const a = P[(i + n - 1) % n], b = P[(i + 1) % n]; return (-(b[0] - a[0]) / hypot(b[0] - a[0], b[1] - a[1])) * s; }; // 往外的那边有多朝前
+  const ok = P.map(([x, z]) => hypot(x - TRUNK.x, z - TRUNK.z) > trunkR(y + 0.4) + 0.16 && !ways.some((l) => { if (l.from !== lv && l.to !== lv) return false; const q = near(l.line, x, z); return q.d < 0.7 && q.y < y + 0.95 && q.y > y - 0.9; })), k = ok.indexOf(false); let cur = null;
   const end = () => { if (cur?.line.length > 2) out.push(cur); cur = null; };
   for (let i = 0; i <= n; i++) { const j = (k + i) % n, front = face(j) > 0.45; if (!ok[j]) { end(); continue; } if (cur && cur.peer !== front) { cur.line.push(P[j]); end(); } (cur ||= { line: [], peer: front }).line.push(P[j]); } end();
   return out;
@@ -44,13 +50,32 @@ const floors = [
   { name: '鸟窝', y: Y2, cloth: 0.06, slab: 0.5, bare: true, area: { disc: [NEST.x, NEST.z, NEST.r], inset: M }, walk: { disc: [NEST.x, NEST.z, NEST.bowl], inset: 0 }, room: 2, out: '超出木板了', rails: [], soft: (x, z) => Y2 + 0.02 + CUSHION(Math.min(NEST.bowl, hypot(x - NEST.x, z - NEST.z))) }, // 一张搭好的窝，不摆家具；脚只踩在窝沿里面
 ];
 
+// 树台上绳桥那个口子：没搭桥时补上的那一截护栏
+export const GATE = (() => { const P = O[1], R = floors[1].rails.flatMap((r) => r.line), on = (p) => R.some((q) => hypot(q[0] - p[0], q[1] - p[1]) < 0.01), n = P.length, L = []; let k = P.findIndex((p) => near(crossing, ...p).d < 0.7); while (!on(P[(k + n - 1) % n])) k--; k = (k + n - 1) % n; for (L.push(P[k]); L.length < 2 || !on(L.at(-1)); ) L.push(P[(k = (k + 1) % n)]); return L; })();
+// 侧屋：怎么填见 README“给一座房子加侧屋”
+const grove = {
+  name: '矮树台', from: 1, fit: 'solids', area: { poly: S1, inset: M }, room: 4, want: [0.33, 0.18, 0.15, 0.08, 0.26], out: '超出木板了', slab: SLAB, rails: railsOf(4, Y1, S1),
+  door: { w: 1.16, line: crossing, out: [4.95, 7, 0.45, 1.6], in: [9.9, 11.7, 0, 1.4], shade: { line: ROPE, t: 0.14 } },
+  zones: [{ key: 'trunk', solid: true, disc: [STUB.x, STUB.z, STUB.r + 0.06], say: 'trunk' }],
+  panels: [
+    ...railsOf(4, Y1, S1).flatMap(({ line: L }) => L.slice(1).map((b, i) => [[L[i][0], Y1, L[i][1]], [b[0], Y1, b[1]], -0.2, 0.84, 0.12])),
+    ...ROPE.slice(1).flatMap((b, i) => { const a = ROPE[i]; return [[a, b, -0.12, 0, 1.16], ...[-0.62, 0.62].map((e) => [[a[0], a[1], a[2] + e], [b[0], b[1], b[2] + e], 0, 0.8, 0.06])]; }),
+    ...Array.from({ length: 14 }, (_, i) => { const p = (k) => round2(STUB.x, STUB.z, STUB.r - 0.1, (k / 14) * 2 * PI), [a, b] = p(i), [c, d] = p(i + 1); return [[a, Y1, b], [c, Y1, d], -0.1, 2.6, 0.24]; }),
+  ],
+  fixtures: [{ kind: 'piece', key: 'moss', x: 14, z: -0.75, r: 3 }, { kind: 'piece', key: 'acorns', x: STUB.x, z: STUB.z + STUB.r - 0.02, r: 0 }], // 苔藓垫、藏着橡果的小树洞：样子在 grove-props.js
+  kit: [{ key: 'flower', x: 11.1, z: -2.75, r: 0 }],
+  goal: { done: 6, close: 7 },
+  talk: { pass: '正在过桥', rail: ['到栏杆边上去', '扒着栏杆看外面'], to: { scout: '过桥去看看', first: '头一回过桥来，到处闻闻', find: '过桥去找' }, back: { down: '过桥回大树去', higher: '想回大树那边看看', lower: '想回大树那边看看', smell: '闻到树下有好吃的' } },
+  words: { gets: '旁边种一棵矮树，搭一座绳桥过去。上头铺了苔藓，树洞里还藏着橡果。', building: '木板和麻绳都到啦！手上空下来，我们就把绳桥搭起来。', built: '绳桥拴好啦，矮树台也铺上了苔藓，看看谁先过桥。', quiet: '矮树台的木板备好了，想搭的时候去“布置”里搭起来。', diary: '树屋旁边多了一棵矮树，从树台搭了绳桥过去，上头铺了一块苔藓。' },
+};
 // —— 尾巴撞得到的 ——  护栏、坡道，再加上树干（里外两层，洞口空着）、板子、吊桥和窝沿
 const HOLES = { 0: [DEN, ...PORTS], 1: [], 2: [...DOORS, WINDOW] };
 const strips = (S, y, x0, x1, z0, z1, t) => { const out = []; for (let z = z0; z < z1; z += 0.22) { let a = null; for (let x = x0; x <= x1 + 0.01; x += 0.08) { const on = x <= x1 && depthIn(S, x, z) > 0; if (on && a === null) a = x; if (!on && a !== null) { if (x - a > 0.1) out.push([[a, y, z], [x, y, z], -t, 0, 0.23]); a = null; } } } return out; };
-function panels(n) {
+function panels(n, wing) {
   const T = [], y = floors.map((f) => f.y);
   for (const f of floors.slice(0, n)) for (const { line: L } of f.rails) for (let i = 1; i < L.length; i += 2) { const a = L[i - 1], b = L[Math.min(L.length - 1, i + 1)]; T.push([[a[0], f.y, a[1]], [b[0], f.y, b[1]], -0.2, 0.84, 0.12]); }
   for (const l of links) if (n >= (l.min ?? 2) && l.ramp) { const P = l.ramp.path, o = l.w / 2 + 0.1; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], q = hypot(b[0] - a[0], b[2] - a[2]), nx = (-(b[2] - a[2]) / q) * o, nz = ((b[0] - a[0]) / q) * o; for (const e of [-1, 1]) T.push([[a[0] + nx * e, a[1], a[2] + nz * e], [b[0] + nx * e, b[1], b[2] + nz * e], -0.06, 0.84, 0.12]); T.push([a, b, -0.058, 0.058, l.w + 0.16]); } }
+  if (n > 1 && !wing) for (let i = 1; i < GATE.length; i++) T.push([[GATE[i - 1][0], Y1, GATE[i - 1][1]], [GATE[i][0], Y1, GATE[i][1]], -0.2, 0.84, 0.12]);
   // 树干一圈 56 块。有洞的那几块断开，洞上面照样挡；切得细，门框边上才不漏
   for (let i = 0; i < 56; i++) for (const [lo, hi, lv] of [[0, Y1 - 0.1, 0], [Y1 - 0.1, Y2 - 0.02, 1], [Y2, Y2 + 2.4, 2]]) {
     const m = (lo + hi) / 2, r = trunkR(lv ? m : 0.9) - (lv === 1 ? 0.12 : 0.17), a0 = (i / 56) * 2 * PI, a1 = ((i + 1) / 56) * 2 * PI, am = (a0 + a1) / 2, hole = HOLES[lv].find((h) => abs(Math.atan2(sin(am - h.a), cos(am - h.a))) * r < (h.w || h.r) + 0.04 && (lv < 2 || n > 3)), [ax, az] = at(a0, r), [bx, bz] = at(a1, r), put = (p, q) => q - p > 0.05 && T.push([[ax, lo, az], [bx, lo, bz], p, q, lv === 1 ? 0.24 : 0.3]);
@@ -71,9 +96,18 @@ function panels(n) {
 const CROP = (n) => (n > 3 ? 12.75 : n > 1 ? 10.9 : 10.4), V = [[-7.75, 7.75, -5.65, 4.85, 0.46], [1.1, 7.45, -5.45, 1.7, 0.3], [-8.4, -1.75, -5.6, 0.9, 0.24], [3.6, 7.8, -5.4, -1.3, 0.26]], Y = floors.map((f) => f.y);
 const win = WINDOW.a, seatR = ROOM.r(Y2 + WINDOW.sill) - 0.02;
 
+grove.view = {
+  at: [3.35, CROP(4) * 0.44, -0.5], pts: [[-10.1, -0.5, 4.6], [15.7, -0.5, 1], [15.7, STUB.top + 2, -2.5]], pan: [-8.7, 15.9], shot: Y1 + 3.6,
+  desk: { shelf: [-8.6, 3.95, 0.5, 0.82], // 右边那片桌面给矮树了，本子、礼盒挪到左前面和绳桥外头
+    wide: { guidebook: [[-7.4, 7.9, 0.3, 0.85], [-5.5, 6.7, 0.3, 1.05], [-4.8, 6.2, 0.25, 0.85]], diary: [[-8.9, 6.2, 0.35, 0.92], [-7.3, 5.75, 0.35, 0.9], [8.8, 3.1, 0.3, 0.85]], care: [[-4.1, 6.2, 0.3, 0.85], [-3.9, 5.95, 0.3, 0.8], [-5.2, 5.6, 0.3, 0.8]], gifts: [[-5.9, 7.1, 0.3, 0.93], [8.8, 3, 0.25, 0.8], [-7.3, 5.3, 0.3, 0.9]] },
+    low: { guidebook: [[-7.3, 8, 0.3, 0.95]], care: [[-4, 6.2, 0.3, 0.95]], diary: [[-5.8, 6.8, 0.3, 0.95], [9.5, 3.5, 0.35, 0.85], [-7.3, 5.4, 0.3, 0.8]], gifts: [[-9.1, 6.2, 0.3, 0.95], [-7.3, 5.4, 0.3, 0.9], [-7.4, 6.6, 0.3, 0.85]] } },
+  floor: { az: 0.3, el: 0.34, mid: [12.75, -1.4], x: [9.6, 15.9], tall: [9.5, 16], z: [-5, 2.2], edit: [9.6, 15.9].flatMap((q) => [[q, Y1, -5], [q, Y1, 2.2], [q, Y1 + 2.2, -5]]), editX: 12.75 },
+};
+
 export const PLAN = {
+  wing: grove,
   v: 1, type: 'tree', name: '树屋', bed: true, ground: '树下', slab: SLAB, busy: true, // busy：两条路的口子挨着，见 decks.js 的 crossing
-  rail: { in: 0.05, thick: 0.1 }, middle: [[3, 3.4], [4.6, -2.4], [-5.4, -2.4], [5.7, -3.35]], // 扒着的横木；每块地面当中那一处空地
+  rail: { in: 0.05, thick: 0.1 }, middle: [[3, 3.4], [4.6, -2.4], [-5.4, -2.4], [5.7, -3.35], [12.4, -0.8]], // 扒着的横木；每块地面当中那一处空地
   words: { up: '上树去', down: '从树上下来', on: '正在爬坡道', wait: '在坡道口等着', scout: '去树上看看', first: '头一回上来，到处闻闻', higher: '想上去看看', lower: '想下去看看', smell: '闻到树下有好吃的', over: '过吊桥去', crossing: '正从树屋里过桥', waitOver: '等着过桥' },
   rack: false, clears: true, stages: [{ rats: 0, floors: 1, want: [1] }, { rats: 6, floors: 2, want: [0.62, 0.38] }, { rats: 9, floors: 4, want: [0.45, 0.26, 0.19, 0.1] }],
   floors, links, panels, door: { x: 4.6, z: 3.55 },
@@ -97,8 +131,8 @@ export const PLAN = {
     { kind: 'floor', key: 'nest', name: '鸟窝', lv: 3, min: 4, act: 'sleep', seats: [[NEST.x - 0.1, 0.1, NEST.z - 0.72], [NEST.x + 0.25, 0.1, NEST.z + 0.72]] }, // 走到就能睡，不另外有门
   ],
   kits: [
-    [{ key: 'wheel', x: -5, z: -2.5, r: 0 }, { key: 'bowl', x: 2, z: 2, r: 0 }, { key: 'bottle', x: 2.5, z: -0.75, r: 0 }, { key: 'bed', x: 4.75, z: -2.75, r: 0 }, { key: 'tunnel', x: -4.25, z: 2.5, r: 1 }],
-    [{ key: 'hammock', x: 4.75, z: -0.75, r: 2, lv: 1 }],
+    [{ key: 'wheel', x: -5, z: -2.5, r: 0 }, { key: 'bowl', x: 2, z: 2.25, r: 0 }, { key: 'bottle', x: 2.5, z: -0.75, r: 0 }, { key: 'bed', x: 4.75, z: -2.75, r: 0 }, { key: 'tunnel', x: -4.25, z: 2.5, r: 1 }, { key: 'bottle', x: 6.75, z: -0.5, r: 3 }],
+    [{ key: 'hammock', x: 5.5, z: -1.25, r: 2, lv: 1 }],
     [{ key: 'bed', x: -6, z: -3.5, r: 1, lv: 2 }, { key: 'lantern', x: -7.5, z: -1.5, r: 0, lv: 2 }],
   ],
   screens: null,

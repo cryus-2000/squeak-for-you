@@ -3,14 +3,16 @@
 import { Color, DoubleSide, ExtrudeGeometry, Fog, Group, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Object3D, Path, PlaneGeometry, PointLight, Shape, ShapeGeometry, SphereGeometry, Vector3 } from 'three';
 import { add, box, cyl, fuse, materials, tube } from './furniture.js';
 import { dyed } from './looks.js';
-import { BACK, EAVE, LV, PITCH, RAMPS, SLAB, WALL as T, X } from './levels.js';
+import { BACK, EAVE, FORE, LV, PITCH, RAMPS, SLAB, WALL as T, X } from './levels.js';
 import { canvas, gingham, plush, reseed, rnd, wood } from './textures.js';
 import { airy, drapeSway, hang, hangEach, lampSway } from './sway.js';
 import { batch } from './util.js';
+import { WING } from './plans/wood.js';
 
 const { hypot, sin, cos, tan, atan2, PI, max, min, abs, round, ceil } = Math;
 const { clamp, lerp } = MathUtils;
-const LIFT = 3.2, OUT = X + T, RAIL = 9.03; // OUT 外墙皮，RAIL 门廊外侧的栏杆
+const LIFT = 3.2, OUT = X + T, RAIL = 9.03, SILL = FORE + T / 2; // SILL 前面那道矮板的正中
+// OUT 外墙皮，RAIL 门廊外侧的栏杆
 export const ridgeOf = (n) => LV[n - 1].y + EAVE + OUT * tan(PITCH);
 
 // 拆掉里面的小组，全并到这一层名下，少画几十次
@@ -48,6 +50,7 @@ export function createHouse(scene, room, lite) {
 
   { const p = new Mesh(new PlaneGeometry(0.1, 0.1), paper); p.visible = false; p.receiveShadow = true; stage.add(p); } // 藏着一片，趁空把着色器编好
   let extras = [], shades = [];
+  let sided = false; // 左边接着侧屋：左墙开门，院子左边那面高墙换成矮框
   let n = 0, parts = [], bulbs = null, spots = [], lit = 1, glowTo = 1, plan = [], shown = null, dusk = 0, lamps = null, late = 0;
 
   // —— 零件 ——
@@ -103,7 +106,7 @@ export function createHouse(scene, room, lite) {
     // 后墙、左墙、四根柱子。顶层要伸进屋顶板里一点，不露缝
     const win = l === 0 ? [] : l === 1 ? [[2.6, 0.95, 0.55, 0.7], [5.4, 0.95, 0.55, 0.7]] : [[-4.2, 0.1, 0.5, 0.6], [2.6, 0.8, 0.5, 0.65], [5.4, 0.8, 0.5, 0.65]];
     wallOf(g, 2 * OUT, h - base, win.map(([c, b, ...q]) => [c, b - base, ...q]), 0, base, BACK - T / 2, 0, base + me.y + 0.1); for (const [c, b, r, v] of win) windowAt(g, c, b, BACK - T / 2, r, v, { drape: l === 1 ? curtain : more });
-    const [wy, wr, wv] = l ? [0.95, 0.5, 0.6] : [1.4, 0.6, 0.7]; wallOf(g, d, h - base + (last ? 0.05 : 0), [[0, wy - base, wr, wv]], -X - T / 2, base, (zu + BACK) / 2, PI / 2, base + me.y + 0.1); windowAt(g, -X - T / 2, wy, (zu + BACK) / 2, wr, wv, { ry: PI / 2, open: true, drape: more });
+    const [wy, wr, wv] = l ? [0.95, 0.5, 0.6] : [1.4, 0.6, 0.7]; const gate = sided && !l, away = gate ? 0.35 : 0; wallOf(g, d, h - base + (last ? 0.05 : 0), [[away, wy - base, wr, wv], ...(gate ? [[(zu + BACK) / 2 - WING.door, -base, WING.half, 1.15]] : [])], -X - T / 2, base, (zu + BACK) / 2, PI / 2, base + me.y + 0.1); windowAt(g, -X - T / 2, wy, (zu + BACK) / 2 - away, wr, wv, { ry: PI / 2, open: true, drape: more });
     for (const s of [-1, 1]) for (const z of [BACK - T / 2, zu - 0.09]) { const top = h + (last ? 0.08 : 0); box(g, 0.26, top - base, 0.26, post, s * (X + T / 2), (top + base) / 2, z); }
     if (last) box(g, 0.2, 0.2, d - 0.2, post, X + T / 2, h - 0.08, (zu + BACK) / 2 - 0.05);
     if (!l) ground(g, zu);
@@ -121,7 +124,9 @@ export function createHouse(scene, room, lite) {
   };
   // 一楼右边开一道门，外面是门廊，里面铺一块编的垫子
   const ground = (g, zu) => {
-    const { frame, glass: clear } = room, x = X + T / 2; box(g, T, 2.3, 4.75 - zu, wall, -x, 1.05, (4.75 + zu) / 2); box(g, 0.26, 0.14, 4.95 - zu, post, -x, 2.24, (4.95 + zu) / 2); box(g, 0.25, 2.3, 0.25, post, -x, 1.05, 4.83);
+    const { frame, glass: clear } = room, x = X + T / 2; if (!sided) { box(g, T, 2.3, FORE - zu, wall, -x, 1.05, (FORE + zu) / 2); box(g, 0.26, 0.14, FORE + 0.2 - zu, post, -x, 2.24, (FORE + 0.2 + zu) / 2); box(g, 0.25, 2.3, 0.25, post, -x, 1.05, SILL); }
+    else { const L = FORE - zu, c = (FORE + zu) / 2; box(g, T, 0.42, L, frame, -x, 0.04, c); const p = box(g, 0.05, 0.85, L - 0.04, clear, -x, 0.66, c); p.receiveShadow = false; p.renderOrder = 5; box(g, T, 0.07, L, frame, -x, 1.1, c); box(g, 0.25, 1.3, 0.25, post, -x, 0.53, SILL); }
+    { const a = 5.2, L = FORE - a, c = (FORE + a) / 2; box(g, T, 0.42, L, frame, x, 0.04, c); const p = box(g, 0.05, 0.85, L - 0.04, clear, x, 0.66, c); p.receiveShadow = false; p.renderOrder = 5; box(g, T, 0.07, L, frame, x, 1.1, c); box(g, 0.18, 1.28, 0.16, frame, x, 0.53, 5.12); } // 门廊前头那一截
     const z0 = -4.75, z1 = 3.4, L = z1 - z0, c = (z0 + z1) / 2; box(g, T, 0.42, L, frame, x, 0.04, c); const p = box(g, 0.05, 0.85, L - 0.04, clear, x, 0.66, c); p.receiveShadow = false; p.renderOrder = 5; box(g, T, 0.07, L, frame, x, 1.1, c); box(g, 0.18, 1.28, 0.16, frame, x, 0.53, 3.42);
     box(g, 1.5, 0.5, 1.9, post, OUT + 0.75, -0.26, 4.25); box(g, 0.18, 0.12, 1.24, post, X + 0.07, -0.055, 4.1); lay(g, felt[1], [OUT + 0.01, RAIL - 0.04, 3.36, 5.08], 0.02, true);
     rail(g, [RAIL, 0, 5.12], [RAIL, 0, 3.62], 1); rail(g, [OUT + 0.1, 0, 5.12], [RAIL, 0, 5.12], 1);
@@ -168,14 +173,14 @@ export function createHouse(scene, room, lite) {
   const make = (k) => {
     clear(); n = k; root.visible = n > 1; room.flat.visible = room.table.visible = n < 2; room.door = n > 1 ? (x, z) => x > 5.92 && z > 3.45 : null; room.sweep(); sunlight(); if (n < 2) return void room.looks.mount(null);
     for (let l = 0; l < n; l++) parts.push({ g: storey(l), base: LV[l].y, y: 0 }); parts.push({ g: roof(), base: LV[n - 1].y + EAVE, y: 0 }); for (const p of parts) { root.add(p.g); p.g.position.y = p.base; for (const o of p.g.children) if (o.material === more) extras.push(o); }
-    room.looks.mount({ n, parts: parts.map((p) => p.g), string, hang: n === 2 ? [[1, -5.4, 5.4, EAVE + 0.42, 3]] : [[2, -X + 0.1, -0.75, EAVE - 0.1, 2]], extra(on) { for (const o of extras) o.visible = on; }, lights: hangLights, bulbsAt, ripple() { lit = 0; glowTo = 1; } });
+    room.looks.mount({ n, sided, parts: parts.map((p) => p.g), string, hang: n === 2 ? [[1, -5.4, 5.4, EAVE + 0.42, 3]] : [[2, -X + 0.1, -0.75, EAVE - 0.1, 2]], extra(on) { for (const o of extras) o.visible = on; }, lights: hangLights, bulbsAt, ripple() { lit = 0; glowTo = 1; } });
   };
   // 太阳低一点、正一点，照得进楼板底下；只有一层时放回原样
   const kept = { sun: room.sun.position.clone(), aim: room.sun.target.position.clone(), cam: { ...room.sun.shadow.camera }, branch: room.branch.position.clone() };
   const sunlight = () => {
     const { sun, branch } = room, c = sun.shadow.camera, dir = new Vector3(-6.2, 8.6, 10).normalize();
     if (n < 2) { sun.position.copy(kept.sun); sun.target.position.copy(kept.aim); for (const k of ['left', 'right', 'top', 'bottom', 'near', 'far']) c[k] = kept.cam[k]; branch.position.copy(kept.branch); branch.scale.setScalar(1); scene.fog = null; }
-    else { const cy = LV[n - 1].y + EAVE + (OUT * tan(PITCH)) / 2 - 1, R = n > 2 ? 12.2 : 11; sun.target.position.set(0.6, cy * 0.4, 0); sun.position.copy(sun.target.position).addScaledVector(dir, 24); Object.assign(c, { left: -R, right: R, top: R * 0.95, bottom: -R * 0.95, near: 1, far: 48 }); branch.position.copy(sun.target.position).addScaledVector(dir, 17).add(new Vector3(-2, 1, 0)); branch.scale.setScalar(1.5); scene.fog ||= new Fog(0x8a6442, 60, 140); }
+    else { const cy = LV[n - 1].y + EAVE + (OUT * tan(PITCH)) / 2 - 1, R = sided ? 14.6 : n > 2 ? 12.6 : 11.6; sun.target.position.set(sided ? -2.2 : 0.6, cy * 0.4, 0.9); sun.position.copy(sun.target.position).addScaledVector(dir, 24); Object.assign(c, { left: -R, right: R, top: R * 0.95, bottom: -R * 0.95, near: 1, far: 48 }); branch.position.copy(sun.target.position).addScaledVector(dir, 17).add(new Vector3(-2, 1, 0)); branch.scale.setScalar(1.5); scene.fog ||= new Fog(0x8a6442, 60, 140); }
     c.updateProjectionMatrix();
   };
 
@@ -186,7 +191,8 @@ export function createHouse(scene, room, lite) {
   const day = new Color(1, 1, 1), night = new Color('#3d4c74'), dull = new Color('#b9c6cb'), low = new Color('#ffc48a'), out3 = new Color(), fogDay = new Color('#b58d68'), fogNight = new Color('#2a1c13');
 
   const api = {
-    root, lift: LIFT,
+    root, lift: LIFT, glim: lights, kit: { M, post, slab, wall, glass, paper, string, leaf, bulb, rail, lay, weld, dress: () => dress }, // glim、kit：给侧屋用的灯和料
+    side(on) { if (on === sided) return; sided = on; if (n < 2) return; if (api.busy) finish(); const l = lit, was = shown; make(n); lit = glowTo = l; wire(true); shown = null; if (was !== null) api.show(was, true); },
     get bulbs() { return bulbs; }, get lit() { return lit; }, get lamps() { return spots.flatMap((q, i) => (q && parts[i + 1]?.g.visible ? [[q[0], q[1] + 0.36 + parts[i + 1].y, q[2] - 0.3, i]] : [])); }, // 给 grade.js：灯在哪儿
     get n() { return n; }, get parts() { return parts; }, get busy() { return plan.length > 0 || parts.some((p) => p.m); },
     // 搭成 k 层。how 缺省：直接换好。{ grow: true, land(l) }：新楼层从上面落下来，落稳一层叫一次 land（屋顶是 k）。返回要多少秒
@@ -221,7 +227,7 @@ export function createHouse(scene, room, lite) {
       if (n < 2) return;
       for (const p of parts) if (p.m) { const m = p.m; m.t += dt; const e = clamp(m.t / m.dur, 0, 1); p.y = lerp(m.a, m.b, m.ease(e)); p.g.position.y = p.base + p.y; if (e === 1) { p.m = null; m.end?.(); } }
       if (lit !== glowTo) { lit = glowTo > lit ? min(glowTo, lit + dt / 0.8) : glowTo; wire(true); } else wire();
-      const l1 = shown ?? api.look; lights.forEach((p, i) => { const all = lights.length < 2 && l1 === null, l = lights.length > 1 ? i : min(l1 ?? 1, n - 1), q = all ? [1.4, LV[1].y + 1.4, 3.4] : spots[l], y = parts[l]?.y || 0, ok = q && !parts[l]?.gone, on = 1.2 + 13 * (lamps ? lamps(lights.length > 1 ? (0.5 * i) / lights.length : 0) : d); if (q) { p.position.set(q[0], q[1] + y, q[2]); p.distance = all ? 26 : 11; } p.intensity = MathUtils.damp(p.intensity, ok ? on * (all ? 2.4 : 1) : 0, 9, dt); });
+      const l1 = shown ?? api.look; lights.forEach((p, i) => { const all = lights.length < 2 && l1 === null, l = lights.length > 1 ? i : min(l1 ?? 1, n - 1), q = all ? [1.4, LV[1].y + 1.4, 4.4] : spots[l], y = parts[l]?.y || 0, ok = q && !parts[l]?.gone, on = 1.2 + 13 * (lamps ? lamps(lights.length > 1 ? (0.5 * i) / lights.length : 0) : d); if (q) { p.position.set(q[0], q[1] + y, q[2]); p.distance = all ? 26 : 11; } p.intensity = MathUtils.damp(p.intensity, ok ? on * (all ? 2.4 : 1) : 0, 9, dt); });
       const goal = shown ? 0.25 : 0; veil.opacity = MathUtils.damp(veil.opacity, goal, 10, dt); shade.visible = veil.opacity > 0.004; if (shown) shade.position.y = LV[shown].y - SLAB - 0.32;
       paper.emissiveIntensity = 0.35 + 1.15 * (lamps ? lamps(0.1) : d); pane.map = views[+(sky.snow > 0.5)]; out3.copy(day).lerp(dull, max(0, sky.grey - sky.snow) * 0.8).lerp(low, sky.gold); pane.color.lerpColors(out3, night, d); room.fill.intensity = 0.45 - 0.2 * d; scene.fog.color.lerpColors(fogDay, fogNight, d);
     },
@@ -250,37 +256,5 @@ function view(snowy) {
   });
 }
 
-// —— 取景 ——  mode：house 整栋，window 竖屏的 9.8 宽一窗（几层都在），floor 看一层，edit 布置一层
-const tallOf = (w, h) => w / h < 0.85;
-export const homeMode = (w = innerWidth, h = innerHeight) => (tallOf(w, h) ? ['window', null] : h < 500 ? ['floor', 0] : ['house', null]);
-export function houseView(n, mode = homeMode()[0], lv = homeMode()[1], w = innerWidth, h = innerHeight) {
-  const tall = tallOf(w, h), l = lv ?? 0, L = LV[min(l, n - 1)];
-  const [az, el] = mode === 'edit' ? [0.42, 1] : mode === 'floor' ? [0.3, [0.48, 0.28, 0.2][l]] : tall ? [0.24, 0.34] : [0.34, 0.3];
-  return { mode, lv: mode === 'floor' || mode === 'edit' ? l : null, az, el, az0: az, el0: el, zoom: 1, x: mode === 'window' ? -0.6 : mode === 'house' ? 0.7 : (L.rect[0] + L.rect[1]) / 2, z: mode === 'floor' || mode === 'edit' ? (L.front + BACK) / 2 : 0, y: null, follow: null };
-}
-// 转到头就停：看得见的都是正面和右边，转不到后面去
-export function clampView(v) {
-  const whole = v.mode === 'house' || v.mode === 'window'; if (v.mode === 'edit') { v.az = clamp(v.az, v.az0 - 0.6, v.az0 + 1); v.el = clamp(v.el, 0.7, 1.3); return v; }
-  v.az = whole ? clamp(v.az, -0.35, 1) : clamp(v.az, v.az0 - 0.35, v.az0 + 0.35); v.el = whole ? clamp(v.el, 0.2, 0.62) : clamp(v.el, max(0.16, v.el0 - 0.35), min(0.75, v.el0 + 0.35)); return v;
-}
-// 和 home.framing 同样的结果：{ az, el, d, x, z, y, sx, sy }。P 是被界面挡住的边（像素）。v.y：跟着谁看的时候它那层的高度
-export function frameHouse(n, v, P, fov = 27, w = innerWidth, h = innerHeight) {
-  const aspect = w / h, tall = tallOf(w, h), { mode } = v, l = v.lv ?? 0, L = LV[min(l, n - 1)], az = v.az, el = v.el, sa = sin(az), ca = cos(az), se = sin(el), ce = cos(el), top = LV[n - 1], ridge = ridgeOf(n) + 0.3, zt = top.front + 0.5;
-  const hx = max(0.2, 1 - (P.l + P.r) / w), hy = max(0.2, 1 - (P.t + P.b) / h), ty = tan((fov * PI) / 360), tx = ty * aspect, half = 4.9;
-  let x = 0.7, y = ridge / 2 - 0.6, z = 0, pts;
-  if (mode === 'house') pts = [[-7.7, -0.5, 4.9], [7.7, -0.5, 4.9], [9.1, -0.5, 5.2], [9.1, 4.8, -4.8], [-7.7, 2.3, 4.9], [0, ridge, zt], [0, ridge, BACK - 0.35], [-8.2, top.y + 2, zt], [8.2, top.y + 2, zt], [-8.2, top.y + 2, BACK - 0.35], [8.2, top.y + 2, BACK - 0.35]];
-  else if (mode === 'window') { const e = half / max(1, v.zoom); x = clamp(v.x, -7.7 + e, 9.1 - e); pts = []; for (const s of [-half, half]) pts.push([x + s, -0.5, 4.9], [x + s, top.y + 2, 0]); pts.push([clamp(0, x - half, x + half), ridge, zt]); }
-  else {
-    const [a, b] = L.rect, r0 = tall ? max(a - 0.2, clamp(v.x, a - 0.2 + half, max(a - 0.2 + half, 9.1 - half)) - half) : a - (mode === 'floor' && l === 2 ? 0.7 : 0.2), r1 = tall ? r0 + 2 * half : l === 2 ? b + 0.3 : 9.1, edit = mode === 'edit'; x = (r0 + r1) / 2; y = L.y; z = (L.front + BACK) / 2; pts = [];
-    if (edit) { pts = [[a - 0.2, L.y, BACK], [l ? b + 0.2 : 9.1, L.y, l ? BACK : 4.9], [a - 0.2, L.y, L.front], [b + 0.2, L.y, L.front], [b + 0.2, L.y, BACK], [a - 0.2, L.y + 2.6, BACK], [b + 0.2, L.y + 2.6, BACK]]; x = (a + b) / 2 + (l ? 0 : 0.7); }
-    else for (const q of [r0, r1]) pts.push([q, L.y - 0.3, L.front], [q, L.y + 1, L.front], [q, L.y + 2.6, BACK]);
-  }
-  const cam = pts.map(([a, b, c]) => { const X0 = a - x, Z = c - z, Y = b - y, f = X0 * sa + Z * ca; return [X0 * ca - Z * sa, Y * ce - f * se, Y * se + f * ce]; });
-  const fit = (d) => { let x0 = 9, x1 = -9, y0 = 9, y1 = -9; for (const [r, u, k0] of cam) { const k = 1 / max(0.5, d - k0), a = (r * k) / tx, b = (u * k) / ty; x0 = min(x0, a); x1 = max(x1, a); y0 = min(y0, b); y1 = max(y1, b); } return [(x1 - x0) / 2, (y1 - y0) / 2, (x1 + x0) / 2, (y1 + y0) / 2]; };
-  let lo = mode === 'edit' ? 21 : mode === 'floor' ? 16 : 6, hi = 170; for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2, e = fit(m); if (e[0] > hx || e[1] > hy) lo = m; else hi = m; }
-  // 拉近以后，看着的地方慢慢挪到空处正中；没有说看哪层，就看整栋的中间
-  const e0 = fit(hi), k = clamp(2.2 - v.zoom * 1.2, 0, 1), far = 1 - k, vy = v.y ?? y;
-  return { az, el, d: hi / v.zoom, x: mode === 'window' ? x : lerp(x, v.x, far), z: lerp(z, v.z, far), y: lerp(y, vy, far), sx: (P.l - P.r) / w - e0[2] * k, sy: (P.b - P.t) / h - e0[3] * k };
-}
 // 雾从楼后面才开始，近处不蒙
 export const haze = (scene, d) => { if (scene.fog) { scene.fog.near = d + 14; scene.fog.far = d + 95; } };

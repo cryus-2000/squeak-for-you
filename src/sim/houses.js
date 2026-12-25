@@ -17,7 +17,7 @@ export const ABOUT = {
   tree: '树根底下有个洞，树台连着高台，最上头是个鸟窝。路过圆窗，常常停下来往外看。', van: '院子里停着一辆露营车，前面的座位能坐，车顶上能乘凉。',
 };
 // 房子自带的那几处，算舒服不舒服的时候也数上
-const BUILT = { plot: { tags: ['dig', 'forage'], sleep: 0 }, herbs: { tags: ['forage'], sleep: 0 }, drawer: { tags: ['dig', 'hide'], sleep: 2 }, den: { tags: ['hide'], sleep: 2 }, nest: { tags: [], sleep: 2 } };
+const BUILT = { plot: { tags: ['dig', 'forage'], sleep: 0 }, herbs: { tags: ['forage'], sleep: 0 }, sunpad: { tags: ['rest'], sleep: 0 }, planter: { tags: ['forage'], sleep: 0 }, leafpad: { tags: ['rest'], sleep: 0 }, lily: { tags: ['forage'], sleep: 0 }, bedroll: { tags: ['rest'], sleep: 0 }, posy: { tags: ['forage'], sleep: 0 }, picture: { tags: ['rest'], sleep: 0 }, teacup: { tags: ['forage'], sleep: 0 }, moss: { tags: ['rest'], sleep: 0 }, acorns: { tags: ['forage'], sleep: 0 }, drawer: { tags: ['dig', 'hide'], sleep: 2 }, den: { tags: ['hide'], sleep: 2 }, nest: { tags: [], sleep: 2 } };
 export const builtIn = (type, n) => planOf(type).fixturesOf(n).flatMap((q) => (BUILT[q.key] ? [BUILT[q.key]] : []));
 
 // 一种房子的布置逐件检查，规则同 store.js 的 checkLayout：认不出的、摆到外面的不要，花钱买的进 saved（连同款式），回头收进柜子。自带的家具不在布置里，混不进来
@@ -26,7 +26,7 @@ export function checkHouse(type, value) {
   for (const p of value.slice(0, 60)) {
     const o = obj(p), g = typeof o.key === 'string' && own(FURNITURE, o.key); if (!g) continue;
     const lv = o.lv === undefined ? 0 : o.lv, s = styleKey(g.key, o.s), ok = Number.isInteger(lv) && lv >= 0 && lv < P.most && P.allowed(g.key, lv) && Number.isFinite(o.x) && Number.isFinite(o.z) && depthIn(P.floors[lv].area, o.x, o.z) >= 0;
-    if (!ok || !fits(g, false) || (count[g.key] || 0) >= most(g, false, P.stages.length)) { if (g.cost) saved.push({ key: g.key, s }); continue; }
+    if (!ok || !fits(g, false) || (count[g.key] || 0) >= most(g, false, P.stages.filter((q) => !q.wing).length)) { if (g.cost) saved.push({ key: g.key, s }); continue; }
     count[g.key] = (count[g.key] || 0) + 1; const nest = int(o.nest, 0, 36, 0), worn = int(o.worn, 0, 99, 0);
     keep.push({ key: g.key, x: o.x, z: o.z, r: Number.isInteger(o.r) ? ((o.r % 4) + 4) % 4 : 0, ...(lv ? { lv } : {}), ...(nest ? { nest } : {}), ...(worn ? { worn } : {}), ...(s ? { s } : {}) });
   }
@@ -49,7 +49,7 @@ export function readHouses(t, e, { marks = obj, look = obj } = {}) {
     const q = own(H, type); if (!q || typeof q !== 'object' || Array.isArray(q)) continue;
     const P = planOf(type), { layout, saved } = checkHouse(type, q.layout), f = obj(q.floors), ns = P.stages.map((s) => s.floors), seen = ns.includes(f.seen) ? f.seen : ns[0];
     for (const { key } of saved) box(t, key);
-    t.houses[type] = { layout: layout || afresh(t, type, P.stageAt(seen)), floors: { want: ns.includes(f.want) ? f.want : 0, seen }, marks: marks(q.marks, P), look: look(q.look) };
+    t.houses[type] = { layout: layout || afresh(t, type, P.stageAt(seen)), floors: { want: ns.includes(f.want) ? f.want : 0, seen }, marks: marks(q.marks, P), look: Object.fromEntries(Object.entries(look(q.look)).filter(([k]) => wearsIn(type).includes(k))) }; // 这座换不了的那几样（墙、屋顶）混进来会搭不起来，不要
   }
   // 这一版不认识的房子原样留着，免得新版旧版来回开的时候丢了
   for (const [k, v] of Object.entries(H).filter(([k, v]) => !TYPES.includes(k) && /^[a-z]{2,12}$/.test(k) && v && typeof v === 'object').slice(0, 8)) t.houses[k] = v;

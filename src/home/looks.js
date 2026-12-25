@@ -188,10 +188,12 @@ const SET = {
   },
 };
 // 散在桌布上的：很矮，不挡东西。都在哪儿，桌上摆别的时候也要让开（desk.js）
-export const scatter = (flat, W, D, shift) => (flat ? [[W / 2 + 1.2, D / 2 - 0.4], [W / 2 + 2.1, D / 2 - 1.7], [W / 2 + 1.1, D / 2 - 2.6], [-W / 2 + 1, D / 2 + 1], [0.8, D / 2 + 0.95]] : [[-9.4, 5.1], [-11.6, 4.3], [-5.4, 6.2], [-1.6, 6.35], [1.6, 6.1], [4.6, 6.4], [11.3, 2.2], [10.6, 4.6]].map(shift));
-// 房子占的地方比木屋大多少，桌上的东西跟着往外让
+export const scatter = (flat, W, D, shift, mid = 0, away = null) => (flat ? [[W / 2 + 1.2, D / 2 - 0.4], [W / 2 + 2.1, D / 2 - 1.7], [W / 2 + 1.1, D / 2 - 2.6], [-W / 2 + 1, D / 2 + 1], [0.8, D / 2 + 0.95]].map(([x, z]) => [x, z + mid]) : [[-9.4, 5.1], [-11.6, 4.3], [-5.4, 6.2], [-1.6, 6.35], [1.6, 6.1], [4.6, 6.4], [11.3, 2.2], [10.6, 4.6]].map(shift).filter(([x, z]) => !away || x < away[0] - 0.6 || x > away[1] + 0.6 || z < away[2] - 0.6 || z > away[3] + 0.6)); // away：侧屋占着的那块
+// 桌布上那一组大的（小树、花罐、南瓜）摆哪儿、多大：[x, z, 缩放]。小木车要绕开它（car-ground.js）
+export const setAt = (flat, solo, W, D, mid, shift, away) => { const s = flat ? (solo ? 0.62 : 0.8) : 1; return flat ? [W / 2 + (solo ? 1.75 : 2.3), mid - D / 2 + (solo ? 0.1 : 0.5), s] : away && away[1] < 0 ? [(away[0] + away[1]) / 2, away[2] - 2.5, s] /* 让到侧屋后头 */ : [...shift([-11.3, -0.2]), s]; };
+// 房子占的地方比 15 乘 9.5 的那块大多少，桌上的东西跟着往外让
 export function outward(plan) {
-  const [a, b, , d] = plan && plan.type !== 'wood' ? plan.LV[0].rect : [-X, X, 0, 4.75], out0 = min(0, a + X), out1 = max(0, b - X), outZ = max(0, d - 4.75);
+  const [a, b, , d] = plan ? plan.LV[0].rect : [-X, X, 0, 4.75], out0 = min(0, a + X), out1 = max(0, b - X), outZ = max(0, d - 4.75);
   return { out0, out1, outZ, shift: ([x, z, ...rest]) => [x + (x < 0 ? (abs(x) > X ? out0 : 0) : x > X ? out1 : 0), z + (z > 4.75 ? outZ : 0), ...rest] };
 }
 function litter(b, key, spots) { spots.forEach(([x, z], i) => { const a = i * 2.1 + 0.4; b.push(x, 0, z); if (key === 'snow') { if (i % 3 === 0) { b.push(0, 0, 0, [0, a, 0.5]); THING.cone(b, 0.25); b.pop(); } else if (i % 3 === 1) { b.push(0, 0.05, 0, [-PI / 2, 0, a]); THING.star(b, 0.22, '#e6c471'); b.pop(); } else { b.push(0, 0.05, 0, [-PI / 2, 0, a]); THING.cane(b, 0.46); b.pop(); } } else if (key === 'daisy') { b.push(0, 0.05, 0, [-PI / 2, 0, a]); THING.daisy(b, 0.24, i % 3 ? '#fffbf2' : '#f8e094'); b.pop(); if (i % 2) { b.push(0.26, 0.05, 0.12, [-PI / 2, 0, a]); THING.leaf(b, 0.2); b.pop(); } } else if (key === 'berry') { b.push(0, 0.22, 0, [0.1, a, 1.45]); THING.berry(b, 0.26); b.pop(); } else if (key === 'cloud') { b.push(0, 0.06, 0, [-PI / 2, 0, a]); THING.star(b, 0.2 + 0.05 * (i % 2), ['#f0d28a', '#a9bfd6', '#f7f3e6'][i % 3]); b.pop(); } else if (i % 3 === 1) { b.push(0, 0.12, 0, [0, a, 1.35]); THING.acorn(b, 0.19); b.pop(); } else { b.push(0, 0.03, 0, [-PI / 2, 0, a]); THING.oak(b, 0.34, ['#c1713e', '#d39c48', '#92914e'][i % 3]); b.pop(); } b.pop(); }); }
@@ -204,7 +206,7 @@ const bounce = (t) => 1 + 2.4 * (t - 1) ** 3 + 1.4 * (t - 1) ** 2, soft = (t) =>
 export function createLooks({ scene, plan, room, home, lite, renderer, ground }) {
   const other = !!plan && plan.type !== 'wood'; // 木屋以外的房子：墙、屋顶、地面是它自己的，只换挂旗、灯和桌布
   const { out0, out1, outZ, shift } = outward(plan);
-  const [W, D] = home.size, solo = !!home.solo, H = solo ? 2.1 : 2.8, bag = [], live = {}, root = new Group(); scene.add(root);
+  const [W, D] = home.size, mid = home.mid || 0, solo = !!home.solo, H = solo ? 2.1 : 2.8, bag = [], live = {}, root = new Group(); scene.add(root);
   let now = fullLook(), want = now, job = null, host = null, wipe = 1, dusk = 0, rugAt = null, rugR = 1, rects = [], ripple = 1, calm = false; const anims = [], own = [];
   const mat = (m) => { own.push(m); return m; };
   const bulb = mat(new MeshBasicMaterial({ color: 0xffffff })), clothMat = mat(new MeshStandardMaterial({ map: tex('white'), roughness: 1 })), rugMat = mat(new MeshStandardMaterial({ map: tex('white'), roughness: 1 }));
@@ -266,7 +268,7 @@ export function createLooks({ scene, plan, room, home, lite, renderer, ground })
       const m = mesh(P, null, U, I, printed(rugMat, 'rug.' + k), false); m.rotation.y = turnBy; const g = new Group(); g.position.set(cx, 0, cz); g.add(m); return [{ to: root, obj: g, pop: 'spread' }];
     },
     *table(k) {
-      if (k === 'oak') return []; const out = [], y = -0.5, x0 = flat() ? -W / 2 - (solo ? 1.7 : 2.1) : -13.6 + out0, x1 = flat() ? W / 2 + (solo ? 3.2 : 4) : 13.4 + out1, z0 = flat() ? -D / 2 - 1.8 : -7.4, z1 = flat() ? D / 2 + (solo ? 1.5 : 1.9) : 7.3 + outZ, w = x1 - x0, d = z1 - z0;
+      if (k === 'oak') return []; const out = [], y = -0.5, away = host?.sided && plan ? plan.LV[plan.wing].rect : null /* 侧屋占着的那块 */, x0 = flat() ? -W / 2 - (solo ? 1.7 : 2.1) : min(-13.6 + out0, away ? away[0] - 1.9 : 0), x1 = flat() ? W / 2 + (solo ? 3.2 : 4) : max(13.4 + out1, away ? away[1] + 1.9 : 0), z0 = flat() ? mid - D / 2 - 1.8 : -7.4, z1 = flat() ? mid + D / 2 + (solo ? 1.5 : 1.9) : 7.3 + outZ, w = x1 - x0, d = z1 - z0;
       { // 桌布：圆角，边上一道镶边和一排小流苏
         const nx = ceil(w * 2), nz = ceil(d * 2), q = 1.1, P = [], U = [], I = []; for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { let x = x0 + (i / nx) * w, z = z0 + (j / nz) * d; const ax = max(0, abs(x - (x0 + x1) / 2) - (w / 2 - q)), az = max(0, abs(z - (z0 + z1) / 2) - (d / 2 - q)), r = hypot(ax, az), k1 = r > 0 ? min(1, q * max(ax, az) / q / r) : 1; x -= Math.sign(x - (x0 + x1) / 2) * ax * (1 - k1); z -= Math.sign(z - (z0 + z1) / 2) * az * (1 - k1); P.push(x, 0.014 + 0.007 * sin(x * 1.3 + z * 0.7) * sin(z * 1.1 - x * 0.4), z); const tile = { daisy: 1.5, snow: 5, berry: 5, cloud: 5, acorn: 3.2 }[k]; U.push(x / tile, -z / tile); if (i < nx && j < nz) { const a = j * (nx + 1) + i; I.push(a, a + nx + 1, a + 1, a + 1, a + nx + 1, a + nx + 2); } }
         const m = mesh(P, null, U, I, printed(clothMat, 'table.' + k), false), g = new Group(); g.add(m); const b = new Bits(), [c1, c2] = HEM[k], round4 = (inset) => { const r = q - inset, L = [], cx = [x1 - q, x0 + q, x0 + q, x1 - q], cz = [z1 - q, z1 - q, z0 + q, z0 + q]; for (let c = 0; c < 4; c++) for (let i = 0; i <= 8; i++) { const a = ((c + i / 8) * PI) / 2; L.push([cx[c] + cos(a) * r, cz[c] + sin(a) * r]); } L.push(L[0]); return L; };
@@ -274,8 +276,8 @@ export function createLooks({ scene, plan, room, home, lite, renderer, ground })
         // 绕着边走，隔一段一撮流苏
         const L = round4(-0.03), step = 0.17; let run = 0; for (let i = 1; i < L.length; i++) { const [ax, az] = L[i - 1], [bx, bz] = L[i], l = hypot(bx - ax, bz - az), ang = Math.atan2(bx - ax, bz - az); for (; run < l; run += step) { const t = run / l; if (az + (bz - az) * t < z0 + 1) continue; b.push(ax + (bx - ax) * t, 0.02, az + (bz - az) * t, [0, ang, 0]); b.add(cone(4), c1, [0.1, 0.012, 0.03 * sin(i + run * 40)], [0, 0.25 * sin(run * 31), PI / 2], [0.03, 0.24, 0.045]); b.pop(); } run -= l; }
         const e = b.meshes(); for (const o of e) o.castShadow = false; g.add(...e); g.position.y = y; out.push({ to: root, obj: g, pop: 'roll', z: z0 }); yield; }
-      const s = flat() ? (solo ? 0.62 : 0.8) : 1, [px, pz] = flat() ? [W / 2 + (solo ? 1.75 : 2.3), -D / 2 + (solo ? 0.1 : 0.5)] : shift([-11.3, -0.2]), b = new Bits(); SET[k](b, lite); yield; const g = new Group(); g.add(...b.meshes()); g.scale.setScalar(s); g.position.set(px, y + 0.02, pz); g.rotation.y = flat() ? 0.42 : 0.3; const hold = new Group(); hold.add(g); hold.userData.foot = [px, y, pz]; out.push({ to: root, obj: hold, pop: 'grow', at: [px, y, pz] }); yield;
-      const c = new Bits(); litter(c, k, scatter(flat(), W, D, shift).filter(laneFree(plan?.type || 'wood', flat(), solo))); const l = new Group(); l.add(...c.meshes()); l.position.y = y + 0.02; out.push({ to: root, obj: l, pop: 'grow', at: [0, y, 0] });
+      const [px, pz, s] = setAt(flat(), solo, W, D, mid, shift, away), b = new Bits(); SET[k](b, lite); yield; const g = new Group(); g.add(...b.meshes()); g.scale.setScalar(s); g.position.set(px, y + 0.02, pz); g.rotation.y = flat() ? 0.42 : 0.3; const hold = new Group(); hold.add(g); hold.userData.foot = [px, y, pz]; out.push({ to: root, obj: hold, pop: 'grow', at: [px, y, pz] }); yield;
+      const c = new Bits(); litter(c, k, scatter(flat(), W, D, shift, mid, away).filter(laneFree(plan?.type || 'wood', flat(), solo))); const l = new Group(); l.add(...c.meshes()); l.position.y = y + 0.02; out.push({ to: root, obj: l, pop: 'grow', at: [0, y, 0] });
       if (k === 'snow' && !flat()) out.push({ to: root, obj: far(), pop: 'none' }); return out;
     },
   };
@@ -283,7 +285,7 @@ export function createLooks({ scene, plan, room, home, lite, renderer, ground })
   const far = () => { const P = [], U = [], C = [], I = [], cols = ['#ffbf6a', '#ff8a62', '#ffe0a0', '#9fd08a', '#ffcf8a'].map((c) => new Color(c)), az = 0.24; reseed(91); for (let i = 0; i < 34; i++) { const t = rnd(), s = -27 + (rnd() - 0.5) * 17 * (1 - t), y = -3 + t * 24, r = 0.9 + rnd() * 1, o = P.length / 3, c = any(cols), a = s / 46; for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(sin(a) * 46 + u * r * cos(az), y + v * r, -cos(a) * 46 - u * r * sin(az)); U.push(0.5 + u * 0.5, 0.5 + v * 0.5); C.push(c.r, c.g, c.b); } I.push(o, o + 1, o + 2, o, o + 2, o + 3); } const m = mesh(P, null, U, I, disc, false); m.geometry.setAttribute('color', new Float32BufferAttribute(C, 3)); m.receiveShadow = false; m.renderOrder = -0.5; return m; };
 
   // 毯子放哪儿：前面靠中间，尽量不压在家具底下
-  const place = (R) => { let best = null; const a = flat() ? D / 2 : 4.75, fx = flat() ? W / 2 : 7.5; for (let x = -fx + R + 0.3; x <= fx - R - (flat() ? 0.3 : 1.8); x += 0.5) for (let z = -a + R + 0.6; z <= a - R - 0.35; z += 0.5) { let c = 0.09 * abs(x - 0.4) + 0.16 * (a - R - 0.35 - z); for (const [u, v, w, d] of rects) { const ox = min(x + R, u + w) - max(x - R, u - w), oz = min(z + R, v + d) - max(z - R, v - d); if (ox > 0 && oz > 0) c += ox * oz * 1.2; } if (!best || c < best[2]) best = [x, z, c]; } return best ? [best[0], best[1]] : [0, 1]; };
+  const place = (R) => { let best = null; const a = mid + D / 2, a0 = mid - D / 2, fx = W / 2; for (let x = -fx + R + 0.3; x <= fx - R - (flat() ? 0.3 : 1.8); x += 0.5) for (let z = a0 + R + 0.6; z <= a - R - 0.35; z += 0.5) { let c = 0.09 * abs(x - 0.4) + 0.16 * (a - R - 0.35 - z); for (const [u, v, w, d] of rects) { const ox = min(x + R, u + w) - max(x - R, u - w), oz = min(z + R, v + d) - max(z - R, v - d); if (ox > 0 && oz > 0) c += ox * oz * 1.2; } if (!best || c < best[2]) best = [x, z, c]; } return best ? [best[0], best[1]] : [0, 1]; };
   const sweep = (q) => { room.bare = q && ((x, z) => (x - q[0]) ** 2 + (z - q[1]) ** 2 < (q[2] * 1.01) ** 2); room.sweep(); };
 
   // 每种料子一小块，藏着，专门拿去编着色器

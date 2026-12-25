@@ -12,7 +12,7 @@ const tally = (s) => { const n = {}, add = (k, c = 1) => { if (cost(k)) n[k] = (
 
 const tests = {
   '老存档：老字段逐字一样，住在木屋，另外几座没住过'() {
-    const s = readSave(FULL()), t = readSave(copy(s)); assert.deepEqual(copy(t), copy(s)); assert.equal(s.house, 'wood'); assert.deepEqual(s.houses, {}); assert.equal(s.layouts.rats.length, 9); assert.deepEqual(s.floors, { want: 0, seen: 3 });
+    const s = readSave(FULL()), t = readSave(copy(s)); assert.deepEqual(copy(t), copy(s)); assert.equal(s.house, 'wood'); assert.deepEqual(s.houses, {}); assert.equal(s.layouts.rats.length, FULL().layouts.rats.length); assert.deepEqual(s.floors, { want: 0, seen: 3 });
     const L = make(FULL()).sim.houses(); assert.deepEqual(L.map((h) => h.name), ['木屋', '书架小屋', '玻璃花房', '树屋', '露营车']); assert.deepEqual(L.map((h) => h.state), ['住着', '没住过', '没住过', '没住过', '没住过']); assert(L.every((h) => h.ok && h.floors.length >= 3 && h.text));
   },
   '三层搭好以前不能换，搭好以后一直能换'() {
@@ -24,8 +24,8 @@ const tests = {
     for (const t of TYPES.slice(1)) { const r = w.sim.moveTo(t); assert(r.ok && r.first, t); assert.equal(w.sim.house(), t); assert.equal(w.sim.floors().shown, planOf(t).openFloors(9)); assert.equal(w.sim.floors().due, false); const L = w.sim.layout('rats'); assert(L.some((p) => p.key === 'bowl') && L.some((p) => p.key === 'bottle')); assert(!w.sim.moveTo(t).ok); assert(w.sim.setLayout('rats', L)); assert.deepEqual(w.sim.layout('rats'), L, t); }
     const r = w.sim.moveTo('wood'); assert(r.ok && !r.first); assert.deepEqual(w.s.layouts.rats, wood); assert.equal(w.s.seeds, seeds); assert.deepEqual(w.sim.houses().map((h) => h.state), ['住着', '住过', '住过', '住过', '住过']);
   },
-  '换房子不碰盼头：加盖、做过的小事、脚印都在，别的房子里没有加盖这回事'() {
-    const w = make(FULL()); w.s.goals.done = 7; w.s.goals.pets = { 0: 4 }; w.s.goals.prints = { 0: 1 }; const was = copy(w.s.goals); for (const t of [...TYPES.slice(1), 'wood', 'van']) { assert(w.sim.moveTo(t).ok); assert.deepEqual(copy({ ...w.s.goals, more: was.more }), was); assert.equal(w.sim.goal(), null); assert.equal(w.sim.floors().due, false); const v = make(copy(w.s)); assert.deepEqual(copy(v.s.goals), copy(w.s.goals)); }
+  '换房子不碰盼头：加盖、做过的小事、脚印都在，别的房子里没有加盖这回事，只有侧屋'() {
+    const w = make(FULL()); w.s.goals.done = 7; w.s.goals.pets = { 0: 4 }; w.s.goals.prints = { 0: 1 }; const was = copy(w.s.goals); for (const t of [...TYPES.slice(1), 'wood', 'van']) { assert(w.sim.moveTo(t).ok); assert.deepEqual(copy({ ...w.s.goals, more: was.more }), was); assert.equal(w.sim.goal()?.title, planOf(t).wing === null ? undefined : '搭' + planOf(t).floors[planOf(t).wing].name); assert.equal(w.sim.floors().due, false); const v = make(copy(w.s)); assert.deepEqual(copy(v.s.goals), copy(w.s.goals)); }
     // 别的房子按几只搭几层，不用点开工；木屋的那本账不跟着动
     w.s.houses.tree.floors.seen = 1; w.s.goals.ok = 1; w.sim.moveTo('tree'); assert(w.sim.floors().due); assert.equal(w.sim.startFloor(), false); assert.equal(w.sim.raise().to, 4); assert.equal(w.s.goals.ok, 1); assert.equal(w.s.floors.seen, 3); w.sim.moveTo('wood'); assert.equal(w.sim.floors().built, 3);
   },
@@ -35,6 +35,9 @@ const tests = {
   '气氛和地上的渣各记各的'() {
     const w = make(FULL()); w.sim.marks('rats').husks.push([1, 1, 0]); assert(w.sim.setLook('rats', { light: 'snow' }).ok); w.sim.moveTo('van'); assert.equal(w.sim.look('rats').light, 'oak'); assert.deepEqual(w.sim.marks('rats').husks, []); w.sim.marks('rats').husks.push([2, -1, 1]);
     const v = make(copy(w.s)); assert.deepEqual(v.sim.marks('rats').husks, [[2, -1, 1]]); v.sim.moveTo('wood'); assert.equal(v.sim.look('rats').light, 'snow'); assert.deepEqual(v.sim.marks('rats').husks, [[1, 1, 0]]);
+  },
+  '存档里混进了这座换不了的墙和屋顶：不要它，别的照留，照样搬得进去'() {
+    for (const t of TYPES.slice(1)) { const w = make(FULL()); w.sim.moveTo(t); w.sim.setLook('rats', { light: 'snow' }); const s = copy(w.s); Object.assign(s.houses[t].look, { wall: 'berry', roof: 'berry', floor: 'berry', curtain: 'berry' }); const v = make(s); assert.deepEqual(Object.keys(v.s.houses[t].look).filter((k) => !houses.wearsIn(t).includes(k)), [], t); assert.equal(v.sim.look('rats').light, 'snow'); }
   },
   '从头开始：回木屋，另外几座都清掉'() { const w = make(FULL()); w.sim.moveTo('book'); w.sim.restart(); assert.equal(w.s.house, 'wood'); assert.deepEqual(w.s.houses, {}); assert.equal(store.houseBackup(w.s), null); },
   '鼠少的时候住得矮，来了新的再往上收拾，一步可能多两块'() {

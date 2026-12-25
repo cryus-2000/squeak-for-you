@@ -13,7 +13,9 @@ const int = (v, lo, hi, or) => (Number.isFinite(v) ? floor(min(hi, max(lo, v))) 
 // —— 加盖 ——  每一层要凑齐的几样，都是平常玩着就会有的，不要瓜子
 export const FLOOR_GOAL = [null, { rats: 6, patted: 5, done: 3 }, { rats: 9, close: 5, done: 8 }];
 const CN = ['', '一', '两', '三'];
+// 侧屋（plan.wing.goal）：楼都搭好了才轮到它。done 从这时候往后数，close 跟别的一样
 export const GOAL_SAY = {
+  more: '再跟它们做完 {n} 件小事',
   first: '再凑齐{n}样，我们就能{t}了。',
   title: ['', '加盖二楼', '加盖三楼'], rats: '窝里住进 {n} 只大鼠', patted: '摸过 {n} 只大鼠', close: '有 {n} 只大鼠跟你熟了', done: '跟它们做完 {n} 件小事',
   gets: ['', '楼上会挂张吊床，放个圆窝。', '三楼铺绿格子布，角上放只纸箱。'], left: '还差{n}样', full: '都齐了',
@@ -96,12 +98,18 @@ export function createGoals(w) {
     return out(agenda().now ? HOW.done : [DID.next, HOW.done[1]], 'tasks');
   }
   function goal() {
-    if (!wooden()) return null; const F = floors(), building = F.due, lv = building ? F.seen : built(), c = FLOOR_GOAL[lv]; if (!c) return null;
+    if (!wooden() || s.floors.seen >= FLOOR_GOAL.length) return annex(); const F = floors(), building = F.due, lv = building ? F.seen : built(), c = FLOOR_GOAL[lv]; if (!c) return null;
     const have = { rats: rats().length, patted: rats().filter((i) => (s.pats >> i) & 1).length, close: rats().filter((i) => level(i) >= 1).length, done: G().done };
     const conds = Object.entries(c).map(([key, need]) => ({ key, text: GOAL_SAY[key].replace('{n}', need), have: min(need, have[key]), need, done: have[key] >= need, ...(have[key] >= need || building ? {} : how(key, need - have[key])) })), ready = !building && conds.every((q) => q.done);
     return { lv, title: GOAL_SAY.title[lv], floor: GOAL_SAY.title[lv].slice(2), gets: GOAL_SAY.gets[lv], conds, left: conds.filter((q) => !q.done).length, ready, building, go: GOAL_SAY.go, text: building ? GOAL_SAY.building : ready ? GOAL_SAY.ready : GOAL_SAY.wait };
   }
-  function startFloor() { const q = goal(); if (!q?.ready) return false; G().ok = q.lv + 1; change(); return true; }
+  function annex() {
+    const { plan: P, type } = w.side(); if (P.wing === null) return null; const F = floors(), building = F.due, g = P.floors[P.wing]; if (F.seen < P.base || F.seen > P.base) return null;
+    const W = (s.wings[type] ||= { from: G().done, ok: false, said: 0 }), have = { more: max(0, G().done - W.from), close: rats().filter((i) => level(i) >= 1).length };
+    const conds = Object.entries({ more: g.goal.done, close: g.goal.close }).map(([key, need]) => ({ key, text: GOAL_SAY[key].replace('{n}', need), have: min(need, have[key]), need, done: have[key] >= need, ...(have[key] >= need || building ? {} : how(key)) })), ready = !building && conds.every((q) => q.done);
+    return { lv: P.wing, wing: true, title: `搭${g.name}`, floor: g.name, gets: g.words.gets, conds, left: conds.filter((q) => !q.done).length, ready, building, go: GOAL_SAY.go, text: building ? g.words.building : ready ? GOAL_SAY.ready : GOAL_SAY.wait };
+  }
+  function startFloor() { const q = goal(); if (!q?.ready) return false; if (q.wing) s.wings[w.side().type].ok = true; else G().ok = q.lv + 1; change(); return true; }
 
   // —— 接着做的那一件 ——
   const foodFor = (i) => { const f = FAVOURITE[i]; return f === 'berry' && s.snacks.berry < 1 ? 'apple' : has(FOOD, f) ? f : 'apple'; };
@@ -190,9 +198,10 @@ export function createGoals(w) {
   function tick(dt) {
     keep(dt); if (!quiet()) return; const g = G(), i = arrived().find((k) => !g.prints[k] && (g.pets[k] || 0) >= PRINTS[0].need);
     if (i !== undefined) { mark(i, 1); return notice(fill(rack() ? PRINT_SAY.notice : PRINT_SAY.kept, i), { kind: 'print', pet: i }); }
-    const q = goal(); if (q?.ready && g.told.floor < q.lv) { g.told.floor = q.lv; change(); return notice(GOAL_SAY.notice.replace('{t}', q.title), { kind: 'goal', ok: () => !!goal()?.ready }); }
-    if (q && !q.ready && !q.building && g.done > 0 && g.told.hint < q.lv) { g.told.hint = q.lv; if (q.left === 1) told = q.title; /* 差一样的话已经说了 */ change(); return notice(GOAL_SAY.first.replace('{n}', CN[q.left] || q.left).replace('{t}', q.title), { kind: 'goal', hint: true, ok: () => same(q) }); } // 每一层提一次：有这么一回事，差几样
-    if (!q && wooden() && s.floors.seen >= FLOOR_GOAL.length && !g.told.house && w.shelf()) { g.told.house = 1; change(); return notice(GOAL_SAY.tall, { kind: 'house' }); } // 现在的界面自己会说（ui/homebar.js），没给 shelf 就不说
+    const q = goal(), W = q?.wing ? s.wings[w.side().type] : null, tall = wooden() && s.floors.seen >= FLOOR_GOAL.length;
+    if ((!q || q.wing) && tall && !g.told.house && w.shelf()) { g.told.house = 1; change(); return notice(GOAL_SAY.tall, { kind: 'house' }); } // 现在的界面自己会说（ui/homebar.js），没给 shelf 就不说
+    if (q?.ready && (W ? W.said < 2 : g.told.floor < q.lv)) { if (W) W.said = 2; else g.told.floor = q.lv; change(); return notice(GOAL_SAY.notice.replace('{t}', q.title), { kind: 'goal', ok: () => !!goal()?.ready }); }
+    if (q && !q.ready && !q.building && g.done > 0 && (W ? !W.said : g.told.hint < q.lv)) { if (W) W.said = 1; else g.told.hint = q.lv; if (q.left === 1) told = q.title; /* 差一样的话已经说了 */ change(); return notice(GOAL_SAY.first.replace('{n}', CN[q.left] || q.left).replace('{t}', q.title), { kind: 'goal', hint: true, ok: () => same(q) }); } // 每一层提一次：有这么一回事，差几样
     if (news(w.bond(), arrived().length) || w.silent() < HUSHED || !w.playing() || (s.daily.did.near || 0) >= NEARS) return;
     const close = arrived().map((k) => [k, w.nearly(k)]).filter((p) => p[1] && p[0] !== nudged).sort((a, b) => b[1].progress - a[1].progress)[0], a = agenda().now, miss = q && q.left === 1 && !q.building && told !== q.title && q.conds.find((c) => !c.done);
     const text = miss ? NEAR.goal.replace('{t}', q.title).replace('{x}', miss.text) : close && close[1].progress > 0.35 ? fill(NEAR.bond, close[0]).replace('{next}', close[1].next) : a && a.id !== 'watch' ? NEAR.more.replace('{t}', a.text) : ''; if (!text) return;

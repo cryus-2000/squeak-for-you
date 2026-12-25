@@ -24,7 +24,7 @@ const tests = {
   async '十二只都会吃会喝会睡，想做的事不止一两样：哪一样算成了 NaN，就会一直在屋里转悠'() {
     const M = await X; for (const [key, n] of [['rats', [0, 1, 2, 3, 4, 5, 6, 7, 8]], ['syrian', [9]], ['pearl', [10]], ['striped', [11]]]) {
       const h = nest(M, 3, 1, n, key).h; for (let k = 0; k < 90; k++) h.step(1 / 30); assert.deepEqual(h.pets.map((p) => p.index), n);
-      for (const p of h.pets) { p.fresh = p.balk = p.glow = 0; p.messy = null; const did = {}; for (let k = 0; k < 500; k++) { Object.assign(p.need, { food: 0.25, water: 0.25, energy: 0.3 }); const d = p.choose(); did[d] = (did[d] || 0) + 1; } for (const k of ['eat', 'drink', 'sleep']) assert(did[k] > 2, p.pet.name + ' ' + k + ' ' + JSON.stringify(did)); assert(Object.keys(did).length > 7, p.pet.name + JSON.stringify(did)); }
+      for (const p of h.pets) { p.fresh = p.balk = p.glow = 0; p.messy = null; p.doing = 'loaf'; /* 这会儿正好在睡的话，下一样当然不想再睡 */ const did = {}; for (let k = 0; k < 500; k++) { Object.assign(p.need, { food: 0.25, water: 0.25, energy: 0.3 }); const d = p.choose(); did[d] = (did[d] || 0) + 1; } for (const k of ['eat', 'drink', 'sleep']) assert(did[k] > 2, p.pet.name + ' ' + k + ' ' + JSON.stringify(did)); assert(Object.keys(did).length > 7, p.pet.name + JSON.stringify(did)); }
     }
   },
   async '零碎的小动作都演得完，不跳，不翻得太快，演完收干净'() {

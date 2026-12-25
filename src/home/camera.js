@@ -5,13 +5,16 @@ import { AdditiveBlending, CanvasTexture, Group, PerspectiveCamera, SRGBColorSpa
 import { Bits, ball, block, ring, rod } from './bits.js';
 import { RAIL } from './decks.js';
 import { kindOf } from './lean.js';
+import { PETS } from '../pets.js';
 import { clamp, ease, range, wrap } from './util.js';
 
 const { PI, sin, cos, min, max, abs, random, hypot, tan } = Math;
+// 围板高的那两家，按钮底下贴着围板垫一小块木头：半宽、多深、多高。栗子个子最小，踩上去刚好够得着
+export const STEP = { w: 0.5, d: 1.06, h: 0.24 };
 export const SHOT = 768, PATIENCE = 15; // 照片边长；走过来最多花几秒，不然一直占着
 const NEED = 0.424 + 0.06, OUT = 1.12, UPON = 0.42, BTN = 0.315, BY = 0.05; // 站得下要多宽；镜头离围板多远、比横木高多少；按钮偏右多少
 // 每种房子夹在哪儿：横着的位置，头一个站不下再看后一个
-const PLACE = { wood: [3.1, 0.6, -1.9], book: [1.4, -5], green: [-4.4, 1.8], tree: [1.8, 0.4, 3.1], van: [2.4, -1.4] };
+const PLACE = { wood: [3.1, 0.6, -1.9], book: [1.4, -5], green: [1.8, -4.4], tree: [1.8, 0.4, 3.1], van: [2.4, -1.4] };
 
 // —— 谁爱拍、拍成什么样 ——  good 好好的 / blur 糊了 / ears 只有耳朵 / half 半张脸 / blink 闭着眼 / nose 一个大鼻子
 const EVEN = { good: 6, blur: 1, ears: 1, half: 0.8, blink: 1, nose: 0.8 };
@@ -42,12 +45,20 @@ function build(bz) { // bz：按钮在横木里外的哪儿
   h.as('lit', () => h.add(ball(8, 6), '#f1845f', [0.215, 0.115, 0.1], [0, 0, 0], 0.012));
   const btn = new Group(); btn.position.set(BTN, BY, bz); btn.add(...k.meshes()); rig.position.set(0, UPON, OUT); rig.add(...h.meshes()); g.add(...b.meshes(), btn, rig); for (const q of [btn, rig]) q.traverse((o) => { o.moves = true; }); /* 按钮会按下去、机身会点头，影子不烤进底图（thrift.js） */ return { g, rig, btn };
 }
+// 小木垫：三条木板钉在两根横档上，边磨圆了，面上刻一只爪印
+function plank() {
+  const g = new Group(), b = new Bits(), { w, d, h } = STEP, n = 3, a = (2 * w) / n; for (let i = 0; i < n; i++) b.add(block(a - 0.012, 0.07, d, 0.02), ['#d9b17a', '#d3a76d', '#dcb682'][i], [a * (i + 0.5) - w, h - 0.035, 0]);
+  for (const s of [-1, 1]) b.add(block(2 * w - 0.08, h - 0.06, 0.13, 0.02), '#b98a55', [0, (h - 0.06) / 2, s * (d / 2 - 0.13)]);
+  b.add(ball(14, 6), '#b07f4b', [0, h - 0.002, 0.09], [0, 0, 0], [0.085, 0.006, 0.07]); for (const [x, z] of [[-0.1, -0.02], [-0.036, -0.066], [0.036, -0.066], [0.1, -0.02]]) b.add(ball(10, 6), '#b07f4b', [x, h - 0.002, z], [0, 0, 0], [0.03, 0.006, 0.036]);
+  g.add(...b.meshes()); g.traverse((o) => { o.castShadow = o.receiveShadow = true; }); return g;
+}
 let halo; const glowMap = () => { if (halo) return halo; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), q = x.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, 'rgba(255,248,230,1)'); q.addColorStop(0.3, 'rgba(255,240,212,.5)'); q.addColorStop(1, 'rgba(255,236,200,0)'); x.fillStyle = q; x.fillRect(0, 0, 64, 64); halo = new CanvasTexture(c); halo.colorSpace = SRGBColorSpace; return halo; };
 
 export class Snapper {
   constructor(home) {
     this.home = home; const P = home.plan, top = P.edgeOf?.(0) ? { ...RAIL, ...P.rail }.top : P.front?.top ?? 1.135; this.low = top < 0.86; this.bz = this.low ? -0.14 : 0.045; // 矮栏杆那几家，它站得靠后，按钮往里伸一点才够得着
     const { g, rig, btn } = build(this.bz); this.root = g; this.head = rig; this.btn = btn; g.visible = false; home.scene.add(g);
+    this.high = kindOf(PETS[3], top) === 'glass'; this.step = null; if (this.high) { this.box = plank(); this.box.visible = false; home.scene.add(this.box); this.box.name = 'step'; }
     this.glow = new Sprite(new SpriteMaterial({ map: glowMap(), blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })); this.glow.position.set(-0.175, 0.105, -0.16); this.glow.scale.setScalar(0.62); this.glow.visible = false; rig.add(this.glow);
     this.mark = { k: 0.6, inert: true }; this.at = this.by = this.due = null; this.press = this.pressTo = this.nod = this.flash = 0; this.look = 0; this.next = range(35, 70); this.lens = new Vector3(); this.pt = new Vector3(); this.cam = new PerspectiveCamera(40, 1, 0.05, 200);
   }
@@ -56,28 +67,38 @@ export class Snapper {
     const H = this.home; if (H.plan.edgeOf?.(0)) return ((H.rails ||= {})[0] ||= H.railings(0)); if (!H.boards?.[0]) H.pets[0]?.boardSpot(false); return H.boards?.[0];
   }
   // 站位、朝向和那道横木
-  stand(i, p) {
+  stand(i, p, step = this.step) {
     const H = this.home, L = this.row(), [x, , z, h] = L.s.seats[i], nose = p?.nose ?? 1.02;
     if (H.plan.edgeOf?.(0)) { const W = { ...RAIL, ...H.plan.rail }, s = sin(h), c = cos(h), o = nose + 0.14; return { x: x - s * o, z: z - c * o, h, wall: { ...W, x: x - s * W.in, z: z - c * W.in, h, top: H.plan.LV[0].y + W.top } }; }
-    const W = { x, z: H.span(0)[3], h: 0, top: 1.135, thick: 0.16, glass: 0.055, ...H.plan.front }; return { x, z: L.s.seats[i][2] - nose - 0.06, h: 0, wall: { ...W, x } };
+    const W = { x, z: H.span(0)[3], h: 0, top: 1.135, thick: 0.16, glass: 0.055, ...H.plan.front }; return { x, z: L.s.seats[i][2] - (step ? STEP.d + 0.1 : 0.06) - nose, h: 0, wall: { ...W, x, ...(step && { step }) } };
   }
-  roomy(i) { const q = this.stand(i), n = this.home.navs?.[0] || this.home.nav, s = sin(q.h), c = cos(q.h); return [0, 0.5, 0.9].every((d) => n.clearance(q.x - s * d, q.z - c * d) >= NEED - (d ? 0.04 : 0)); }
+  // step：垫了小木块的，得站到它后头去，身后还留得出别的鼠过路的地方
+  roomy(i, step) { const q = this.stand(i, null, step), n = this.home.navs?.[0] || this.home.nav, s = sin(q.h), c = cos(q.h); return [0, 0.5, 0.9].every((d) => n.clearance(q.x - s * d, q.z - c * d) >= NEED - (d ? 0.04 : 0)) && (!step || ([-0.55, 0, 0.55].every((s) => n.clearance(q.x + s, q.wall.z - STEP.d / 2) > 0.1) && !this.inLane(q.wall.x, q.wall.z - STEP.d / 2))); }
+  // 小木块不能垫在上下坡的路上
+  inLane(x, z) { const H = this.home, r = H.girth(); return (H.links || []).some((l) => l.from === 0 && l.up.some((p) => p.y < 0.6 && hypot(max(0, abs(p.x - x) - STEP.w), max(0, abs(p.z - z) - STEP.d / 2)) < r)); }
   // 夹在 i 那儿的话，镜头在外头哪儿
   front(i) { const { wall: W } = this.stand(i); return [W.x + sin(W.h) * (OUT - 0.2), W.z + cos(W.h) * (OUT - 0.2)]; }
   // 从 a 跳到 b（都是平面上的点）会不会撞上支在外头的相机，r 是跳的那只有多宽
   bars(a, b, r) { if (this.at === null) return false; const L = this.lens, R = this.root.position; for (let t = 0; t <= 1.001; t += 0.1) for (const u of [0, 0.35, 0.7, 1]) if (hypot(a.x + (b.x - a.x) * t - R.x - (L.x - R.x) * u, a.z + (b.z - a.z) * t - R.z - (L.z - R.z) * u) < r + 0.3) return true; return false; }
   // 家具挪过、楼加过，再看看原来那处还站不站得下
   settle() {
-    const L = this.row(), S = L?.s.seats; if (!S?.length) return; const spots = [...new Set((PLACE[this.home.plan.type] || PLACE.wood).map((x) => S.reduce((b, q, i) => (abs(q[0] - x) < abs(S[b][0] - x) ? i : b), 0)))], fit = spots.filter((k) => this.roomy(k)), off = (k) => !this.home.car?.keep(...this.front(k), 0.3), x0 = S[spots[0]][0];
-    // 不能支在小木车的车道里：车一步也开不出去。平常那几处不是摆了家具就是挡着车，就在正面另找一处最近的；都不行，相机先收着
-    const i = fit.find(off) ?? S.map((q, k) => k).filter((k) => abs(S[k][3]) < 0.6 && off(k) && this.roomy(k)).sort((a, b) => abs(S[a][0] - x0) - abs(S[b][0] - x0))[0];
-    if (i === this.at) return; if (this.at !== null && L.s.taken[this.at] === this.mark) L.s.taken[this.at] = null; this.at = i ?? null; this.root.visible = this.at !== null; if (this.at === null) return;
+    const L = this.row(), S = L?.s.seats; if (!S?.length) return; const spots = [...new Set((PLACE[this.home.plan.type] || PLACE.wood).map((x) => S.reduce((b, q, i) => (abs(q[0] - x) < abs(S[b][0] - x) ? i : b), 0)))], off = (k) => !this.home.car?.keep(...this.front(k), 0.3) && !this.home.car?.stile.bay(this.front(k)[0]) && !this.home.pantry?.near(...this.front(k), 0.12), x0 = S[spots[0]][0];
+    // 不能支在小木车的车道里：车一步也开不出去；也别扎进储物架上那一排罐子里。平常那几处不是摆了家具就是挡着车，就在正面另找一处最近的；都不行，相机先收着
+    // 垫得下小木块的地方先挑，哪儿都垫不下才光支一台相机
+    const find = (step) => spots.filter((k) => this.roomy(k, step)).find(off) ?? S.map((q, k) => k).filter((k) => abs(S[k][3]) < 0.6 && off(k) && this.roomy(k, step)).sort((a, b) => abs(S[a][0] - x0) - abs(S[b][0] - x0))[0];
+    const was = !!this.step; if (was) { this.step = null; this.home.refresh(); } /* 量地方的时候先当没垫，不然自己挡着自己，相机来回换地方 */ const up = this.high ? find(true) : undefined, i = up ?? find(false); this.put(up);
+    if (i === this.at && was === !!this.step) return; if (this.at !== null && L.s.taken[this.at] === this.mark) L.s.taken[this.at] = null; this.at = i ?? null; this.root.visible = this.at !== null; if (this.at === null) return;
     const { wall: W } = this.stand(i); this.root.position.set(W.x, W.top, W.z); this.root.rotation.y = W.h; this.root.updateMatrixWorld(true); this.head.localToWorld(this.lens.set(0, -0.01, -0.2)); this.home.renderer.shadowMap.needsUpdate = true;
+  }
+  // 小木块跟着相机走，是一件挪不动的摆设：别的鼠从旁边绕
+  put(i) {
+    const H = this.home, { w, d, h } = STEP, x = i === undefined ? null : this.row().s.seats[i][0], z = i === undefined ? null : this.stand(i).wall.z - d / 2 - 0.01; if (!this.box || (x === null && !this.box.visible)) return;
+    this.box.visible = x !== null; this.step = x === null ? null : { key: 'step', x, z, a: 0, r: 0, h, w, d: d / 2, spots: [], def: { name: '小木垫', size: [0, 0], solids: [[0, 0, w, d / 2]], spots: [] } }; if (x !== null) this.box.position.set(x, 0, z); H.refresh(); H.renderer.shadowMap.needsUpdate = true;
   }
   near(x, z, r) { return this.at !== null && hypot(this.lens.x - x, this.lens.z - z) < r + 0.3; }
   // p 这会儿能过来拍吗
-  // 踮起来爪子搭得上横木的才来：木屋和玻璃花房的围板高，栗子够不着，不叫它白跑一趟
-  reach(p) { return kindOf(p.pet, this.stand(this.at, p).wall.top - p.y0) !== 'glass'; }
+  // 踮起来爪子搭得上横木的才来：家具摆满了、小木块垫不下的时候，栗子够不着，不叫它白跑一趟
+  reach(p) { return kindOf(p.pet, this.stand(this.at, p).wall.top - p.y0 - (this.step?.h || 0)) !== 'glass'; }
   open(p) { const H = this.home; return this.at !== null && !this.by && !p.lv && !p.pet.hamster && this.reach(p) && H.time > this.next && !H.filming && !H.editing && !H.reel && !this.row().s.taken.some((q, i) => q && q !== this.mark && abs(i - this.at) < 2 && q.k + p.k > (i === this.at ? 0 : 1.7)) && H.mayShoot?.() !== false; }
   hold(p) { const L = this.row(), i = this.at, q = this.stand(i, p); this.by = p; L.s.taken[i] = p; p.slot = { f: L.f, s: L.s, seat: L.s.seats[i], i }; return q; }
   // 按钮在世界里哪儿，down 按下去多深
@@ -85,7 +106,7 @@ export class Snapper {
   shoot(p, how) { this.due = { p, how }; this.nod = 1; if (!this.home.still) this.flash = 1; }
 
   update(dt) {
-    const H = this.home; if ((this.look -= dt) < 0 && !H.editing && !H.folding) { this.look = 0.7; const k = H.items.map((f) => (f.lv ? '' : `${f.key}${f.x},${f.z},${f.r}`)).join() + H.lvs + (H.car?.key || ''); if (k !== this.key && !this.by) { this.key = k; this.settle(); } }
+    const H = this.home; if ((this.look -= dt) < 0 && !H.editing && !H.folding) { this.look = 0.7; const k = H.items.map((f) => (f.lv ? '' : `${f.key}${f.x},${f.z},${f.r}`)).join() + H.lvs + (H.car?.key || '') + (H.pantry?.key || ''); if (k !== this.key && !this.by) { this.key = k; this.settle(); } }
     if (this.at === null) return; const T = this.row().s.taken; if (this.by && (T[this.at] !== this.by || !H.pets.includes(this.by))) this.by = null; if (!this.by) { T[this.at] ||= this.mark; this.pressTo = 0; }
     if (!this.root.visible) this.root.visible = true;
     this.press += (this.pressTo - this.press) * min(1, dt * 26); this.btn.position.y = BY - 0.024 * this.press;

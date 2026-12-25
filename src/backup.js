@@ -3,7 +3,7 @@
 // 数字 1 是写法的版本，写法变了才加；存档里多了东西（新字段、新家具）、上一版读了会丢的，EDITION 加一。
 import { readSave } from './store.js';
 
-export const FORMAT = 1, EDITION = 1;
+export const FORMAT = 1, EDITION = 4; // 2：木屋一楼加深以后，摆在前面那一截的家具；3：阳光房和里头的家具；4：别的房子的侧屋
 export const MAX = 1e6, ROOM = 3e6; // 一段字最多这么长，摊开最多这么大。养得最满的一份也只有它的几分之一
 // 照片以后要放进来：在 pack 的 photos 里除了 n 再加一个 list（相册的 store.read 取、store.add 放），MAX 和 ROOM 跟着调大。
 // 旧页面只认得 n，会照样读回窝，并且说一声照片没进来，所以 EDITION 不用动

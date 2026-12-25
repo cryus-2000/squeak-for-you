@@ -5,7 +5,7 @@ import {
   PlaneGeometry, PointLight, ShaderMaterial, Shape, ShapeGeometry, SphereGeometry, TorusGeometry, Vector3,
 } from 'three';
 import { add, box, cyl, tube } from './furniture.js';
-import { AWNING, BACK, CLOTH, FRONT, GALLEY, HUB, LID, MAT, PORCH, SEATS, SILL, WALL as T } from './plans/van.js';
+import { AWNING, BACK, CLOTH, FRONT, GALLEY, HUB, LID, MAT, PORCH, SEATS, SILL, WALL as T, WING } from './plans/van.js';
 import { bake, createSkin, stuff } from './skin-van.js';
 import { pearly, setting } from './stage.js';
 import { canvas, gingham, plush, reseed, rnd, wood } from './textures.js';
@@ -36,11 +36,11 @@ export function createVan(scene, room, { plan: P, lite = false } = {}) {
   if (abs(F[1].y - F1) + abs(F[2].y - ROOF) > 1e-6) throw new Error('露营车的侧影和 plan 的楼面高度对不上');
   const keep = (m) => { own.push(m); return m; };
   // —— 料 ——  花纹叠成一摞，整辆车不透明的东西只有一种材质。画布一张张慢慢画（prime），急着用就一口气画完
-  const PAINTS = [() => wood('#e2bf8c', '#a06c3a', [1, 1], 4), () => wood('#d6aa72', '#8d5a2c'), () => wood('#6f978b', '#4c6e62'), () => wood('#f1e0c0', '#d0b385'), stripes, () => plush('#8fa35f'), tiles, patch, () => gingham('#fff4e2', '#d99a80', [1, 1]), weave, view, sign, () => wood('#b98352', '#6a3d1c'), () => wood('#d9ae76', '#8d5a2c')];
+  const PAINTS = [() => wood('#e2bf8c', '#a06c3a', [1, 1], 4), () => wood('#d6aa72', '#8d5a2c'), () => wood('#6f978b', '#4c6e62'), () => wood('#f1e0c0', '#d0b385'), stripes, () => plush('#8fa35f'), tiles, patch, () => gingham('#fff4e2', '#d99a80', [1, 1]), weave, view, sign, () => wood('#b98352', '#6a3d1c'), () => wood('#d9ae76', '#8d5a2c'), duckcloth];
   const skin = createSkin(PAINTS.length + 1, lite ? 256 : 512); let made = 0; const paintOne = () => { if (made >= PAINTS.length) return false; reseed(7120 + made * 31); skin.set(made + 1, PAINTS[made]()); made++; return made < PAINTS.length; };
   const M = { oak: stuff(13, 0.68), ceramic: stuff(0, 0.25, '#faf3e6'), sageMatte: stuff(0, 0.6, '#93a97f'), coral: stuff(0, 0.4, '#d98a72'), cream: stuff(0, 1, '#fff1dc'), dark: stuff(0, 1, '#3a2519'), leaf: stuff(0, 0.8, '#86a562', { both: true }), petal: stuff(0, 0.4, '#faf3e6', { both: true }) };
   const wall = stuff(1, 0.82), post = stuff(2, 0.75), sage = stuff(3, 0.5), cream = stuff(4, 0.5), sail = stuff(5, 1, '#ffffff', { both: true }), lawn = stuff(6, 1, '#ffffff', { rep: [9, 5] }), lino = stuff(7, 0.9), quilt = stuff(8, 1), check = stuff(9, 1), drapes = stuff(9, 1, '#ffffff', { both: true }), mat = stuff(10, 1);
-  const pane = stuff(11, 1, '#ffffff', { glow: 0.7 }), plate = stuff(12, 0.4), frame = stuff(14, 0.8), yolk = stuff(0, 0.8, '#e2b04a'), cord = stuff(0, 1, '#b08a5a'), paper = stuff(0, 0.8, '#ffe9c4', { glow: 0.3 }), beam = stuff(0, 0.3, '#fff3da', { glow: 0.5 });
+  const pane = stuff(11, 1, '#ffffff', { glow: 0.7 }), plate = stuff(12, 0.4), frame = stuff(14, 0.8), duck = stuff(15, 1, '#ffffff', { both: true }), sheet = stuff(15, 1, '#d3dbbd'), yolk = stuff(0, 0.8, '#e2b04a'), cord = stuff(0, 1, '#b08a5a'), paper = stuff(0, 0.8, '#ffe9c4', { glow: 0.3 }), beam = stuff(0, 0.3, '#fff3da', { glow: 0.5 });
   const glass = keep(new MeshPhysicalMaterial({ color: 0xf2fbfa, roughness: 0.05, transparent: true, opacity: 0.07, depthWrite: false, side: DoubleSide, forceSinglePass: true }));
   const string = keep(new MeshStandardMaterial({ color: 0xb08a5a, roughness: 1 })), bulb = pearly(keep(new MeshBasicMaterial({ color: 0xffffff }))), veil = keep(new ShaderMaterial({ uniforms: { a: { value: 0 } }, vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'uniform float a; void main() { gl_FragColor = vec4(0.11, 0.06, 0.024, a); }', blending: CustomBlending, blendEquation: AddEquation, depthTest: false, depthWrite: false }));
 
@@ -49,6 +49,7 @@ export function createVan(scene, room, { plan: P, lite = false } = {}) {
 
   const lights = Array.from({ length: lite ? 1 : 3 }, () => { const p = new PointLight(0xffc98a, 0, 11, 1.5); root.add(p); return p; });
   const shade = new Mesh(new PlaneGeometry(2, 2), veil); shade.frustumCulled = false; shade.raycast = () => {}; shade.renderOrder = 1; shade.visible = false; root.add(shade); // 不透明的那一批里画：底下几块是 0，它是 1，看着的那块是 2
+  let sided = false; // 左边支着小帐篷
   let n = 0, parts = [], bulbs = null, spots = [], lit = 1, glowTo = 1, plan = [], shown = null, dusk = 0, dress = { shade: null, bulb: null, tint: null };
   const shadeOf = () => { if (dress.shade) return dress.shade(); const g = new SphereGeometry(0.25, 22, 16); g.scale(1, 0.84, 1); return g; }, pearl = () => (dress.bulb ? dress.bulb() : new SphereGeometry(0.08, 10, 8));
 
@@ -85,7 +86,8 @@ export function createVan(scene, room, { plan: P, lite = false } = {}) {
     const wallOf = (a, b) => { const L = hypot(b[0] - a[0], b[1] - a[1]), q = new Group(); q.position.set((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2); q.rotation.y = atan2(b[0] - a[0], b[1] - a[1]) - PI / 2; g.add(q); box(q, L, 0.24, 0.14, frame, 0, 0.02, 0); const c = box(q, L - 0.1, 0.7, 0.04, clear, 0, 0.49, 0); c.receiveShadow = false; c.renderOrder = 5; box(q, L, 0.05, 0.1, frame, 0, P.fence - 0.025, 0); };
     wallOf([x0, z1 + 0.08], [x1, z1 + 0.08]); wallOf([x1 + 0.08, SILL], [x1 + 0.08, z1]); for (const [x, z] of [[x0 - 0.08, z1 + 0.08], [x1 + 0.08, z1 + 0.08], [x1 + 0.08, SILL]]) { box(g, 0.24, 1.14, 0.24, frame, x, 0.42, z); flat(add(g, new SphereGeometry(0.13, 14, 10), cream, x, 1.05, z)); }
     const picket = (a, b) => { const L = hypot(b[0] - a[0], b[1] - a[1]), k = round(L / 0.42), ry = atan2(b[0] - a[0], b[1] - a[1]) - PI / 2, s = new Shape(); s.moveTo(-0.12, -0.05); s.lineTo(0.12, -0.05); s.lineTo(0.12, 1.02); s.absarc(0, 1.02, 0.12, 0, PI); s.closePath(); for (let i = 0; i < k; i++) { const t = (i + 0.5) / k, e = scaleUv(new ExtrudeGeometry(s, { depth: 0.07, bevelEnabled: false, curveSegments: 6 })); add(g, e, cream, a[0] + (b[0] - a[0]) * t, 0, a[1] + (b[1] - a[1]) * t, [0, ry, 0]); } for (const y of [0.3, 0.78]) box(g, L, 0.1, 0.06, cream, (a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2, [0, ry, 0]); };
-    picket([x0 - 0.08, z0], [x0 - 0.08, z1]); picket([x0, z0 - 0.08], [-6.8, z0 - 0.08]);
+    if (!sided) picket([x0 - 0.08, z0], [x0 - 0.08, z1]); else for (const s of [-1, 1]) { const z = WING.door + s * (WING.half + 0.12); picket([x0 - 0.08, s < 0 ? z0 : z], [x0 - 0.08, s < 0 ? z : z1]); box(g, 0.17, 1.3, 0.17, cream, x0 - 0.08, 0.55, z); add(g, new SphereGeometry(0.12, 14, 10), M.coral, x0 - 0.08, 1.24, z); } // 左边支着小帐篷就开个口，两根矮柱
+    picket([x0, z0 - 0.08], [-6.8, z0 - 0.08]);
     // 上车的门垫、野餐布
     const q = new PlaneGeometry(MAT[3] - MAT[2], MAT[1] - MAT[0]); q.rotateX(-PI / 2); q.rotateY(PI / 2); flat(add(g, q, mat, (MAT[0] + MAT[1]) / 2, 0.012, (MAT[2] + MAT[3]) / 2)); lay(g, check, CLOTH, 0.02, 0.8);
     // 车轮边上几丛小雏菊：布做的，贴着车和栅栏脚
@@ -105,13 +107,13 @@ export function createVan(scene, room, { plan: P, lite = false } = {}) {
     // 保险杠，包过车头的角
     tube(g, [[7.5, 0.8, 0.92], [7.6, 0.8, 0.5], [7.63, 0.8, -2], [7.6, 0.8, -4.5], [7.5, 0.8, -4.92]], 0.13, cream, 50); for (const z of [0.92, -4.92]) add(g, new SphereGeometry(0.13, 14, 10), cream, 7.5, 0.8, z); const pl = new PlaneGeometry(1.1, 0.36); add(g, pl, plate, 7.775, 0.84, -2, [0, PI / 2, 0]).castShadow = false;
   };
+  // 荷叶边：一条纹一个圆角。e(t) 给出边在哪儿
+  const hem = (g, e, len, from, m = sail) => { const n = round(len / 0.5) * (lite ? 6 : 10), pos = [], u = [], ix = []; for (let i = 0; i <= n; i++) { const t = i / n, q = e(t), s = (t * len) / 0.5, drop = 0.16 + 0.15 * sqrt(max(0, 1 - (2 * (s % 1 || (i === n ? 0 : 0)) - 1) ** 2)); pos.push(q[0], q[1] + 0.01, q[2], q[0], q[1] - drop, q[2]); u.push((from + t * len) * 0.5, 0, (from + t * len) * 0.5, 0.2); if (i < n) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); } const h = new BufferGeometry(); h.setIndex(ix); h.setAttribute('position', new Float32BufferAttribute(pos, 3)); h.setAttribute('uv', new Float32BufferAttribute(u, 2)); h.computeVertexNormals(); add(g, h, m); };
   // 车尾的遮阳布：两头挂在车上，外面两根木杆撑着
   const awning = (g) => {
     const { x: [x0, x1], z: [z0, z1], y: [y0, y1] } = AWNING, N = 30, K = 14, at = (u, v) => { const x = lerp(x0, x1, u), z = lerp(z0, z1, v); return [x, lerp(y0, y1, u) - 0.16 * sin(u * PI) * (0.5 + 0.5 * sin(v * PI)) + 0.02 * sin(u * 21), z]; };
     const f = new PlaneGeometry(1, 1, N, K), p = f.attributes.position, uv = f.attributes.uv; for (let j = 0; j <= K; j++) for (let i = 0; i <= N; i++) { const k = j * (N + 1) + i, q = at(i / N, j / K); p.setXYZ(k, ...q); uv.setXY(k, q[0] * 0.5, q[2] * 0.5); } f.computeVertexNormals(); add(g, f, sail);
-    // 前沿和外沿的荷叶边：一条纹一个圆角
-    const hem = (e, len, from) => { const n = round(len / 0.5) * (lite ? 6 : 10), pos = [], u = [], ix = []; for (let i = 0; i <= n; i++) { const t = i / n, q = e(t), s = (t * len) / 0.5, drop = 0.16 + 0.15 * sqrt(max(0, 1 - (2 * (s % 1 || (i === n ? 0 : 0)) - 1) ** 2)); pos.push(q[0], q[1] + 0.01, q[2], q[0], q[1] - drop, q[2]); u.push((from + t * len) * 0.5, 0, (from + t * len) * 0.5, 0.2); if (i < n) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); } const h = new BufferGeometry(); h.setIndex(ix); h.setAttribute('position', new Float32BufferAttribute(pos, 3)); h.setAttribute('uv', new Float32BufferAttribute(u, 2)); h.computeVertexNormals(); add(g, h, sail); };
-    hem((t) => at(t, 1), x1 - x0, x0); hem((t) => at(0, t), z1 - z0, z0);
+    hem(g, (t) => at(t, 1), x1 - x0, x0); hem(g, (t) => at(0, t), z1 - z0, z0);
     for (const z of [z0 + 0.06, z1]) { const c = z === z1 ? [x0, z1] : [x0, z0 + 0.06]; cyl(g, 0.07, 0.085, y0 + 0.55, M.oak, c[0], y0 / 2 - 0.2, c[1]); add(g, new SphereGeometry(0.11, 14, 10), cream, c[0], y0 + 0.12, c[1]); }
     cyl(g, 0.045, 0.045, z1 - z0, M.oak, x1 + 0.03, y1 + 0.02, (z0 + z1) / 2, [PI / 2, 0, 0]);
     lamp(g, 2, -8.2, -1.7, 4.08, 0.34, 0);
@@ -240,13 +242,15 @@ export function createVan(scene, room, { plan: P, lite = false } = {}) {
   const sunlight = (off) => {
     const { sun, branch } = room, c = sun.shadow.camera, dir = new Vector3(-4.6, 7.6, 10).normalize();
     if (off) { sun.position.copy(kept.sun); sun.target.position.copy(kept.aim); for (const k of ['left', 'right', 'top', 'bottom', 'near', 'far']) c[k] = kept.cam[k]; branch.position.copy(kept.branch); branch.scale.setScalar(1); scene.fog = kept.fog; }
-    else { sun.target.position.set(-1.2, 1.6, 0); sun.position.copy(sun.target.position).addScaledVector(dir, 24); Object.assign(c, { left: -11.6, right: 11.6, top: 9, bottom: -7.4, near: 1, far: 48 }); branch.position.copy(sun.target.position).addScaledVector(dir, 17).add(new Vector3(-2, 1, 0)); branch.scale.setScalar(1.5); scene.fog ||= new Fog(0x8a6442, 60, 140); } c.updateProjectionMatrix();
+    else { sun.target.position.set(sided ? -4.3 : -1.2, 1.6, 0); sun.position.copy(sun.target.position).addScaledVector(dir, 24); Object.assign(c, { left: sided ? -14.8 : -11.6, right: sided ? 14.8 : 11.6, top: sided ? 10.4 : 9, bottom: sided ? -8.8 : -7.4, near: 1, far: 48 }); branch.position.copy(sun.target.position).addScaledVector(dir, 17).add(new Vector3(-2, 1, 0)); branch.scale.setScalar(1.5); scene.fog ||= new Fog(0x8a6442, 60, 140); } c.updateProjectionMatrix();
   };
   const out = (t) => 1 - (1 - t) ** 3, inn = (t) => t * t, both = (t) => t * t * (3 - 2 * t);
   const move = (p, y, dur, wait = 0, ease = both, end) => { split(); p.g.visible = true; p.m = { a: p.y, b: y, t: -wait, dur, ease, end }; };
   const finish = () => { for (let k = 0; k < 40 && (plan.length || parts.some((p) => p.m) || lit !== glowTo); k++) api.update(0, 0.5, dusk); };
   const night = new Color('#3d4c74'), white = new Color(1, 1, 1), fogDay = new Color('#b98a5c'), fogNight = new Color('#2a1c13');
   const api = {
+    glim: lights, kit: { M, wall, post, cream, sail, duck, check, sheet, mat, pane, frame, string, bulb, rail, hem, lay, done, pearl }, // 给侧屋用的灯和料
+    side(on) { if (on === sided) return; sided = on; if (!n) return; if (api.busy) finish(); const l = lit, was = shown; make(n); lit = glowTo = l; wire(true); shown = null; if (was !== null) api.show(was, true); },
     root, lift: LIFT, get n() { return n; }, get parts() { return parts; }, get busy() { return plan.length > 0 || parts.some((p) => p.m); },
     // 搭到 k 块地（2、3、4）。grow：盖子先抬起来，新的一块落下去，盖子再合上；land(l) 落稳一块叫一次，盖子是 k。返回要几秒
     build(k, how = {}) {
@@ -272,14 +276,16 @@ export function createVan(scene, room, { plan: P, lite = false } = {}) {
       const { uGlow, uBeam, uPane } = skin.u; uGlow.value.set('#ffb75a').multiplyScalar(0.35 + 1.15 * on1(0.1)); uBeam.value.set('#ffd48a').multiplyScalar(0.08 + 1.5 * on1(0.1)); uPane.value.lerpColors(white, night, d); room.fill.intensity = 0.42 - 0.2 * d; if (scene.fog) scene.fog.color.lerpColors(fogDay, fogNight, d);
     },
     // 给 looks.js 挂东西：parts 按第几块地排，原点在那块地的楼面上，最后是盖子。hang 是 [第几块, 从 x, 到 x, 高, 垂几下]，贴着车厢后墙、压在窗帘杆上头
-    mount(k = n) { return { n: k, parts: parts.map((p) => p.g), string, hang: [[1, -4.7, 5.6, 2.68, 5]], extra() {}, lights(d, plain) { dress = plain ? { shade: null, bulb: null, tint: null } : { ...d }; relamp(); }, bulbsAt() { const m = new Matrix4(), v = new Vector3(); return Array.from({ length: bulbs.count }, (_, i) => { bulbs.getMatrixAt(i, m); return v.setFromMatrixPosition(m).toArray(); }); }, ripple() { lit = 0; glowTo = 1; } }; },
+    mount(k = n) { return { n: k, sided, parts: parts.map((p) => p.g), string, hang: [[1, -4.7, 5.6, 2.68, 5]], extra() {}, lights(d, plain) { dress = plain ? { shade: null, bulb: null, tint: null } : { ...d }; relamp(); }, bulbsAt() { const m = new Matrix4(), v = new Vector3(); return Array.from({ length: bulbs.count }, (_, i) => { bulbs.getMatrixAt(i, m); return v.setFromMatrixPosition(m).toArray(); }); }, ripple() { lit = 0; glowTo = 1; } }; },
     // 别的东西放哪儿：wide 电脑，tall 竖屏。a 朝向，k 大小，y 是底
-    anchors() { return ANCHORS; },
+    anchors() { return sided ? { ...ANCHORS, shelf: { ...ANCHORS.shelf, wide: { x: 11.6, y: -0.5, z: 2.9, a: -0.1, k: 0.98 } } } : ANCHORS; }, // 左边支了帐篷，储物架挪到右边
     ground: { height: grass, litter: false, tray: false },
     dispose() { clear(); n = 0; stow(false); sunlight(true); scene.remove(root); stage.traverse((o) => o.geometry?.dispose()); shade.geometry.dispose(); skin.dispose(); for (const m of own) m.dispose(); for (const p of lights) p.dispose(); },
   };
   return api;
 }
+// 小帐篷的厚帆布：米色，看得出经纬，隔一段一道双线的缝
+function duckcloth() { return canvas(256, 256, (g, w, h) => { g.fillStyle = '#efdfc0'; g.fillRect(0, 0, w, h); for (let i = 0; i < w; i += 3) { g.fillStyle = i % 2 ? 'rgba(130,95,55,.07)' : 'rgba(255,252,242,.16)'; g.fillRect(i, 0, 1.4, h); g.fillRect(0, i, w, 1.4); } for (let i = 0; i < 1600; i++) { g.fillStyle = i % 2 ? 'rgba(140,100,60,.09)' : 'rgba(255,253,246,.2)'; g.fillRect(rnd() * w, rnd() * h, 2, 5); } g.strokeStyle = 'rgba(176,120,80,.6)'; g.setLineDash([7, 5]); g.lineWidth = 1.6; for (const x of [6, 15]) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); } g.setLineDash([]); g.fillStyle = 'rgba(120,80,45,.12)'; g.fillRect(9, 0, 3, h); }); }
 // 奶油色和珊瑚色的宽条纹布
 function stripes() { return canvas(256, 256, (g, w, h) => { g.fillStyle = '#fbf1de'; g.fillRect(0, 0, w, h); g.fillStyle = '#d9907a'; g.fillRect(0, 0, w / 2, h); g.globalAlpha = 0.07; g.fillStyle = '#5a3018'; for (let i = 0; i < w; i += 4) { g.fillRect(i, 0, 1, h); g.fillRect(0, i, w, 1); } g.globalAlpha = 0.5; g.strokeStyle = '#fff8ea'; g.setLineDash([7, 6]); g.lineWidth = 1.6; for (const x of [6, w / 2 - 6]) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); } }); }
 // 车厢地上的格子绒布，颜色很淡，鼠在上面看得清

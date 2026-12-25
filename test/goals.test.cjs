@@ -1,8 +1,8 @@
 // node test/goals.test.cjs          盼头：加盖的条件、接着做的小事、小脚印、从前的存档
 // node test/goals.test.cjs --play   头 40 分钟什么时候有动静；每天 5 / 15 / 40 分钟，两个月的曲线
 const assert = require('assert'), path = require('path'), Module = require('module'), root = path.join(__dirname, '..');
-const code = require('esbuild').buildSync({ stdin: { contents: `export * from './src/sim/sim.js'; export * as store from './src/store.js'; export * as goals from './src/sim/goals.js'; export * as goods from './src/sim/goods.js'; export * as copy from './src/sim/copy.js'; export { PETS, HOMES } from './src/pets.js';`, resolveDir: root }, bundle: true, format: 'cjs', platform: 'node', write: false, charset: 'utf8' }).outputFiles[0].text;
-const m = new Module('goals'); m._compile(code, path.join(root, 'goals.bundle.cjs')); const { createSim, store, goals: G, goods, copy, PETS, HOMES } = m.exports, { readSave, mend, backup } = store;
+const code = require('esbuild').buildSync({ stdin: { contents: `export * from './src/sim/sim.js'; export * as store from './src/store.js'; export * as goals from './src/sim/goals.js'; export * as goods from './src/sim/goods.js'; export * as copy from './src/sim/copy.js'; export { PETS, HOMES } from './src/pets.js'; export { planOf } from './src/home/plans/index.js';`, resolveDir: root }, bundle: true, format: 'cjs', platform: 'node', write: false, charset: 'utf8' }).outputFiles[0].text;
+const m = new Module('goals'); m._compile(code, path.join(root, 'goals.bundle.cjs')); const { createSim, store, goals: G, goods, copy, PETS, HOMES, planOf } = m.exports, { readSave, mend, backup } = store;
 const rng = (n) => () => { n = (n + 0x6d2b79f5) | 0; let t = Math.imul(n ^ (n >>> 15), 1 | n); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const HOUR = 3600e3, DAY = 24 * HOUR, T0 = new Date(2026, 2, 2, 9, 0).getTime(), bits = (a) => a.reduce((n, i) => n | (1 << i), 0), COMING = [0, 1, 2, 3, 5, ...store.ORDER], first = (n) => bits(COMING.slice(0, n));
 const KEYS = ['patrol vet', 'rush corner', 'flop snooze', 'zoom snatch', 'primp redo', 'come tag-along', 'haul tuck', 'sway sniffyou', 'stomp summit', 'pouch inspect', 'sprint sandroll', 'tunnel slowcall'].map((t) => t.split(' '));
@@ -38,10 +38,10 @@ const tests = {
     const w = make(LIVE(7, 1, { goals: { ok: 1, done: 2 } })), s = w.sim, got = []; const v = createSim({ save: s.state, now: () => w.t, random: rng(1), onNotice: (t, g, top, m) => got.push([t, m]), around: () => null, onPage() {} });
     for (let k = 0; k < 900; k++) { w.t += 2000; v.tick(2); } const one = got.filter(([t]) => /只差一样|再凑齐一样/.test(t)); assert.equal(one.length, 1, got.map((q) => q[0]).join('|')); assert.equal(one[0][1].ok(), true); v.state.goals.done = 3; assert.equal(one[0][1].ok(), false); assert(v.startFloor()); assert.equal(one[0][1].ok(), false);
   },
-  '四座新房子不提加盖；每座房子、每家摆什么，都不派做不了的事'() {
+  '别的房子不提加盖（有侧屋的提侧屋）；每座房子、每家摆什么，都不派做不了的事'() {
     const NEEDS = { nestplay: 1, huddle: 1, ratwheel: 1, tunnel: 1, hammock: 1, lookout: 1, peas: 1, hide: 1, chew: 1, ratdig: 1 }, types = make(LIVE(12, 3)).sim.houses().map((h) => h.type); assert.equal(types.length, 5); const met = new Set();
     for (const house of types) for (const bare of [false, true]) {
-      const w = make(LIVE(12, 3), { seed: 7 }), s = w.sim; if (house !== 'wood') { assert(s.moveTo(house).ok); assert.equal(s.goal(), null); const a = s.agenda(); assert.equal(a.rows.length, 3); assert.equal(G.headline(a, s.goal()).kind, 'today'); }
+      const w = make(LIVE(12, 3), { seed: 7 }), s = w.sim; if (house !== 'wood') { assert(s.moveTo(house).ok); const g = s.goal(); assert.equal(!!g?.wing, planOf(house).wing !== null, house); assert(!g || g.wing); const a = s.agenda(); assert.equal(a.rows.length, 3); if (!g) assert.equal(G.headline(a, g).kind, 'today'); }
       if (bare) { const L = () => ['bowl', 'bottle'].map((key, k) => ({ key, x: k, z: 2, r: 0, lv: 0 })); if (house === 'wood') s.state.layouts.rats = L(); else s.state.houses[house].layout = L(); }
       for (let d = 0; d < 60; d++) { w.t += DAY; s.tick(1); for (let k = 0; k < 3; k++) { for (const q of s.today()) { met.add(q.kind); if (bare && q.home === 'rats') assert(!NEEDS[q.kind], `${house} 空窝里派了 ${q.kind}`); } for (const q of s.today()) s.swap(q.id); } for (const q of s.today()) finish(w, q); wait(w, 60); const m = s.agenda().rows.find((q) => q.id === 'more'); if (bare && m) assert(!/跑轮/.test(m.text) || PETS[m.pet].hamster, m.text); }
     }
@@ -57,22 +57,22 @@ const tests = {
     assert.equal(s.goal().ready, true); assert.equal(s.floors().due, false); assert(s.startFloor()); assert.deepEqual([s.floors().due, s.floors().open, s.goal().building, s.goal().ready], [true, 2, true, false]); assert.equal(s.startFloor(), false); // 连点两下只算一回
     assert.equal(again(w).sim.floors().due, true); // 点完就关了页面，下回接着搭
     assert.equal(s.raise().to, 2); q = s.goal(); assert.deepEqual([q.title, q.lv, q.building], ['加盖三楼', 2, false]);
-    while (s.next()) { st.steps = 200; s.welcome(); } assert.equal(s.residents('rats').length, 9); assert.equal(s.floors().due, false); st.pets.forEach((p) => (p.xp = 9)); st.goals.done = 8; assert(s.startFloor()); assert.equal(s.raise().to, 3); assert.equal(s.goal(), null); assert.equal(s.startFloor(), false);
+    while (s.next()) { st.steps = 200; s.welcome(); } assert.equal(s.residents('rats').length, 9); assert.equal(s.floors().due, false); st.pets.forEach((p) => (p.xp = 9)); st.goals.done = 8; assert(s.startFloor()); assert.equal(s.raise().to, 3); assert.equal(s.goal().title, '搭阳光房'); assert.equal(s.startFloor(), false);
     s.restart(); assert.equal(s.goal().title, '加盖二楼'); assert.equal(st.goals.done, 0);
   },
   '加盖：一直不理，十二只照样来齐，都住得下'() {
     const w = make(null), s = w.sim; while (s.next()) { s.state.steps = 500; assert(s.welcome()); } assert.equal(s.residents('rats').length, 9); assert.deepEqual([s.floors().built, s.floors().due], [1, false]); assert(s.comfort('rats')); wait(w, 120); assert.equal(s.floors().built, 1); assert.equal(s.adoption().need[0].key, 'floors');
   },
   '三种从前的存档：楼不少一层，该搭的照旧自己搭'() {
-    for (const [raw, built, due, title] of [[V1, 1, true, null], [TWO, 1, true, null], [LIVE(12, 3), 3, false, undefined], [LIVE(7, 2), 2, false, '加盖三楼'], [LIVE(7, 1), 1, true, null], [LIVE(12, 2), 2, true, null], [LIVE(12, 3, { floors: { want: 1, seen: 3 } }), 3, false, undefined], [LIVE(5, 1), 1, false, '加盖二楼']]) {
-      const w = make(raw), s = w.sim, F = s.floors(); assert.deepEqual([F.built, F.due], [built, due], JSON.stringify(raw)); if (title === undefined) assert.equal(s.goal(), null); else if (title) assert.equal(s.goal().title, title); else assert(s.goal().building);
+    for (const [raw, built, due, title] of [[V1, 1, true, null], [TWO, 1, true, null], [LIVE(12, 3), 3, false, '搭阳光房'], [LIVE(7, 2), 2, false, '加盖三楼'], [LIVE(7, 1), 1, true, null], [LIVE(12, 2), 2, true, null], [LIVE(12, 3, { floors: { want: 1, seen: 3 } }), 3, false, '搭阳光房'], [LIVE(5, 1), 1, false, '加盖二楼']]) {
+      const w = make(raw), s = w.sim, F = s.floors(); assert.deepEqual([F.built, F.due], [built, due], JSON.stringify(raw)); if (title) assert.equal(s.goal().title, title); else assert(s.goal().building);
       if (due) { s.raise(); assert.equal(s.floors().due, false); } wait(w, 300); assert.equal(s.today().length, 3); assert(s.agenda().rows.length >= 3); const v = again(w).sim; assert.equal(v.floors().built, s.floors().built); assert.deepEqual(v.goal(), s.goal());
     }
   },
   '旧版页面写过一回：点过头的、做过的、脚印都回得来'() {
     const w = make(LIVE(7, 2)), s = w.sim; s.state.goals.done = 9; s.state.goals.pets = { 5: 12 }; s.state.goals.prints = { 5: 1 }; const kept = JSON.parse(backup(s.state)), raw = save(w); delete raw.goals; delete raw.own; const back = readSave(mend(raw, kept)); assert.deepEqual(back.goals, readSave(save(w)).goals);
     // 旧版页面里自己加了楼：不少，也不倒退
-    const up = save(w); up.floors.seen = 3; up.here = first(12); up.goals.ok = 2; assert.equal(make(up).sim.floors().built, 3); assert.equal(make(up).sim.goal(), null);
+    const up = save(w); up.floors.seen = 3; up.here = first(12); up.goals.ok = 2; assert.equal(make(up).sim.floors().built, 3); assert.equal(make(up).sim.goal().wing, true);
   },
   '坏数据：逐项回落'() {
     for (const g of [null, 0, 'x', [], {}, { ok: 99 }, { ok: '2', done: -4, pets: [1, 2], prints: { a: 3, 40: 2, 5: 99 }, more: [{ kind: 'constructor' }], last: [1, '<b>'], told: 5 }, { more: [null] }, { more: [{ kind: 'pet', pet: 99, have: NaN }] }]) {

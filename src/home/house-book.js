@@ -5,7 +5,7 @@ import {
   MeshStandardMaterial, Path, PlaneGeometry, PointLight, Shape, ShapeGeometry, SphereGeometry, Vector2, Vector3,
 } from 'three';
 import { add, box, cyl, tube } from './furniture.js';
-import { BACK, DRAWER as DR, FRONT, LEAN, heap, MIDDLE, NESTS, OUT, SIDE, TERRACE as TE, TOP, UPPER, WALL as T, X, YARD, topOf } from './plans/book.js';
+import { BACK, DRAWER as DR, FRONT, LEAN, heap, MIDDLE, NESTS, NOOK, OUT, SIDE, TERRACE as TE, TOP, UPPER, WALL as T, X, YARD, topOf } from './plans/book.js';
 import { floorHeight } from './room.js';
 import { bake, createSkin, join, stuff } from './skin.js';
 import { setting } from './stage.js';
@@ -83,11 +83,13 @@ export function createBookHouse(scene, room, { plan: P, lite = false }) {
   const lace = (g, x0, x1, y, z) => { const k = round((x1 - x0) / 0.42), w = (x1 - x0) / k, s = new Shape(); s.moveTo(x0, y); for (let i = 0; i < k; i++) { s.lineTo(x0 + i * w, y - 0.1); s.quadraticCurveTo(x0 + (i + 0.5) * w, y - 0.3, x0 + (i + 1) * w, y - 0.1); } s.lineTo(x1, y); s.closePath(); for (let i = 0; i < k; i++) { const h = new Path(); h.absarc(x0 + (i + 0.5) * w, y - 0.125, 0.03, 0, PI * 2, true); s.holes.push(h); } add(g, both(stain(new ShapeGeometry(s, 5), '#f7ecd6')), dyed, 0, 0, z); };
   const frame = (g, i, x, y, w, h, tilt = 0) => { const q = new Group(); q.position.set(x, y, BACK + 0.05); q.rotation.z = tilt; g.add(q); box(q, w + 0.16, h + 0.16, 0.07, board, 0, 0, 0); const f = new PlaneGeometry(w, h); cell(f.attributes.uv, i); add(q, f, prints, 0, 0, 0.048); };
   // 一格的壳：后墙、两边侧板、前沿的框。side：右侧板上的拱门
+  const left = (g, y0, y1, hole) => { panel(g, paint, -X - T / 2, BACK - 0.2, FRONT, y0, y1, hole); if (!hole) trim(g, -1, y0, y1); }; // 一格的左侧板单独做两份：实的、开了门洞的，见 side
+  const trim = (g, s, y0, y1) => { const e = s * (OUT + 0.025), a = BACK + 0.35, b = FRONT - 0.45, c = y0 + 0.4, d = y1 - 0.4; for (const y of [c, d]) box(g, 0.05, 0.08, b - a, paint, e, y, (a + b) / 2); for (const z of [a, b]) box(g, 0.05, d - c + 0.08, 0.08, paint, e, (c + d) / 2, z); }; // 侧板外面一圈凸起的线条
   const shell = (g, l, y0, y1, side) => {
     const h = y1 - y0, w = box(g, 2 * X, h, 0.12, paper[l], 0, (y0 + y1) / 2, BACK - 0.06); for (let i = 0, uv = w.geometry.attributes.uv, p = w.geometry.attributes.position; i < uv.count; i++) uv.setXY(i, p.getX(i) / 2.4, p.getY(i) / 2.4);
     box(g, 2 * OUT, h, 0.1, paint, 0, (y0 + y1) / 2, BACK - 0.17); for (const s of [-1, 1]) {
-      const x = s * (X + T / 2); panel(g, paint, x, BACK - 0.2, FRONT, y0, y1, s > 0 && side); box(g, 0.24, h, 0.1, paint, s * (OUT - 0.1), (y0 + y1) / 2, FRONT + 0.05);
-      if (!(s > 0 && side)) { const e = s * (OUT + 0.025), a = BACK + 0.35, b = FRONT - 0.45, c = y0 + 0.4, d = y1 - 0.4; for (const y of [c, d]) box(g, 0.05, 0.08, b - a, paint, e, y, (a + b) / 2); for (const z of [a, b]) box(g, 0.05, d - c + 0.08, 0.08, paint, e, (c + d) / 2, z); } // 侧板外面一圈凸起的线条
+      const x = s * (X + T / 2), own = l === 1 && s < 0; if (!own) panel(g, paint, x, BACK - 0.2, FRONT, y0, y1, s > 0 && side); box(g, 0.24, h, 0.1, paint, s * (OUT - 0.1), (y0 + y1) / 2, FRONT + 0.05);
+      if (!own && !(s > 0 && side)) trim(g, s, y0, y1);
     }
     box(g, 2 * X, 0.16, 0.05, board, 0, y0 + 0.08, BACK + 0.025); // 踢脚线
   };
@@ -190,16 +192,20 @@ export function createBookHouse(scene, room, { plan: P, lite = false }) {
     frame(g, 2, -4.6, 8.85, 1.05, 1.0, 0.02); frame(g, 3, -2.85, 9.75, 0.75, 0.75, -0.03); { let x = 1.75; for (const [i, [w, h]] of [[0.34, 1.05], [0.26, 0.85], [0.36, 0.95], [0.24, 0.8], [0.3, 0.9]].entries()) { stand(g, x + w / 2, y + 0.02, -3.92, w - 0.015, h, 0.8, CLOTHS[(i * 5 + 2) % 8], i % 3); x += w; } } sconce(g, 2.5, TOP - 1); lamps[2] = [2.6, TOP - 0.8, -1.6, 9]; return g;
   };
   // —— 顶 ——  线脚、一串小灯，上面倒扣一本打开的大书。从顶板算起
+  // 倒扣着的打开的书：书脊在 cx，两边各铺开 W，高 H，从 z0 往前 D 深。cover 书皮和书脊的颜色
+  const tome = (g, cx, y, z0, W, H, D, [skinCol, spine]) => {
+    const u = H / 2.3; for (const s of [-1, 1]) {
+      const layer = (t0, t1, w, inset, c) => { const q = new Shape(), pt = (k, t) => { const u = k * w; return [s * (u + 0.05), max(0.0, (H - t) * (1 - u / W) + (0.3 + 0.1 * t) * sin((u / W) * PI) * 0.62 * (H / 2.3) - t * 0.15 * (u / W))]; }; const N = 16; for (let i = 0; i <= N; i++) { const [px, py] = pt(i / N, t0); i ? q.lineTo(px, py) : q.moveTo(px, py); } for (let i = N; i >= 0; i--) { const [px, py] = pt(i / N, t1); q.lineTo(px, max(0, py)); } q.closePath(); add(g, stain(new ExtrudeGeometry(q, { depth: D - inset * 2, bevelEnabled: false }), c), dyed, cx, y, z0 + inset); };
+      layer(0, 0.15 * u, W, 0, skinCol); for (let i = 0; i < 5; i++) layer((0.15 + i * 0.1) * u, (0.25 + i * 0.1) * u, W - (0.16 + i * 0.03) * u, (0.12 + (i % 2) * 0.02) * u, i % 2 ? '#e2d0a8' : '#f6ebd0');
+    }
+    { const r = 0.42 * u, e = new CylinderGeometry(r, r, D + 0.02, 20, 1, false, -PI / 2, PI); e.rotateX(PI / 2); e.scale(1, 0.42, 1); e.computeVertexNormals(); add(g, stain(e, spine), dyed, cx, y + H - 0.1 * u, z0 + D / 2); }
+  };
   let bulbs = null, dusk = 0, lit = 1, glowTo = 1;
   const crown = () => {
     const g = new Group(), dep = FRONT - BACK + 0.2, zc = (FRONT + BACK) / 2 - 0.05; box(g, 2 * OUT + 0.06, 0.42, dep + 0.08, paint, 0, 0.21, zc); box(g, 2 * OUT + 0.26, 0.1, dep + 0.28, paint, 0, 0.46, zc + 0.02); box(g, 2 * OUT + 0.5, 0.1, dep + 0.52, board, 0, 0.56, zc + 0.04);
     box(g, 1.5, 0.3, 0.03, brass, 0, 0.23, FRONT + 0.16); block(g, 1.36, 0.19, 0.012, '#f7ecd6', 0, 0.23, FRONT + 0.182); lie(g, -5.85, 0.61, -0.9, 1.7, 1.25, 0.26, '#d9a441', 0.12); lie(g, -5.8, 0.87, -0.95, 1.45, 1.1, 0.2, '#5e7688', -0.1); lie(g, 5.95, 0.61, -1.1, 1.5, 1.2, 0.3, '#f0e0c2', -0.15); lace(g, -OUT - 0.05, OUT + 0.05, 0.02, FRONT + 0.17);
     const y = 0.61, W = 4.7, H = 2.3, z0 = -4.3, D = 4.95; // 大书
-    for (const s of [-1, 1]) {
-      const layer = (t0, t1, w, inset, c) => { const q = new Shape(), pt = (k, t) => { const u = k * w; return [s * (u + 0.05), max(0.0, (H - t) * (1 - u / W) + (0.3 + 0.1 * t) * sin((u / W) * PI) * 0.62 - t * 0.15 * (u / W))]; }; const N = 16; for (let i = 0; i <= N; i++) { const [px, py] = pt(i / N, t0); i ? q.lineTo(px, py) : q.moveTo(px, py); } for (let i = N; i >= 0; i--) { const [px, py] = pt(i / N, t1); q.lineTo(px, max(0, py)); } q.closePath(); add(g, stain(new ExtrudeGeometry(q, { depth: D - inset * 2, bevelEnabled: false }), c), dyed, 0, y, z0 + inset); };
-      layer(0, 0.15, W, 0, '#a94e3b'); for (let i = 0; i < 5; i++) layer(0.15 + i * 0.1, 0.25 + i * 0.1, W - 0.16 - i * 0.03, 0.12 + (i % 2) * 0.02, i % 2 ? '#e2d0a8' : '#f6ebd0');
-    }
-    { const e = new CylinderGeometry(0.42, 0.42, D + 0.02, 20, 1, false, -PI / 2, PI); e.rotateX(PI / 2); e.scale(1, 0.42, 1); e.computeVertexNormals(); add(g, stain(e, '#974433'), dyed, 0, y + H - 0.1, z0 + D / 2); }
+    tome(g, 0, y, z0, W, H, D, ['#a94e3b', '#974433']);
     // 丝带书签从书脊里垂下来
     { const Q = [], I = [], L = [[H - 0.75, -0.1], [H - 0.85, 0.02], [H - 1.2, 0.1], [0.4, 0.45], [0.03, 0.62], [0.0, 0.74], [-0.2, 0.82], [-1.0, 0.84]], w = 0.13; L.forEach(([p, z], i) => { for (const s of [-1, 1]) Q.push(1.3 + s * w + 0.05 * sin(i), y + p - (i === L.length - 1 && s > 0 ? 0.16 : 0), z0 + D - 0.35 + z); if (i < L.length - 1) I.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); }); const b = new BufferGeometry(); b.setAttribute('position', new Float32BufferAttribute(Q, 3)); b.setAttribute('uv', new Float32BufferAttribute(new Float32Array((Q.length / 3) * 2), 2)); b.setIndex(I); b.computeVertexNormals(); add(g, both(b), tassel); }
     const N = 26, on = (t) => [(t - 0.5) * 2 * (OUT + 0.1), 0.44 - 0.17 * abs(sin(t * 7 * PI)), FRONT + 0.36], m = new Matrix4(); tube(g, Array.from({ length: 99 }, (_, i) => on(i / 98)), 0.012, cord, 120); bulbs = new InstancedMesh(dress.bulb ? dress.bulb() : new SphereGeometry(0.075, 10, 8), fairy, N); for (let i = 0; i < N; i++) { const [x, yy, z] = on((i + 0.5) / N); bulbs.setMatrixAt(i, m.makeTranslation(x, yy - 0.075, z)); } g.add(bulbs); wire(true); return g;
@@ -215,21 +221,26 @@ export function createBookHouse(scene, room, { plan: P, lite = false }) {
   // 四组接成两大块：不透明的一块、透明板一块。每组升多高告诉着色器，提走的那组沉到看不见的地方
   const weld = () => { const S = [], G = [], keepShade = dress.shade; dress.shade = null; parts.forEach((p, i) => { for (const m of [...p.g.children]) if (m.isMesh && !m.isInstancedMesh) (m.material === skin.mat ? S : G).push([m, p.base, i]); for (const q of p.g.userData.lamps) { const w = lampOf({ userData: { lamp: q } }); for (const m of [...w.children]) S.push([m, p.base, 4 + min(i, 2)]); } }); dress.shade = keepShade; S[0][0].castShadow = true; whole = [join(S, skin), join(G, skin)]; root.add(...whole); if (dress.shade) relamp(); };
   const settle = () => { const R = skin.u.uRise.value; for (let i = 0; i < 7; i++) { const p = parts[i > 3 ? i - 4 : i]; R[i] = !p || !p.g.visible || (i > 3 && dress.shade) ? -900 : p.y; } R[7] = 0; };
-  const clear = () => { for (const p of parts) { root.remove(p.g); p.g.traverse((o) => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); }); } for (const m of whole) { root.remove(m); m.geometry.dispose(); } whole = []; parts = []; bulbs = null; lamps = []; };
+  // 一格左边的侧板：平时是实的，旁边靠了小书架就换成开了门洞的那块
+  let doors = [], wide = false; const door = (k) => { const [y0, y1] = [F[1].y, topOf(k > 2 ? 2 : k)]; doors = [null, [NOOK.door - NOOK.half, NOOK.door + NOOK.half, NOOK.high]].map((hole) => { const g = new Group(); left(g, y0, y1, hole); bake(g, skin); const m = join([[g.children[0], 0, 7]], skin); root.add(m); return m; }); hang(); }, hang = () => { if (doors.length) { doors[0].visible = !wide; doors[1].visible = wide; } };
+  // 给侧屋用的料和小零件，见 porch-book.js。weld：把一组接成一块（第 7 格永远不升不降），墙上的灯一起接进去
+  const kit = { skin, paint, board, paper, felt, dyed, brass, rule, cord, glass, string, fairy, cloths: CLOTHS, stain, block, lie, stand, panel, lay, rail, lace, frame, sconce, knob, tome, dress: () => dress, weld(g) { const L = g.userData.lamp; bake(g, skin); if (L) for (const m of [...lampOf({ userData: { lamp: L } }).children]) g.add(m); const S = g.children.filter((m) => m.material === skin.mat), G = g.children.filter((m) => m.material === glass); S.sort((a, b) => b.castShadow - a.castShadow); for (const L of [S, G]) if (L.length) g.add(join(L.map((m) => [m, 0, 7]), skin)); return g; } };
+  const clear = () => { for (const m of doors) { root.remove(m); m.geometry.dispose(); } doors = []; for (const p of parts) { root.remove(p.g); p.g.traverse((o) => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); }); } for (const m of whole) { root.remove(m); m.geometry.dispose(); } whole = []; parts = []; bulbs = null; lamps = []; };
   const make = (k) => {
     while (paintOne()); clear(); n = k; root.visible = true; reseed(7741); parts.push(put(ground(k), 0)); if (k > 2) parts.push(put(second(), 0)); if (k > 3) parts.push(put(third(), 0)); parts.push(put(crown(), topOf(k)));
-    for (const p of parts) { root.add(p.g); p.g.position.y = p.base; } weld(); settle(); room.table.visible = room.flat.visible = false; sunlight();
+    for (const p of parts) { root.add(p.g); p.g.position.y = p.base; } weld(); door(k); settle(); room.table.visible = room.flat.visible = false; sunlight();
     if (!soil) { const S = P.solidsOf(0, 2); room.floor.geometry = soil = yard(); room.door = (x, z) => S.some((s) => abs(x - s.x) < s.w + 0.06 && abs(z - s.z) < s.d + 0.06); room.sweep(); }
   };
   // 太阳低一点、正一点，照得进格子里；拆掉时放回原样
   const { sun, branch } = room, cam = sun.shadow.camera, kept = { sun: sun.position.clone(), aim: sun.target.position.clone(), cam: { ...cam }, branch: branch.position.clone(), fog: scene.fog };
-  const sunlight = () => { const c = topOf(n) + 1, dir = new Vector3(-6.2, 8, 11).normalize(), S = n > 3 ? 12.8 : 11.4; sun.target.position.set(0.6, c * 0.42, 0.5); sun.position.copy(sun.target.position).addScaledVector(dir, 26); Object.assign(cam, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 52 }); cam.updateProjectionMatrix(); branch.position.copy(sun.target.position).addScaledVector(dir, 18).add(new Vector3(-3, 1.4, 0)); branch.scale.setScalar(1.5); scene.fog ||= new Fog(0x8a6442, 60, 140); };
+  const sunlight = () => { const c = topOf(n) + 1, dir = new Vector3(-6.2, 8, 11).normalize(), S = wide ? 15.4 : n > 3 ? 12.8 : 11.4; sun.target.position.set(wide ? -2 : 0.6, c * 0.42, 0.5); sun.position.copy(sun.target.position).addScaledVector(dir, 26); Object.assign(cam, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 52 }); cam.updateProjectionMatrix(); branch.position.copy(sun.target.position).addScaledVector(dir, 18).add(new Vector3(-3, 1.4, 0)); branch.scale.setScalar(1.5); scene.fog ||= new Fog(0x8a6442, 60, 140); };
   const out = (t) => 1 - (1 - t) ** 3, inn = (t) => t * t, both2 = (t) => t * t * (3 - 2 * t), move = (p, y, dur, wait = 0, ease = both2, end) => { p.g.visible = true; p.m = { a: p.y, b: y, t: -wait, dur, ease, end }; };
   const finish = () => { for (let k = 0; k < 40 && (plan.length || parts.some((p) => p.m) || lit !== glowTo); k++) api.update(0, 0.5, dusk); }, partOf = (lv) => parts[at[lv]];
   const fogDay = new Color('#b98a5c'), fogNight = new Color('#2a1c13');
 
   const api = {
-    root, lift: LIFT, look: null, get n() { return n; }, get parts() { return parts; }, get busy() { return plan.length > 0 || parts.some((p) => !!p.m); }, get bulbs() { return bulbs; }, get lit() { return lit; },
+    root, lift: LIFT, glim: lights, kit, side(on) { if (on === wide) return; wide = on; hang(); if (n) sunlight(); },
+    look: null, get n() { return n; }, get parts() { return parts; }, get busy() { return plan.length > 0 || parts.some((p) => !!p.m); }, get bulbs() { return bulbs; }, get lit() { return lit; },
     get lamps() { return parts.flatMap((p) => (p.g.visible ? p.g.userData.lamps.map(({ p: [x, y, z] }) => { return [x, y - 0.18 + p.y, z]; }) : [])); }, // 给 grade.js：灯在哪儿
     // 搭到 k 块地（2、3、4）。grow：上面的先提起来，新的一格落下来，再盖上顶；land(l) 落稳一块叫一次，顶是 k。返回要几秒
     build(k, how = {}) {

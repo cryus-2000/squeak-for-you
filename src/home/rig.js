@@ -21,6 +21,8 @@ export const BONES = 17; // 0-4 躯干和头，之后每条腿 3 节：大腿、
 
 export const angleLerp = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 
+// 踩上、踩下小木块：上的时候先抬够高再往前送，下的时候先挪出边外再放下
+const climbOnto = (foot, to, t, top) => { const d = to - foot.from.y; if (Math.abs(d) > 0.04) foot.at.y += d * ((d > 0 ? smooth(0, 0.45, t) : smooth(0.55, 1, t)) - smooth(0, 1, t)); foot.at.y = Math.max(foot.at.y, top(foot.at.x, foot.at.z)); };
 export const surface = (sp, z, a) => v(...surfaceAt(sp, z, a));
 
 function buildParts(sp, coat, skin, lite) {
@@ -548,7 +550,7 @@ export class Rig {
           if (level) foot.to.y = level(foot.to.x, foot.to.z);
           foot.at.lerpVectors(foot.from, foot.to, smooth(0, 1, t));
           const over = action.foothold ? Math.max(0, ...[0.25, 0.5, 0.75].map((q) => level(lerp(foot.from.x, foot.to.x, q), lerp(foot.from.z, foot.to.z, q)))) - Math.max(foot.from.y, foot.to.y) : 0; // 中间隔着一道沿，抬高了迈过去
-          foot.at.y += Math.sin(t * Math.PI) ** (over > 0.02 ? 0.5 : 1) * (0.075 * k + Math.max(0, over));
+          foot.at.y += Math.sin(t * Math.PI) ** (over > 0.02 ? 0.5 : 1) * (0.075 * k + Math.max(0, over)); if (action.perch) climbOnto(foot, foot.to.y, t, action.perch);
         } else if (foot.swinging) { foot.swinging = false; foot.at.y = level ? level(foot.at.x, foot.at.z) : home.y; }
       } else {
         if (foot.swinging) { foot.swinging = false; foot.t = 0; foot.from.copy(foot.at); }
@@ -556,7 +558,7 @@ export class Rig {
         if (foot.t < 1) {
           foot.t = Math.min(1, foot.t + dt * 6);
           foot.at.lerpVectors(foot.from, home, smooth(0, 1, foot.t));
-          foot.at.y += Math.sin(foot.t * Math.PI) * 0.05 * k;
+          foot.at.y += Math.sin(foot.t * Math.PI) * 0.05 * k; if (action.perch) climbOnto(foot, home.y, foot.t, action.perch);
         } else if (stray > 0.1 * k && !this.feet.some((o) => o.t < 1)) { foot.t = 0; foot.from.copy(foot.at); }
         else if (stray <= 0.1 * k) foot.at.y = lerp(foot.at.y, home.y, Math.min(1, dt * 12));
       }
@@ -565,8 +567,9 @@ export class Rig {
       const target = foot.at.clone();
       if (front) { foot.side = lerp(foot.side || 0, laid === 1 ? clamp(0.24 - (hip.y - foot.at.y) / k, 0, 0.17) * k : 0, Math.min(1, dt * 26)); target.x += hz * s * foot.side; target.z -= hx * s * foot.side; } // 翻沿的时候爪子抬到了胸口底下，从旁边绕过去，不从肚子里穿
       const footF = v(Math.sin(foot.yaw), 0, Math.cos(foot.yaw)), footU = v(0, 1, 0);
-      const slope = action.surface || (laid === 2 && action.foothold?.round ? action.foothold : null); if (slope && !foot.swinging && air < 0.01) { const q = 0.09 * k, y = (o) => slope(foot.at.x + footF.x * o, foot.at.z + footF.z * o), e = clamp((y(q) - y(-q)) / (2 * q), -1, 1); foot.pitch = lerp(foot.pitch || 0, e, Math.min(1, dt * 14)); } else foot.pitch = lerp(foot.pitch || 0, 0, Math.min(1, dt * 14)); // 楼梯、跑轮里：脚掌顺着坡踩平
+      const slope = action.perch ? null : action.surface || (laid === 2 && action.foothold?.round ? action.foothold : null); if (slope && !foot.swinging && air < 0.01) { const q = 0.09 * k, y = (o) => slope(foot.at.x + footF.x * o, foot.at.z + footF.z * o), e = clamp((y(q) - y(-q)) / (2 * q), -1, 1); foot.pitch = lerp(foot.pitch || 0, e, Math.min(1, dt * 14)); } else foot.pitch = lerp(foot.pitch || 0, 0, Math.min(1, dt * 14)); // 楼梯、跑轮里：脚掌顺着坡踩平
       if (Math.abs(foot.pitch) > 0.01) { footU.set(-footF.x * foot.pitch, 1, -footF.z * foot.pitch).normalize(); footF.y = foot.pitch; footF.normalize(); }
+      action.sole?.(leg, footF, footU); // 翻围栏：蹬在竖着的板上、踩在横档上，脚掌照那一面贴，见 over.js
       const nz = sp.nose.z;
       if (front) {
         const hf = this.fwd[4], hu = this.up[4], hr = this.right[4];

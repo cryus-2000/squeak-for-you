@@ -1,11 +1,11 @@
 // 背后那间虚掉的屋子：一面弧墙、一块地板，一张烘好的图（assets/parlour/ 里有模型和烘法），天色、天气、灯在着色器里配。
 // 图是按平方根存的四行：天光、照进来的太阳、夜里的落地灯；第四行是玻璃在哪儿、窗外的样子、从上往下看的地板
-import { BackSide, CanvasTexture, CircleGeometry, CylinderGeometry, DataTexture, FrontSide, LinearFilter, Mesh, MeshStandardMaterial, PlaneGeometry, ShaderMaterial, TextureLoader, Vector4 } from 'three';
+import { BackSide, CanvasTexture, CircleGeometry, CylinderGeometry, DataTexture, FrontSide, LinearFilter, Mesh, MeshStandardMaterial, PlaneGeometry, ShaderMaterial, TextureLoader, Vector2, Vector4 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FX0, FX1, FZ0, FZ1, X0, X1, Y0, Y1 } from '../../assets/parlour/size.js';
 import PICTURE from '../../assets/parlour.webp';
 
-const FAR = 60, FLOOR = -9, TOP = -0.5, { PI } = Math, f = (x) => x.toFixed(3);
+const FAR = 60, FLOOR = -9, TOP = -0.5, SWING = 0.4 / FAR, { PI } = Math, f = (x) => x.toFixed(3);
 // 几个家共用一张，一直留着
 let shared = null; const picture = () => { if (!shared) { shared = { ready: { value: 0 }, map: { value: new DataTexture(new Uint8Array(4), 1, 1) } }; shared.map.value.needsUpdate = true; const t = new TextureLoader().load(PICTURE, () => { shared.map.value = t; shared.ready.value = 1; }); t.generateMipmaps = false; t.minFilter = LinearFilter; } return shared; };
 
@@ -58,32 +58,46 @@ void main() {
 
 export function createParlour() {
   const P = picture(), own = [], u = { map: P.map, ready: P.ready, sky: { value: new Vector4() }, dusk: { value: 0 }, dark: { value: 0 }, t: { value: 0 } };
-  const paint = (fragmentShader, side) => { const m = new ShaderMaterial({ side, depthWrite: side === FrontSide, dithering: true, uniforms: u, vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader }); own.push(m); return m; };
+  // 墙总画在最深处：桌子很长，伸到墙那么远也不会被墙切掉
+  const paint = (fragmentShader, side) => { const m = new ShaderMaterial({ side, depthWrite: side === FrontSide, dithering: true, uniforms: u, vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);' + (side === BackSide ? ' gl_Position.z = gl_Position.w * .99999; }' : ' }'), fragmentShader }); own.push(m); return m; };
   const still = (g, m, order) => { const o = new Mesh(g, m); o.renderOrder = order; o.raycast = () => {}; o.userData.soft = 1; return o; }; // 后画，被窝挡住的地方不用算
   const around = paint(WALL, BackSide), arc = (a, k) => { const g = new CylinderGeometry(FAR, FAR, Y1 - Y0, 96, 1, true, ...a), v = g.attributes.uv; for (let i = 0; i < v.count; i++) v.setX(i, 1 - v.getX(i) * k); g.translate(0, (Y0 + Y1) / 2, 0); return g; };
   const wall = still(arc([PI - X1 / FAR, (X1 - X0) / FAR], 1), around, 1);
-  let soft = null;
+  let soft = null, patch = null, floor = null, ring = null, desk = null; const far = [around]; // far：桌子以外的那几样，两个窝一起画的时候只画一家的
   // 桌子的后沿也在焦点外：接着桌面往后再铺一截，一路淡掉。木纹和光都接得上
   // around：四边都铺（只有一层的桌子，能转到背后看）；不写就只有后沿。front 是前沿的 z
   const edge = (mat, x0, x1, z, long = 5, front = null) => {
     if (!soft) { const c = document.createElement('canvas'); c.width = 4; c.height = 64; const g = c.getContext('2d'), q = g.createLinearGradient(0, 0, 0, 64); for (let i = 0; i <= 8; i++) { const k = i / 8, v = Math.round(255 * k * k * (3 - 2 * k)); q.addColorStop(k, `rgb(${v},${v},${v})`); } g.fillStyle = q; g.fillRect(0, 0, 4, 64); own.push((soft = new CanvasTexture(c))); soft.channel = 1; }
     const side = (w, turn, x, y) => { const g = new PlaneGeometry(w, long, 40, 1); g.setAttribute('uv1', g.attributes.uv.clone()); g.rotateX(-PI / 2); g.translate(0, 0, -long / 2); g.rotateY(turn); g.translate(x, TOP, y); return g; }, mx = (x0 + x1) / 2, L = [side(x1 - x0, 0, mx, z)];
     if (front !== null) { const mz = (z + front) / 2, d = front - z; L.push(side(x1 - x0, PI, mx, front), side(d, PI / 2, x0, mz), side(d, -PI / 2, x1, mz)); } const g = L.length > 1 ? mergeGeometries(L) : L[0]; grainUV(g);
-    const m = new MeshStandardMaterial({ map: mat.map, alphaMap: soft, roughness: mat.roughness, transparent: true, depthWrite: false }); own.push(m); const o = still(g, m, -1); o.receiveShadow = true; return o;
+    const m = new MeshStandardMaterial({ map: mat.map, alphaMap: soft, roughness: mat.roughness, transparent: true, depthWrite: false }); own.push(m); far.push(m); const o = still(g, m, -1); o.receiveShadow = true; return o;
   };
+  // 从世界里的一处看过去，墙上的画跟着转过一点：沿着桌子走，背后的屋子也慢慢往后退
+  const pan = (x, z, at) => { for (const w of [wall, ring]) if (w) w.rotation.y = at * SWING; wall.position.set(x, 0, z); if (desk) for (const w of [ring, floor]) w.position.set(x - desk.position.x, 0, z - desk.position.z); };
   return {
     wall, edge,
-    // 只有一层的窝：一张桌子，后沿在 z，往后往下是这间屋子的地板，四面是墙。转到哪边看都有东西
-    desk(mat, z) {
-      const X = 44, B = 40, g = new PlaneGeometry(2 * X, B - z, 8, 8); g.rotateX(-PI / 2); g.translate(0, TOP, (B + z) / 2); grainUV(g); const t = new Mesh(g, mat); t.receiveShadow = true;
+    // 只有一层的窝：同一张桌子，往后往下是这间屋子的地板，四面是墙。转到哪边看都有东西。形状照世界里的摆（where.js 的 TABLE），seat 再挪到这个窝底下
+    desk(mat, [x0, x1, z0, z1]) {
+      const g = slab([x0, x1, z0, z1]), t = new Mesh(g, mat); t.receiveShadow = true;
       const fl = new CircleGeometry(FAR, 72); fl.rotateX(-PI / 2); fl.translate(0, FLOOR, 0); const p = fl.attributes.position, v = fl.attributes.uv; for (let i = 0; i < p.count; i++) v.setXY(i, (p.getX(i) - FX0) / (FX1 - FX0), (-p.getZ(i) - (FAR - FZ1)) / (FZ1 - FZ0));
-      t.add(edge(mat, -X, X, z, 3.2, B), still(fl, paint(GROUND, FrontSide), 1), still(arc([PI - X1 / FAR, 2 * PI], (2 * PI * FAR) / (X1 - X0)), around, 1)); return t;
+      const under = paint(GROUND, FrontSide); far.push(under); floor = still(fl, under, 1); ring = still(arc([PI - X1 / FAR, 2 * PI], (2 * PI * FAR) / (X1 - X0)), around, 1);
+      t.add(edge(mat, x0, x1, z0, 5, z1)); t.add(floor, ring); return (desk = t);
     },
+    // 两个窝一起画的时候：桌子整张只画一家的，另一家只在自己身边盖一片，边上淡掉，影子和灯光才落得下来。reach 往外盖多远，一路伸开就换成了它的桌子
+    patch(mat, box) {
+      const u = { uBox: { value: new Vector4() }, uReach: { value: new Vector2() } }, m = new MeshStandardMaterial({ map: mat.map, roughness: mat.roughness, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); own.push(m);
+      m.onBeforeCompile = (s) => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vDesk;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDesk = (modelMatrix * vec4(position, 1.)).xz;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vDesk; uniform vec4 uBox; uniform vec2 uReach;').replace('#include <alphatest_fragment>', '{ vec2 q = max(max(uBox.xz - vDesk, vDesk - uBox.yw), 0.); diffuseColor.a *= 1. - smoothstep(uReach.x, uReach.x + uReach.y, length(q)); if (diffuseColor.a < .004) discard; }\n#include <alphatest_fragment>'); };
+      m.customProgramCacheKey = () => 'desk-patch'; patch = still(slab(box), m, -2); patch.receiveShadow = true; patch.visible = false; patch.reach = u; return patch;
+    },
+    // 这个窝摆在世界里的 (x, z)：桌子往回挪，窝自己的原点不动
+    seat(x, z) { for (const t of [desk, patch]) if (t) { t.position.set(-x, 0, -z); t.updateMatrix(); } pan(0, 0, x); },
+    back(on) { for (const m of far) m.visible = on; }, pan,
     // m 见 sky.js 的 mood，d 天黑了多少，t 雨雪走到哪儿
     update(m, d, t) { u.sky.value.set(m.grey, m.snow, m.rain, m.gold); u.dusk.value = d; u.t.value = t % 1000; },
     hush(k) { u.dark.value = k; }, // 屋里那盏灯关掉几成
     dispose() { for (const m of own) m.dispose(); },
   };
 }
+const slab = ([x0, x1, z0, z1]) => { const g = new PlaneGeometry(x1 - x0, z1 - z0, 8, 8); g.rotateX(-PI / 2); g.translate((x0 + x1) / 2, TOP, (z0 + z1) / 2); grainUV(g); return g; };
 // 桌面的木纹：按桌子的尺寸铺，哪一块都对得上
 function grainUV(g) { const p = g.attributes.position, v = g.attributes.uv; for (let i = 0; i < p.count; i++) v.setXY(i, p.getX(i) / 139.09 + 0.5, -p.getZ(i) / 116.67 + 0.5); }

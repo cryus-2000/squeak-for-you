@@ -36,16 +36,16 @@ export const acts = {
       wheel: (night ? 0.9 : 0.3) * L.wheel * n.energy, tunnel: 0.45 * L.explore, lookout: 0.55 * (L.climb || 0.4), hide: 0.35,
       dig: 0.4 * L.dig, burrow: 0.16 * L.dig, bath: 0.4 * (L.bath || 0), chew: 0.35, fish: 0.5, nibble: 0.25, cool: night ? 0.05 : 0.3, hammock: (1.05 - n.energy) * (night ? 0.7 : 1.4), strips: 0.35 * L.dig + (1.05 - n.energy) * (night ? 0.8 : 1.2),
       paper: home.papers.some((p) => !p.by) ? 1.1 * L.nest : 0, treat: home.treats.some((t) => !t.by) ? 6 : 0,
-      greet: ham ? 0 : 0.5, buddyGroom: ham ? 0 : 0.75 * L.groomOther, play: ham ? 0 : PLAY * (night ? 0.8 : 1) * L.play * (0.4 + 0.6 * n.energy) * rowdy, tag: ham ? 0 : 0.4 * L.play * n.energy * rowdy, peer: home.lvs > 1 && this.lv ? (night ? 0.6 : 1.1) * (0.5 + 0.6 * L.explore) : 0, driveSeat: this.lv && this.seat() ? (night ? 0.4 : 0.9) * (0.4 + 0.6 * L.explore) : 0, window: this.lv > 1 && home.windowFree() && home.time > (this.windowAt || 0) ? 1.6 * L.explore : 0, popcorn: (pals || ham ? 0.1 : 0.3) * n.energy, ...this.hoardWants(),
+      greet: ham ? 0 : 0.5, buddyGroom: ham ? 0 : 0.75 * L.groomOther, play: ham ? 0 : PLAY * (night ? 0.8 : 1) * L.play * (0.4 + 0.6 * n.energy) * rowdy, tag: ham ? 0 : 0.4 * L.play * n.energy * rowdy, peer: home.lvs > 1 && this.lv ? (this.lv === home.plan.wing ? 1.3 : 1) * (night ? 0.6 : 1.1) * (0.5 + 0.6 * L.explore) : 0, driveSeat: this.lv && this.seat() ? (night ? 0.4 : 0.9) * (0.4 + 0.6 * L.explore) : 0, window: home.plan.loft(this.lv) && home.windowFree() && home.time > (this.windowAt || 0) ? 1.6 * L.explore : 0, popcorn: (pals || ham ? 0.1 : 0.3) * n.energy, ...this.sunWants(), ...this.hoardWants(),
       visit: 0.05 + 0.07 * bond + (home.care.food < 0.05 || home.care.water < 0.05 ? 0.8 : 0), gift: bond >= 3 && home.time - (home.giftAt ?? -40) > 90 ? 0.05 * bond : 0,
     };
     Object.assign(w, wants({ L, n, night }), this.dailyWants(), this.snapWants()); // 小桥、小推车、地毯、花盆
     // 刚从你手里回来：爱在前面待着，老往你这边看
     if (this.glow > home.time) { w.visit += 0.9; w.loaf += 0.9; w.wash += 0.4; w.sleep *= 0.4; w.gift *= 2; }
-    if (this.lv > 1) w.hide *= 2.5; if (this.lv > 1) for (const [k, q] of [['eat', n.food], ['drink', n.water]]) if (q > 0.12) w[k] *= 0.12; // 还不算饿、不算渴，就不为一口粮爬两层楼
+    if (home.plan.loft(this.lv)) w.hide *= 2.5; if (home.plan.loft(this.lv)) for (const [k, q] of [['eat', n.food], ['drink', n.water]]) if (q > 0.12) w[k] *= 0.12; // 还不算饿、不算渴，就不为一口粮爬两层楼
     if (home.car) w.drive = home.car.wish(this); // 桌上那辆小木车
     const has = (a) => home.items.some((f) => (home.lvs < 2 || (f.lv || 0) === this.lv || ['eat', 'drink'].includes(a) || (home.time > this.climbAt && home.mayGo(this, f.lv || 0))) && f.spots.some((s) => s.act === a || s.also === a));
-    for (const [k, a] of [['wheel', 'wheel'], ['tunnel', 'tunnel'], ['lookout', 'lookout'], ['hide', 'hide'], ['dig', 'dig'], ['bath', 'bath'], ['chew', 'chew'], ['fish', 'fish'], ['nibble', 'nibble'], ['cool', 'cool'], ['hammock', 'hammock'], ['strips', 'strips'], ['cross', 'cross'], ['forage', 'forage'], ['smell', 'smell'], ['lounge', 'lounge'], ['eat', 'eat'], ['drink', 'drink']]) if (!has(a)) w[k] = 0;
+    for (const [k, a] of [['wheel', 'wheel'], ['tunnel', 'tunnel'], ['lookout', 'lookout'], ['hide', 'hide'], ['dig', 'dig'], ['bath', 'bath'], ['chew', 'chew'], ['fish', 'fish'], ['nibble', 'nibble'], ['cool', 'cool'], ['hammock', 'hammock'], ['strips', 'strips'], ['cross', 'cross'], ['forage', 'forage'], ['smell', 'smell'], ['lounge', 'lounge'], ['bask', 'bask'], ['eat', 'eat'], ['drink', 'drink']]) if (!has(a)) w[k] = 0;
     for (const k in this.nature.want) if (w[k]) w[k] *= this.nature.want[k]; // 各有各的爱好，见 sim/nature.js
     for (const [k, q] of [['eat', n.food], ['drink', n.water]]) if (q < 0.3) w[k] *= 1 + 14 * (0.3 - q); // 真饿了、真渴了，先顾这个，爱好往后放
     if (this.doing in w && this.doing !== 'explore') w[this.doing] *= 0.12;
@@ -98,13 +98,13 @@ export const acts = {
     const heap = !this.pet.hamster && random() < 0.9 && this.heap(); if (heap && (yield* this.pileIn(heap))) return; this.tidy(); this.status = '找地方睡觉';
     const pal = !this.pet.hamster && random() < 0.6 && this.sleeper();
     // 正在阁楼上的，多半就地在格子布上睡，不特意爬下去找窝
-    if (this.lv > 1 && random() < 0.8) { if (pal && pal.lv === this.lv && (yield* this.snuggle(pal))) return; this.tidy(); yield* this.stroll(); if (!(yield* this.offWay())) return yield* this.idle(); return yield* this.nap(range(22, 60)); }
+    if (this.home.plan.loft(this.lv) && random() < 0.8) { if (pal && pal.lv === this.lv && (yield* this.snuggle(pal))) return; this.tidy(); yield* this.stroll(); if (!(yield* this.offWay())) return yield* this.idle(); return yield* this.nap(range(22, 60)); }
     // 大鼠喜欢挤着睡：优先选已经有同伴的窝
     const slots = this.find('sleep').sort((a, b) => this.cosy(b) - this.cosy(a));
     if (slots.length && random() < (pal ? 0.55 : 0.94) && (yield* this.enter(slots[0]))) { /* 进窝了 */ } else if (pal && (yield* this.snuggle(pal))) return; else { this.release(); this.tidy(); yield* this.stroll(); if (!(yield* this.offWay())) return yield* this.idle(); }
     yield* this.nap(range(22, 60));
   },
-  cosy({ s, f }) { return random() + this.bedLike(f) + (this.home.lvs > 1 ? (this.home.night && f.lv ? 1.2 + 0.4 * (f.lv - 1) : 0) - ((f.lv || 0) === this.lv ? 0 : this.home.night && this.home.mayGo(this, f.lv || 0) ? 0.35 : 0.9) : 0) + (this.pet.hamster ? (s.inside ? 2 : 0) : s.taken.filter(Boolean).length * 1.4); },
+  cosy({ s, f }) { return random() + this.bedLike(f) + (this.home.lvs > 1 ? (this.home.night && f.lv && f.lv !== this.home.plan.wing ? 1.2 + 0.4 * (f.lv - 1) : 0) - ((f.lv || 0) === this.lv ? 0 : this.home.night && this.home.mayGo(this, f.lv || 0) ? 0.35 : 0.9) : 0) + (this.pet.hamster ? (s.inside ? 2 : 0) : s.taken.filter(Boolean).length * 1.4); },
   *nap(t, pose) {
     const w = this.inside?.s.ways?.[this.inside.i];
     const how = pose || this.restPose(); this.status = { sidle: '侧躺着睡着了', splatted: '摊成一张饼睡着了', tucked: this.pet.hamster ? '团成一个球睡着了' : '鼻子埋在尾巴里睡着了' }[pose ? '' : how] || '睡着了';

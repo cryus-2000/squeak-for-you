@@ -9,7 +9,7 @@ import { clamp, ease, range, wrap } from './util.js';
 
 const { hypot, atan2, sin, cos, min, max, random, PI, abs, exp, sign } = Math;
 // 每样家具亮起来时写的字；没列到的新家具，按它能做的事给一个
-export const WORDS = { sleep: '睡一觉', hammock: '躺吊床', eat: '吃一口', drink: '喝水', wheel: '跑一跑', tunnel: '钻过去', lookout: '上去看看', hide: '躲进去', dig: '刨一刨', bath: '洗个沙浴', chew: '磨磨牙', nibble: '尝谷穗', fish: '捞豌豆', cool: '凉快凉快', cross: '过小桥', forage: '翻干花', smell: '闻闻花', lounge: '摊一会儿' };
+export const WORDS = { sleep: '睡一觉', hammock: '躺吊床', eat: '吃一口', drink: '喝水', wheel: '跑一跑', tunnel: '钻过去', lookout: '上去看看', hide: '躲进去', dig: '刨一刨', bath: '洗个沙浴', chew: '磨磨牙', nibble: '尝谷穗', fish: '捞豌豆', cool: '凉快凉快', cross: '过小桥', forage: '翻干花', smell: '闻闻花', lounge: '摊一会儿', bask: '晒晒太阳' };
 const HOVER = 1, V = new Vector3(), B = new Box3();
 // 兜着肚子，屁股和脑袋两头都往下坠一点
 POSES.held = { hip: 1, pitch: [0.3, 0.14, -0.05, -0.02], yaw: [0, 0, 0, 0], head: 0.02, hands: 'ground' };
@@ -26,7 +26,7 @@ export const hands = {
     if (!p || this.editing || this.hand || !p.rig.group.visible) return '这会儿不行';
     if (p.outing) return '开小车去了，等它回来'; // 见 driver.js
     if (this.joining || p.over) return '先等新来的站稳了';
-    if (p.link) return '正在爬楼梯，到了再抱';
+    if (p.link) return p.link.L.to === this.plan.wing ? `${this.plan.floors[this.plan.wing].talk?.pass || '正在过门'}，${this.plan.floors[this.plan.wing].talk ? '过去' : '进去'}了再抱` : '正在爬楼梯，到了再抱';
     const f = p.inside && p.slot?.f; if (f?.group.userData.lid && !f.lidUp) return '在屋里呢，先掀开屋顶';
     if (p.denned) return '脑袋还在屋里呢，等它出来';
     if (p.slot?.s.act === 'tunnel' && p.busy) return '在隧道里，等它钻出来';
@@ -94,7 +94,7 @@ export const hands = {
     const box = (x, z, a, w, d, b, t, top = hi) => { if (t < lo || b > top) return false; const c = cos(a), n = sin(a); for (const s of top > hi ? [0] : [-1, 0, 1]) { const dx = R.x + hx * s - x, dz = R.z + hz * s - z, q = top > hi ? 0.14 * k + m * 0.3 : r; if (hypot(max(0, abs(dx * c - dz * n) - w), max(0, abs(dx * n + dz * c) - d)) < q) return true; } return false; };
     for (const f of this.items) { const b = this.yOf(f.lv), t = b + (f.tall ??= 1.5); if (t < lo || b > R.y + 0.2) continue; for (const [x, z, w, d, a = 0] of f.def.solids) { const q = toWorld(f, this.unit, x, z); if (box(q.x, q.z, f.a + a, w * this.unit, d * this.unit, b, t)) return true; } }
     if (this.lvs < 2) return false;
-    const top = this.lvs - 1, P = this.plan, { LV } = P;
+    const P = this.plan, top = P.up(this.lvs) - 1, { LV } = P;
     for (let l = 1; l <= top; l++) {
       const L = LV[l], x0 = L.rect[0] - 0.16, x1 = L.rect[1] + 0.16, z1 = L.front + 0.14, BACK = L.rect[2], { area } = P.floors[l]; // 楼板连着前沿的栏杆
       if (!Array.isArray(area)) { // 边是弯的：身子前中后三处，离板子的边有多远
@@ -103,6 +103,7 @@ export const hands = {
       if (box((x0 + x1) / 2, (BACK + z1) / 2, 0, (x1 - x0) / 2, (z1 - BACK) / 2, L.y - 0.24, L.y + 0.04, R.y + 0.12)) return true; if (box((x0 + x1) / 2, L.front, 0, (x1 - x0) / 2, 0.1, L.y, L.y + 0.84)) return true;
     }
     for (let l = 0; l <= top; l++) for (const q of P.zonesOf(l, this.lvs)) if (q.solid) { const { y } = LV[l]; if (q.rect) { const [a, b, c, d] = q.rect; if (box((a + b) / 2, (c + d) / 2, 0, (b - a) / 2, (d - c) / 2, y, y + 4)) return true; } else if (q.disc && y < hi && y + 4 > lo && [-1, 0, 1].some((s) => hypot(R.x + hx * s - q.disc[0], R.z + hz * s - q.disc[1]) < q.disc[2] + r)) return true; }
+    if (this.lvs > P.base) { const [a, b, c, d] = LV[P.wing].rect, y = LV[P.wing].y, x = min(b, max(a, R.x)), z = min(d, max(c, R.z)); if (hypot(R.x - x, R.z - z) < r && y0 < y + P.ceiling(P.wing, x, z, this.lvs) + 0.3) return true; } // 侧屋有顶，从外头绕，不从玻璃里穿
     if (R.z < LV[top].front + 0.55 + r) for (let l = top; l >= 0; l--) if (R.y > LV[l].y) return R.y + 0.12 + m * 0.3 > LV[l].y + P.ceiling(l, R.x, R.z - r, this.lvs) && R.y < LV[l].y + 9;
     return false;
   },

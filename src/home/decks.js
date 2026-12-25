@@ -3,7 +3,7 @@
 import { Nav, flood, toWorld } from './nav.js';
 import { depthIn, near } from './plan.js';
 import { EAVE, OUT, PITCH } from './plans/wood.js';
-import { clampView, houseView } from './view.js';
+import { clampView, houseView, reachOf } from './view.js';
 import { floorHeight } from './room.js';
 import { solid } from './shape.js';
 import { clamp, range, wrap } from './util.js';
@@ -26,35 +26,36 @@ function panels(L) {
   return solid(T);
 }
 // 柱子（zones 里的 post）每种房子都一样挡，不用各自再列一遍
-const posts = (P, n) => P.zones.filter((q) => q.key === 'post' && n >= (q.min || 1)).map(({ lv, disc, rect }) => { const [a, b, z, t] = rect ? [rect[0], rect[1], (rect[2] + rect[3]) / 2, rect[3] - rect[2]] : [disc[0] - disc[2], disc[0] + disc[2], disc[1], disc[2] * 2], y = P.floors[lv].y; return [[a, y, z], [b, y, z], -0.1, (P.floors[lv + 1]?.y ?? y + 3) - y - 0.1, t]; });
+const posts = (P, n) => P.zones.filter((q) => q.key === 'post' && n >= (q.min || 1)).map(({ lv, disc, rect }) => { const [a, b, z, t] = rect ? [rect[0], rect[1], (rect[2] + rect[3]) / 2, rect[3] - rect[2]] : [disc[0] - disc[2], disc[0] + disc[2], disc[1], disc[2] * 2], y = P.floors[lv].y; return [[a, y, z], [b, y, z], -0.1, (lv + 1 < P.base ? P.floors[lv + 1].y : y + 3) - y - 0.1, t]; });
 export const shell = (P, n) => (of(P).shells[n] ||= panels([...P.panels(n), ...posts(P, n)]));
 
+const ROOM = { bowl: 3, bottle: 1, bed: 2, rug: 2, hammock: 2 }; // 边上常有两只挨着过的，要有几面宽敞
 const FLAT = { az: 0.42, el: 0.72, zoom: 1, x: 0, z: 0, y: null, mode: null, lv: null, follow: null };
 // 扒着往外看的那道横木：离栏杆线多远、多高、多厚。房子没写就照木屋的
 export const RAIL = { in: 0.06, top: 0.835, thick: 0.12, glass: 0.045 };
 // 点的地方被什么挡着：[在 lv 层的东西, 光走到 t] 之前有没有碰上。木屋：楼板、屋顶、左边的墙
 const HID = {
   wood(H, o, d, t, lv, at) {
-    const { LV } = H.plan, BACK = LV[0].rect[2], n = H.lvs, e = t - 0.02, top = LV[n - 1], zf = top.front + 0.55, eave = top.y + EAVE;
+    const { LV } = H.plan, BACK = LV[0].rect[2], n = H.plan.up(H.lvs), e = t - 0.02, top = LV[n - 1], zf = top.front + 0.55, eave = top.y + EAVE;
     for (let l = lv + 1; l < n; l++) { const L = LV[l]; let k = (L.y - 0.1 - o.y) / d.y; if (k > 0 && k < e) { const [x, , z] = at(k); if (x > L.rect[0] - 0.16 && x < OUT && z < L.front + 0.14 && z > BACK) return true; } k = (L.front + 0.14 - o.z) / d.z; if (k > 0 && k < e) { const [x, y] = at(k); if (x > L.rect[0] - 0.16 && x < OUT && y > L.y - 0.25 && y < L.y + 0.11) return true; } }
     if (H.editing) return false;
     let k = (zf - o.z) / d.z; if (k > 0 && k < e) { const [x, y] = at(k); if (abs(x) < OUT + 0.5 && y > eave + (OUT - abs(x)) * tan(PITCH) - 0.16) return true; }
     k = (OUT - o.x) / d.x; if (k > 0 && k < e) { const [, y, z] = at(k); if (z < zf && z > BACK && y > eave) return true; }
-    k = (-7.58 - o.x) / d.x; if (k > 0 && k < e) { const [, y, z] = at(k); let l = 0; while (l + 1 < n && y > LV[l + 1].y - 0.2) l++; if (y > 0 && y < eave && z > BACK && z < (l + 1 < n ? LV[l + 1].front : LV[l].front)) return true; }
+    k = (-7.58 - o.x) / d.x; if (k > 0 && k < e && lv !== H.plan.wing /* 侧屋在这面墙外头，看它不隔着墙 */) { const [, y, z] = at(k); let l = 0; while (l + 1 < n && y > LV[l + 1].y - 0.2) l++; if (y > 0 && y < eave && z > BACK && z < (l + 1 < n ? LV[l + 1].front : LV[l].front)) return true; }
     return false;
   },
   // 书架：搁板和两边的侧板
   book(H, o, d, t, lv, at) {
-    const { LV } = H.plan, n = H.lvs, e = t - 0.02, F = LV[2].front, [, X, B] = LV[2].rect, seen = H.editing ? (H.view.lv ?? 0) + 1 : n;
+    const { LV } = H.plan, n = H.plan.up(H.lvs), e = t - 0.02, F = LV[2].front, [, X, B] = LV[2].rect, seen = H.editing ? (H.view.lv ?? 0) + 1 : n;
     for (let l = lv + 1; l < seen; l++) { const L = LV[l]; let k = (L.y - 0.1 - o.y) / d.y; if (k > 0 && k < e) { const [x, , z] = at(k); if (x > L.rect[0] - 0.16 && x < X + 0.2 && z < F + 0.14 && z > B) return true; } k = (F + 0.14 - o.z) / d.z; if (k > 0 && k < e) { const [x, y] = at(k); if (x > L.rect[0] - 0.16 && x < X + 0.2 && y > L.y - 0.25 && y < L.y + 0.05) return true; } }
-    if (H.editing) return false; for (const s of [-1, 1]) { const k = (s * (X + 0.1) - o.x) / d.x; if (k > 0 && k < e) { const [, y, z] = at(k); if (z > B && z < F && y > LV[1].y && y < LV[n - 1].y + 3) return true; } } return false;
+    if (H.editing) return false; for (const s of [-1, 1]) { const k = (s * (X + 0.1) - o.x) / d.x; if (k > 0 && k < e) { const [, y, z] = at(k); if (z > B && z < F && y > LV[1].y && y < LV[n - 1].y + 3 && !(s < 0 && lv === H.plan.wing)) return true; } } return false;
   },
   // 自己列了挡人的平板的（plan.screens）
   screens(H, o, d, t, lv) {
     const v = H.view.lv ?? 9; for (const [below, x0, x1, z0, z1, y0, y1] of H.plan.screens(H.lvs)) { if (lv > below || (H.editing && below >= v)) continue; const m = (y1 - y0) / (x1 - x0), k = (y0 + m * (o.x - x0) - o.y) / (d.y - m * d.x), x = o.x + d.x * k, z = o.z + d.z * k; if (k > 0 && k < t - 0.02 && x > x0 && x < x1 && z > z0 && z < z1) return true; } return false;
   },
   // 别的：只有头顶上那几块地面挡得住
-  floors(H, o, d, t, lv, at) { const F = H.plan.floors; for (let l = lv + 1; l < H.lvs; l++) { const k = (F[l].y - 0.1 - o.y) / d.y; if (k > 0 && k < t - 0.02) { const [x, , z] = at(k); if (depthIn(F[l].area, x, z) > -0.15) return true; } } return false; },
+  floors(H, o, d, t, lv, at) { const F = H.plan.floors; for (let l = lv + 1; l < H.plan.up(H.lvs); l++) { const k = (F[l].y - 0.1 - o.y) / d.y; if (k > 0 && k < t - 0.02) { const [x, , z] = at(k); if (depthIn(F[l].area, x, z) > -0.15) return true; } } return false; },
 };
 
 export const decks = {
@@ -67,13 +68,13 @@ export const decks = {
   footing(lv, x, z) { return lv ? 'cloth' : this.data.solo || this.plan.bed ? (this.room?.bare?.(x, z) ? 'cloth' : 'bed') : this.plan.mats?.some(({ lv: l = 0, rect: [a, b, c, d] }) => !l && x > a && x < b && z > c && z < d) ? 'cloth' : 'bare'; },
   shell(n = this.lvs) { return shell(this.plan, n); },
   // 这层能摆东西、能走的长方形 [x0, x1, z0, z1]
-  rect(lv = 0) { const [W, D] = this.size; return !this.flat ? this.plan.LV[lv].rect : [-W / 2, W / 2, -D / 2, D / 2]; },
-  span(lv = 0) { const [W, D] = this.size; return !this.flat ? this.plan.LV[lv].walk : [-W / 2, W / 2, -D / 2, D / 2]; },
+  rect(lv = 0) { const [W, D] = this.size; return !this.flat ? this.plan.LV[lv].rect : [-W / 2, W / 2, this.mid - D / 2, this.mid + D / 2]; },
+  span(lv = 0) { const [W, D] = this.size; return !this.flat ? this.plan.LV[lv].walk : [-W / 2, W / 2, this.mid - D / 2, this.mid + D / 2]; },
   on(lv = 0) { return !this.flat ? this.items.filter((f) => (f.lv || 0) === lv) : this.items; },
   loose(lv) { return this.on(lv).filter((f) => !f.fixed); }, // 能挪能收的，房子自带的不算
   // 一层的地图。L 是这层的家具
   deck(lv, L, cell) {
-    const s = L.flatMap((f) => this.solidsOf(f)); if (this.flat) return new Nav(this.size, s, cell);
+    const s = L.flatMap((f) => this.solidsOf(f)); if (this.flat) return new Nav(this.size, s, cell, [0, this.mid]);
     const P = this.plan, [a, b, c, d] = P.LV[lv].walk; return new Nav([b - a, d - c], [...this.posts(lv), ...s], cell, [(a + b) / 2, (c + d) / 2], P.edgeOf(lv));
   },
   // 房子自己的柱子、隔板。围着自带的窝的那一圈、自带那件自己的实心处（抽屉和画册）都算它的：刚从里头出来的不硬推
@@ -88,12 +89,14 @@ export const decks = {
   // 头顶还有多高，给屋顶掀多大用
   headroom(f) { const a = this.footprint(f), y = this.plan.LV[f.lv || 0].cloth; let h = 99; if (!this.flat) for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) h = min(h, this.plan.ceiling(f.lv || 0, f.x + i * a.w, f.z + j * a.d, this.lvs)); return h - y; },
   // 去那层还有没有地方；一楼总要留一只
-  mayGo(p, lv) { return lv === p.lv || (this.through(p, lv) && !(this.star && lv >= this.star.to && p !== this.star.p) && !this.closed(lv) && this.heads(lv) < this.berths(lv) && !(p.lv === 0 && this.pets.length > 1 && this.heads(0) < 2)); },
+  mayGo(p, lv) { return lv === p.lv || (this.through(p, lv) && !(this.star && lv >= this.star.to && p !== this.star.p) && !this.closed(lv) && this.heads(lv) < this.berths(lv) && !this.jammed(p, lv) && !(p.lv === 0 && this.pets.length > 1 && this.heads(0) < 2)); },
   // 路过的那几层没有挤满：满了就先不走，不然堵在半路
-  through(p, lv) { const R = this.plan.route(p.lv, lv, this.lvs); return !R || R.slice(0, -1).every(({ link: L, up }) => { const l = up ? L.to : L.from; return this.pets.filter((q) => q !== p && q.lv === l).length <= this.berths(l); }); },
+  through(p, lv) { const R = this.plan.route(p.lv, lv, this.lvs); return !R || R.slice(0, -1).every(({ link: L, up }) => { const l = up ? L.to : L.from; return this.pets.filter((q) => q !== p && q.lv === l).length <= this.berths(l) && !this.jammed(p, l); }); },
+  // 弯边的树台小：等着下楼的也占地方，连正上来的一起数，超过一只就先别来，不然口子上堵成一团
+  jammed(p, l) { const { plan } = this; if (!l || l === plan.wing || this.flat || !plan.edgeOf(l) || plan.floors[l].bare) return false; return this.pets.filter((q) => q !== p && (q.lv === l || q.bound === l)).length > this.berths(l); },
   // 阁楼小，摆满了家具就只剩窄窄几块：数数躺得下几只、互相又不堵着路
   berths(lv) {
-    const f = this.plan.floors[lv], ROOM = f.room; if (lv < 2 || f.bare) return ROOM; const nav = this.navs[lv]; if (nav.berths) return nav.berths;
+    const f = this.plan.floors[lv], ROOM = f.room; if ((!this.plan.loft(lv) && lv !== this.plan.wing) || f.bare) return ROOM; const nav = this.navs[lv]; if (nav.berths) return nav.berths;
     const [a, b, c, d] = this.span(lv), L = []; for (let x = a; x <= b; x += 0.25) for (let z = c; z <= d; z += 0.25) if (nav.clearance(x, z) > 0.6 && !L.some((q) => hypot(q[0] - x, q[1] - z) < 2.6)) L.push([x, z]);
     return (nav.berths = clamp(L.length, 1, ROOM));
   },
@@ -102,13 +105,13 @@ export const decks = {
   // 想换个楼层待待：挑一层，挤的少去；阁楼上一只都没有，就多半往那儿去，不过得先吃饱喝足
   // plan.steer 的房子真的照 want 分：short 是这层还差几只（多了是负的），人多的层坐不住，少的层多待。总有几只在坡道上、在楼上等着下来，都算在楼上，所以底下多要一点
   short(l) { const n = this.lvs - 1, k = 0.05 * (n - 1) * this.pets.length; return this.share()[l] * this.pets.length - this.heads(l) + (l ? -k / n : k); },
-  stayFor(p, to) { const { steer, floors } = this.plan, k = steer ? clamp(1.8 + 0.6 * this.short(to), 0.6, 3) : 1; return this.time + k * (to > 1 && !steer && !floors[to].bare ? range(80, 160) : range(40, 90)); }, // 爬到阁楼不容易，多待一会儿
+  stayFor(p, to) { const { steer, floors } = this.plan, k = steer ? clamp(1.8 + 0.6 * this.short(to), 0.6, 3) : 1; return this.time + k * (this.plan.loft(to) && !steer && !floors[to].bare ? range(80, 160) : range(40, 90)); }, // 爬到阁楼不容易，多待一会儿
   // 高处一只都没有、最该有一只的那层
   lonely(p) { const W = this.share(); let best = null, bd = 0; for (let l = 2; l < this.lvs; l++) { const d = W[l] * this.pets.length - this.heads(l); if (l !== p?.lv && !this.heads(l) && !this.closed(l) && d > bd) { bd = d; best = l; } } return best; },
   // 这只爱待高处还是低处（nature.floor 写的是低、中、高三档，四层的房子按比例折过去）
-  taste(p, l) { const F = p.nature.floor; if (!F) return 1; const t = (l * 2) / max(2, this.plan.most - 1), i = Math.floor(t); return F[i] + ((F[i + 1] ?? F[i]) - F[i]) * (t - i); },
+  taste(p, l) { if (l === this.plan.wing) return p.nature.outing ?? 1; const F = p.nature.floor; if (!F) return 1; const t = (l * 2) / max(2, this.plan.base - 1), i = Math.floor(t); return F[i] + ((F[i + 1] ?? F[i]) - F[i]) * (t - i); },
   elsewhere(p) {
-    const W = this.share(), N = this.pets.length, L = this.plan.steer ? W.map((w, l) => (l === p.lv || !this.mayGo(p, l) ? 0 : this.taste(p, l) * max(0.05, this.short(l) + 0.4) ** 1.5 * (l && min(p.need.food, p.need.water) < 0.3 ? 0.3 : 1))) : W.map((w, l) => (l === p.lv || !this.mayGo(p, l) ? 0 : this.taste(p, l) * max(0.08, w * N - this.heads(l) + 0.5) * (l > 1 ? (min(p.need.food, p.need.water) < 0.3 ? 0.3 : this.heads(l) ? 1 : 3) : 1))); let r = random() * L.reduce((a, b) => a + b, 0);
+    const W = this.share(), N = this.pets.length, L = this.plan.steer ? W.map((w, l) => (l === p.lv || !this.mayGo(p, l) ? 0 : this.taste(p, l) * max(0.05, this.short(l) + 0.4) ** 1.5 * (l && min(p.need.food, p.need.water) < 0.3 ? 0.3 : 1))) : W.map((w, l) => (l === p.lv || !this.mayGo(p, l) ? 0 : this.taste(p, l) * max(0.08, w * N - this.heads(l) + 0.5) * (this.plan.loft(l) ? (min(p.need.food, p.need.water) < 0.3 ? 0.3 : this.heads(l) ? 1 : 3) : l === this.plan.wing ? this.draw(p) : 1))); let r = random() * L.reduce((a, b) => a + b, 0);
     for (let l = 0; l < L.length; l++) if (L[l] && (r -= L[l]) <= 0) return l; return null;
   },
   restless(p) { if (this.plan.steer) return (p.nature.roam ?? 1) * clamp(0.12 - 0.35 * this.short(p.lv) + (p.lv ? 0.15 * max(0, this.short(0)) : 0), 0.02, 0.8); return (p.nature.roam ?? 1) * (this.lonely(p) ? 0.6 : 0.28) * clamp(1 + 0.8 * (this.heads(p.lv) - this.share()[p.lv] * this.pets.length), 0.3, 3); },
@@ -121,14 +124,14 @@ export const decks = {
     const { LV } = this.plan; n = this.data.solo ? 1 : this.plan.snap(n); const was = this.lvs, folding = this.folding; this.folding = null; if (n === was) return { n, secs: 0, moved: [] };
     if (n < was && !now && this.live && !this.editing) {
       const up = this.pets.filter((p) => p.lv >= n || p.link?.L.to >= n || p.bound >= n);
-      if (up.length) { this.folding = { n, till: folding?.n === n ? folding.till : this.time + 60 }; for (const p of up) p.interrupt(p.comeDown(n - 1), 'down'); return { n, secs: 0, moved: [], wait: true }; }
+      if (up.length) { this.folding = { n, till: folding?.n === n ? folding.till : this.time + 60 }; for (const p of up) p.interrupt(p.comeDown(this.plan.home(p.lv, n)), 'down'); return { n, secs: 0, moved: [], wait: true }; }
     }
     let door = { moved: [] }; if (was < 2) { door = this.freeDoor(); if (!door.ok) return { n: was, secs: 0, moved: [], shut: true }; }
     if (this.joining) this.endJoin(); this.dropBox();
     if (n < was) {
       if ((this.toy.lv || 0) >= n) this.moveToy(0, 0, false); for (const t of this.treats.filter((q) => q.lv >= n)) this.takeTreat(t); for (const p of this.papers.filter((q) => q.lv >= n)) this.takePaper(p);
       for (const s of this.shows) if (s.lv >= n) s.t = 99; const gone = this.items.filter((f) => f.lv >= n), move = this.pets.filter((p) => p.lv >= n || p.link?.L.to >= n || p.bound >= n);
-      for (const f of gone) this.unplace(f); this.lvs = n; this.refresh(); for (const p of move) p.evict(min(p.lv, n - 1));
+      for (const f of gone) this.unplace(f); this.lvs = n; this.refresh(); for (const p of move) p.evict(this.plan.home(p.lv, n));
     } else { this.lvs = n; for (const q of this.getLayout(this.key) || []) if (q.lv >= was && q.lv < n) this.place(q); this.fixtures(); this.refresh(); this.shelved = []; door.moved.push(...this.makeWayFor(was)); }
     const secs = this.room.floors(n, grow && !still ? { grow, still, land } : undefined);
     this.opens = n > was ? { lv: was, at: this.time + secs + 0.3 } : null; this.lookAround(); if (this.editing) this.setFloor(min(this.view.lv ?? 0, n - 1)); this.level();
@@ -141,6 +144,7 @@ export const decks = {
   // 新搭的路落在底下哪件家具上了：挪开，挪不开就收起来（stowed，见 openUp）。站在那儿的抱到旁边
   makeWayFor(was) {
     const moved = []; for (const f of this.items.filter((q) => (q.lv || 0) < was && this.blocks(q))) { if (this.budge(f, () => true)) { moved.push(f); this.refresh(); this.makeRoom(f); } else if (!f.def.keep) { (this.stowed ||= []).push(this.note(f)); this.unplace(f); this.refresh(); } }
+    if (was === this.plan.wing && this.plan.floors[was].from) { const at = new Map(this.items.map((f) => [f, [f.x, f.z, f.r].join()])); this.openUp(this.plan.floors[was].from); for (const f of this.items) if (at.get(f) !== [f.x, f.z, f.r].join()) { moved.push(f); this.makeRoom(f); } } // 侧屋的门开在楼上：门口也得走得通
     for (const p of this.pets) if (p.lv < was && !p.inside && !p.link && !p.busy && !p.slot && this.navs[p.lv].clearance(p.c.x, p.c.z) < p.r * 0.7) p.evict(); return moved;
   },
   // 从这层去 lv，头一条路的口子在哪儿
@@ -176,7 +180,7 @@ export const decks = {
   },
   // 从 p 那儿往下看得见的一只：醒着的、近的、在动的先看
   below(p) {
-    const lv = p.lv, z = this.plan.LV[lv].front, { area } = this.plan.floors[lv], out = (q) => (Array.isArray(area) ? q.z > z + 0.1 : depthIn(area, q.x, q.z) < -0.1), d = (o) => abs(o.c.x - p.c.x) + 0.5 * abs(o.c.z - z - 1.5) + (o.asleep ? 6 : 0) + (o.free ? 0 : 4) + 3 * (lv - o.lv - 1);
+    if (p.lv === this.plan.wing) return null; const lv = p.lv, z = this.plan.LV[lv].front, { area } = this.plan.floors[lv], out = (q) => (Array.isArray(area) ? q.z > z + 0.1 : depthIn(area, q.x, q.z) < -0.1), d = (o) => abs(o.c.x - p.c.x) + 0.5 * abs(o.c.z - z - 1.5) + (o.asleep ? 6 : 0) + (o.free ? 0 : 4) + 3 * (lv - o.lv - 1);
     return this.pets.filter((o) => o.lv < lv && !o.link && !o.inside && o.rig.group.visible && out(o.c) && abs(o.c.x - p.c.x) < 6).sort((a, b) => d(a) - d(b))[0] || null;
   },
   // o 察觉到楼上的 p 在看它：闲着就抬头看回去，忙着的只竖竖耳朵，换旁边闲着的一只来看
@@ -213,7 +217,7 @@ export const decks = {
     return this.links.some((K) => K !== L && K.riders.some((r) => { const B = r.up ? K.up : K.down, d = B[B.length - 1]; return r.p.link && d.u - r.u < mine && hypot(d.x - e.x, d.z - e.z) < 2.2 && abs(d.y - e.y) < 0.6; }));
   },
   // 要收起来的那几层上还有谁：都叫下来。时候到了还有正走在路上的，再等一会儿
-  fold() { const F = this.folding; if (!F) return; for (const p of this.pets) if (!p.link && !p.busy && !p.queue && ((p.bound >= F.n && p.bound > p.lv) || (p.lv >= F.n && p.doing !== 'down' && p.doing !== 'aside'))) p.interrupt(p.comeDown(F.n - 1), 'down'); if (this.time > F.till + (this.pets.some((p) => p.link?.L.to >= F.n) ? 20 : 0) || !this.pets.some((p) => p.lv >= F.n || p.link?.L.to >= F.n || p.bound >= F.n)) { this.setFloors(F.n, { now: true }); this.emit('floors', { n: F.n }); } },
+  fold() { const F = this.folding; if (!F) return; for (const p of this.pets) if (!p.link && !p.busy && !p.queue && ((p.bound >= F.n && p.bound > p.lv) || (p.lv >= F.n && p.doing !== 'down' && p.doing !== 'aside'))) p.interrupt(p.comeDown(this.plan.home(p.lv, F.n)), 'down'); if (this.time > F.till + (this.pets.some((p) => p.link?.L.to >= F.n) ? 20 : 0) || !this.pets.some((p) => p.lv >= F.n || p.link?.L.to >= F.n || p.bound >= F.n)) { this.setFloors(F.n, { now: true }); this.emit('floors', { n: F.n }); } },
   unplace(f) { f.gone = true; this.scene.remove(f.group); f.group.traverse((o) => o.geometry?.dispose()); this.items.splice(this.items.indexOf(f), 1); this.spins = this.spins.filter((s) => s.spin !== f.group.userData.spin); },
   // 家具、零食跟着自己那层楼走：楼层落下来、被提走的时候也一样
   level() {
@@ -236,9 +240,19 @@ export const decks = {
       const E = lv ? this.ends(lv) : [door, ...this.ends(0)], far = (f) => min(...E.map((q) => this.gapTo(f, q))), L = this.loose(lv).filter((f) => !f.def.keep).sort((a, b) => far(a) - far(b)), out = [];
       while (L.length && this.shutAt(lv)) { const f = L.shift(); out.push(f); this.items.splice(this.items.indexOf(f), 1); }
       if (this.shutAt(lv)) for (const f of this.loose(lv)) { const q = this.plan.kitAt(0).find((o) => o.key === f.key); if (q) { Object.assign(f, { x: q.x, z: q.z, r: q.r }); f.top = null; this.sync(f); } } // 剩下吃喝的那两件：回到起步时的位置
-      for (const f of out.reverse()) { this.items.push(f); if (!this.shutAt(lv)) continue; this.stowed.push(this.note(f)); this.unplace(f); } // 其实不碍事的放回去
+      for (const f of out.reverse()) { this.items.push(f); if (!this.shutAt(lv) || this.budge(f, () => !this.shutAt(lv))) continue; this.stowed.push(this.note(f)); this.unplace(f); } // 其实不碍事的放回去，碍事的先试着挪一挪
     }
     this.dug = null; this.refresh(); return this.stowed;
+  },
+  // 这层挤不挤：楼梯口、粮碗、水壶、软垫、吊床、圆窝边上，都要留得下两只对面走过去的宽度，而且从那儿一路通到宽敞的地方。
+  // 返回还差几处 [哪一件（路口是 null）, 差几面]。粮碗要三面都站得开，圆窝、软垫、吊床两面，水壶有一面
+  cramped(lv = 0) {
+    const nav = this.deck(lv, this.on(lv), 0.25), r = 2 * this.girth() - 0.08, N = nav.d.length, seen = new Uint8Array(N), nx = nav.nx; let best = [];
+    for (let k = 0; k < N; k++) if (!seen[k] && nav.d[k] >= r) { const L = [k]; seen[k] = 1; for (let i = 0; i < L.length; i++) { const q = L[i], x = q % nx; for (const j of [x > 0 && q - 1, x < nx - 1 && q + 1, q - nx, q + nx]) if (j !== false && j >= 0 && j < N && !seen[j] && nav.d[j] >= r) { seen[j] = 1; L.push(j); } } if (L.length > best.length) best = L; }
+    const P = best.map((k) => [nav.X(k % nx), nav.Z((k / nx) | 0)]), near = (x, z, m) => P.some(([a, b]) => hypot(a - x, b - z) < m), out = [];
+    if (this.lvs > 1) for (const q of this.ends(lv)) if (!near(q.x, q.z, r + 0.35)) out.push([null, 2]);
+    for (const f of this.on(lv)) { const want = ROOM[f.key]; if (!want) continue; const a = this.footprint(f), n = [[a.w + r, 0], [-a.w - r, 0], [0, a.d + r], [0, -a.d - r]].filter(([x, z]) => near(f.x + x, f.z + z, 0.4)).length; if (n < want) out.push([f, want - n]); }
+    return out;
   },
   // 占着路口、树干这些不让摆的地方
   blocks(f, n = this.lvs) { if (f.fixed) return false; const a = this.footprint(f); return !!this.plan.trouble(f.key, f.lv || 0, [f.x - a.w, f.x + a.w, f.z - a.d, f.z + a.d], n, this.solidsOf(f)); },
@@ -319,7 +333,7 @@ export const decks = {
   // 手指划过的那一段，按正在看的地方那么高的平面挪镜头
   pan(x0, y0, x1, y1) {
     const { LV } = this.plan, v = this.view, y = !this.flat ? v.y ?? (v.lv !== null ? LV[v.lv].y : 3) : 0, a = this.onPlane(x0, y0, y), b = this.onPlane(x1, y1, y); if (!a || !b) return; const k = 8 / max(8, hypot(a.x - b.x, a.z - b.z)); v.follow = null; v.x += (a.x - b.x) * k; v.z += (a.z - b.z) * k;
-    if (!this.flat && v.lv === null) v.y = clamp(y + ((y1 - y0) / innerHeight) * 2 * (this.cam?.d || 40) * tan((this.camera.fov * PI) / 360), 0, LV[this.lvs - 1].y); // 整栋的时候往上划就看高一点的地方，不往屋里钻
+    if (!this.flat && v.lv === null) v.y = clamp(y + ((y1 - y0) / innerHeight) * 2 * (this.cam?.d || 40) * tan((this.camera.fov * PI) / 360), 0, LV[this.plan.up(this.lvs) - 1].y); // 整栋的时候往上划就看高一点的地方，不往屋里钻
   },
   facing() { return this.view.az + (this.flat && innerWidth / innerHeight < 0.85 ? 0.95 : 0); },
   // 光线走到 t 那么远之前，有没有被楼板、屋顶、左边的墙挡住
@@ -341,7 +355,7 @@ export const decks = {
   },
   // 每帧：跟着谁看，就连它的高度一起跟
   trackView(v, dt) {
-    const P = this.plan; clampView(P, v); v.x = clamp(v.x, ...P.view.pan.x); v.z = clamp(v.z, ...P.view.pan.z); const f = v.follow, h = this.room.house;
+    const P = this.plan; clampView(P, v); v.x = clamp(v.x, ...reachOf(P, this.lvs)); v.z = clamp(v.z, ...P.view.pan.z); const f = v.follow, h = this.room.house;
     if (f) { const y = f.link ? f.shown[2].y : f.y0; v.y = v.y === null || v.y === undefined ? y : v.y + (y - v.y) * min(1, dt * 3); } else if (v.zoom < 1.1) v.y = null;
     h.look = f ? f.lv : v.lv;
   },
@@ -355,7 +369,7 @@ export const climber = {
     return p.reduce((l, q, i) => (i ? l + hypot(q.x - p[i - 1].x, q.z - p[i - 1].z) : 0), abs(d)) + (clear ? 0 : 5) + (room ? 0 : 6);
   },
   // 楼上楼下不算邻居。在坡道上的，快到哪层就算哪层的
-  stands(lv) { return this.home.flat ? this.onFloor : this.link ? abs(this.c.y - this.home.yOf(lv)) < 1.3 : this.onFloor && this.lv === lv; },
+  stands(lv) { if (this.settleAt) return lv === 0; /* 正翻着围栏：占着一楼围栏边那一小块 */ return this.home.flat ? this.onFloor : this.link ? abs(this.c.y - this.home.yOf(lv)) < 1.3 : this.onFloor && this.lv === lv; },
   // 一层一层走过去。goal 是到了以后还要去的地方
   *travel(lv, { speed = 1.25, until } = {}, goal) {
     this.setOut = this.home.time; for (let n = 0; this.lv !== lv && n < 6; n++) {
@@ -368,7 +382,7 @@ export const climber = {
   },
   // 走到口子跟前，对面没有来的就上。等太久就算了，去做别的
   *climb(L, up, speed, until, goal) {
-    const { home } = this, line = up ? L.up : L.down, S = line[0], me = { p: this, up, u: -9, was: this.status }, W = home.plan.words, level = L.kind === 'level', going = level ? W.over : up ? W.up : W.down, near = () => hypot(S.x - this.c.x, S.z - this.c.z) < 2.5; this.bound = up ? L.to : L.from;
+    const { home } = this, line = up ? L.up : L.down, S = line[0], me = { p: this, up, u: -9, was: this.status }, W = home.plan.words, level = L.kind === 'level', going = level ? (L.to === home.plan.wing && home.plan.floors[L.to].talk?.pass) || W.over : up ? W.up : W.down, near = () => hypot(S.x - this.c.x, S.z - this.c.z) < 2.5; this.bound = up ? L.to : L.from;
     try {
       if (!(this.cast ? near() || (yield* this.goTo(S.x, S.z, { speed, tries: 4, until: () => near() || until?.() })) : yield* this.trek(S, near, speed, until))) return false;
       me.since = home.time; L.wait.push(me); const from = home.time; let stood = false, fuss = 2;
@@ -472,27 +486,27 @@ export const climber = {
   },
   // 去那层看看：刚搭好的时候
   *scout(lv, speed = 2) {
-    const W = this.home.plan.words; this.status = W.scout; const p = this.home.freeSpot(this, 0.62, lv); if (!p || !(yield* this.goTo(p.x, p.z, { lv, speed }))) return; this.status = W.first; this.rig.setPose('sniff', 5); this.action.sniff = 1; yield* this.wait(1.4); this.home.first = { lv, p: this }; if (!(yield* this.peer({ T: 5.5 }))) { yield* this.standUp(2.4); this.lookAt = this.home.eye(); yield* this.wait(1.6); this.lookAt = null; }
+    const W = this.home.plan.wordsFor(this.lv, lv); this.status = W.scout; const p = this.home.freeSpot(this, 0.62, lv); if (!p || !(yield* this.goTo(p.x, p.z, { lv, speed }))) return; this.status = W.first; this.rig.setPose('sniff', 5); this.action.sniff = 1; yield* this.wait(1.4); this.home.first = { lv, p: this }; if (!(yield* this.peer({ T: 5.5 }))) { yield* this.standUp(2.4); this.lookAt = this.home.eye(); yield* this.wait(1.6); this.lookAt = null; }
     const o = this.home.pets.filter((q) => q !== this && q.lv < lv && q.free && this.home.mayGo(q, lv)).sort((a, b) => b.pet.likes.explore - a.pet.likes.explore)[0]; if (o) o.interrupt(o.upstairs(lv, this), 'upstairs'); this.status = W.first; yield* this.explore();
   },
   // 换个楼层待待
   *upstairs(to, pal) {
-    const { home } = this, W = home.plan.words, lv = to ?? home.elsewhere(this), p = lv !== null && home.freeSpot(this, 0.62, lv); if (!p) this.climbAt = home.time + range(40, 90); if (!p) return yield* this.explore();
-    this.status = pal ? '上去找' + pal.pet.name : lv > this.lv ? W.higher : W.lower; if (!(yield* this.goTo(p.x, p.z, { lv, speed: range(1.1, 1.6), tries: 3 }))) return; this.status = '在四处闻闻'; this.rig.setPose('sniff', 5); this.action.sniff = 1; yield* this.wait(range(1, 2.4)); if (lv && random() < 0.5) yield* this.peer(); else if (random() < 0.5) yield* this.standUp(range(1.2, 2.4));
+    const { home } = this, lv = to ?? home.elsewhere(this), W = home.plan.wordsFor(this.lv, lv ?? this.lv), p = lv !== null && home.freeSpot(this, 0.62, lv); if (!p) this.climbAt = home.time + range(40, 90); if (!p) return yield* this.explore();
+    this.status = pal ? (W.find || '上去找') + pal.pet.name : lv > this.lv ? W.higher : W.lower; if (!(yield* this.goTo(p.x, p.z, { lv, speed: range(1.1, 1.6), tries: 3 }))) return; this.status = '在四处闻闻'; this.rig.setPose('sniff', 5); this.action.sniff = 1; yield* this.wait(range(1, 2.4)); if (lv && random() < 0.5) yield* this.peer(); else if (random() < 0.5) yield* this.standUp(range(1.2, 2.4));
   },
   // 楼上要收起来了，下来
-  *comeDown(lv) { while (this.lv > lv && this.home.folding) { this.status = this.home.plan.words.down; const p = this.home.freeSpot(this, 0.62, lv) || this.home.middle(lv); if (!(yield* this.goTo(p.x, p.z, { lv, speed: 1.9, tries: 2 }))) yield* this.wait(0.3); } },
+  *comeDown(lv) { while (this.lv > lv && this.home.folding) { this.status = this.home.plan.wordsFor(this.lv, lv).down; const p = this.home.freeSpot(this, 0.62, lv) || this.home.middle(lv); if (!(yield* this.goTo(p.x, p.z, { lv, speed: 1.9, tries: 2 }))) yield* this.wait(0.3); } },
 
   // —— 扒着栏杆看 ——
   // at：看哪儿（能跟着动的一点，或者一只鼠），不说就在底下找一只。sure：一定要去
   *peer({ at, T = range(3.5, 6), status, calm } = {}) {
-    const { home, lv } = this; if (!lv || home.flat) return false; const o = at ? (at.rig ? at : null) : home.below(this), dot = at && !at.rig ? at : null, spot = home.railSpot(this, (o ? o.c : dot)?.x); if (!spot) return false;
+    const { home, lv } = this, talk = home.plan.floors[lv]?.talk?.rail; if (!lv || home.flat) return false; const o = at ? (at.rig ? at : null) : home.below(this), dot = at && !at.rig ? at : null, spot = home.railSpot(this, (o ? o.c : dot)?.x); if (!spot) return false;
     const { f, s, i, x, h } = spot, { LV } = home.plan; s.taken[i] = this; this.slot = { f, s, seat: s.seats[i], i };
-    this.status = status || '到栏杆边上去'; if (!(yield* this.goTo(x, spot.z, { speed: 1.35, near: 0.05, tries: 3 }))) { this.release(); return false; }
+    this.status = status || (lv === home.plan.wing ? talk?.[0] || '到窗边去' : '到栏杆边上去'); if (!(yield* this.goTo(x, spot.z, { speed: 1.35, near: 0.05, tries: 3 }))) { this.release(); return false; }
     yield* this.face(h); if (abs(wrap(this.h - h)) > 0.3) { this.release(); return false; }
     // 走到跟前闻一闻，再一只爪一只爪地扒上去（见 lean.js）
-    const under = LV[lv - 1].front > LV[lv].front ? lv - 1 : 0, look = () => (o ? (o.lean ? o.rig.joint[4] : { x: o.shown[4].x, y: o.y0 + 0.4 * o.k, z: o.shown[4].z }) : dot || (h ? { x: x + sin(h) * 2.4 + 0.4, y: 0, z: spot.z + cos(h) * 2.4 } : { x: x + 0.6, y: home.yOf(under), z: LV[under].front - 0.6 }));
-    yield* this.climbOn(spot.wall); this.gaze = true; this.lookAt = look(); this.earsTo = this.lookAt; this.status = o ? '扒着栏杆看' + o.pet.name : status || '扒着栏杆往下看';
+    const out = lv === home.plan.wing, ease0 = range(0, 6), under = !out && LV[lv - 1].front > LV[lv].front ? lv - 1 : 0, look = () => out && !dot ? { x: x + 1.6 * sin(home.time * 0.35 + ease0), y: 0.5, z: spot.z + 6 } : (o ? (o.lean ? o.rig.joint[4] : { x: o.shown[4].x, y: o.y0 + 0.4 * o.k, z: o.shown[4].z }) : dot || (h ? { x: x + sin(h) * 2.4 + 0.4, y: 0, z: spot.z + cos(h) * 2.4 } : { x: x + 0.6, y: home.yOf(under), z: LV[under].front - 0.6 }));
+    yield* this.climbOn(spot.wall); this.gaze = true; this.lookAt = look(); this.earsTo = this.lookAt; this.status = o ? '扒着栏杆看' + o.pet.name : status || (out ? talk?.[1] || '趴在窗边看外面' : '扒着栏杆往下看');
     let seen = !o, wink = calm ? 9 : range(1.6, 2.6), dip = range(0.8, 1.6), low = 0, on = o ? this.index : 0;
     yield* this.wait(T, (t, dt) => {
       if (o && (o.lv === lv || o.gone)) return this.cling(dt); if (!(t > wink && t < wink + 1.3)) { this.lookAt = look(); this.earsTo = this.lookAt; } else this.lookAt = this.earsTo = home.eye(); // 中间抬头看你一眼
@@ -517,7 +531,7 @@ export const climber = {
     if (o.free && o.lv === this.lv && hypot(o.c.x - this.c.x, o.c.z - this.c.z) < 7 && (yield* this.approach(o, this.nose + o.nose + 0.3))) yield* this.greetWith(o);
   },
 
-  *covet(t, at) { yield* this.peer({ at, T: range(1.8, 3), status: this.home.plan.words.smell, calm: true }); if (this.home.treats.includes(t) && !t.by && random() < 0.55 * (this.pet.likes.eat || 1)) yield* this.treat(); },
+  *covet(t, at) { yield* this.peer({ at, T: range(1.8, 3), status: this.home.plan.wordsFor(this.lv, 0).smell, calm: true }); if (this.home.treats.includes(t) && !t.by && random() < 0.55 * (this.pet.likes.eat || 1)) yield* this.treat(); },
   // 尾巴还拖在坡道上，都进屋了才算完
   tailIn() {
     const { home, lv } = this, P = home.plan, [a, b, c, d] = home.span(lv), edge = P.edgeOf(lv), e = 0.03;

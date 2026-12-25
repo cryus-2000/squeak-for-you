@@ -152,7 +152,7 @@ export const social = {
     try {
       for (let n = 0; n < 4 && d.on; n++) {
         // 偶尔一路窜到楼上（楼下）去，追的那只跟在后面
-        const to = n >= 1 && n < 3 && this.home.lvs > 1 && !d.climbed && random() < 0.35 ? pick([this.lv - 1, this.lv + 1].filter((l) => l >= 0 && l < this.home.lvs && this.home.mayGo(this, l))) : undefined, up = to !== undefined && this.home.freeSpot(this, 0.62, to);
+        const to = n >= 1 && n < 3 && this.home.lvs > 1 && !d.climbed && random() < 0.35 ? pick(this.home.plan.beside(this.lv).filter((l) => l < this.home.lvs && this.home.mayGo(this, l))) : undefined, up = to !== undefined && this.home.freeSpot(this, 0.62, to);
         if (up) { if (!(yield* this.goTo(up.x, up.z, { lv: to, speed: 2, tries: 2, until: () => !d.on }))) { d.lost = true; break; } d.ran(); d.climbed = true; for (let t = 0; t < 16 && d.on && (o.lv !== this.lv || o.link);) t += yield; if (o.lv !== this.lv) { d.lost = true; break; } for (let t = 0; t < 4 && d.on && dist(this, o) > 2.6;) t += yield; /* 到了新的一层，等它跟上来再跑 */ }
         const p = this.farSpot(o); if (p && (yield* this.goTo(p.x, p.z, { speed: 2.2, tries: 2, rush: true, until: () => !d.on || dist(this, o) > 3.8 }))) d.ran();
         this.rig.setPose('crouch', 9); this.lookAt = o.rig.joint[4]; const near = this.rump + o.nose + 0.75;

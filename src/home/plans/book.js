@@ -17,9 +17,36 @@ function nestWay(cx, cz, s) {
   return { curl: s, in: [[x, 0, a[2] + 0.02], [x, 0.09, a[2] - 0.12], [x, b[1] + 0.06, b[2]], [x, b[1] + 0.02, 3.3], [x + s * 0.04, y + 0.04, 2.95], at(0.62, 0.86), at(0.46, 0.42), at(0.4, 0.05), at(0.28, -0.28), at(0, -0.41), at(-0.3, -0.28), at(-0.4, 0.02)],
     out: [at(-0.42, 0.28), at(-0.36, 0.6), at(-0.1, 0.92), at(0.3, 1.1), at(0.68, 1.3), [x, b[1], 3.4], [x, b[1] + 0.06, b[2]], [x, 0.09, a[2] - 0.12], [x, 0, a[2] + 0.05], [x, 0, 6]] };
 }
+// 左边再靠着的那只窄书架：x 从 -12.8 到 -8.1，深浅和大书架一样，屋里和一格一样高。两只中间搭一块木板，door 是木板的正中在 z 几，half 门洞半宽，high 门洞多高
+export const NOOK = { x: [-12.8, -8.1], y: Y[1], top: 5.3, door: -1, half: 0.62, high: 1.9 };
+const [NX0, NX1] = NOOK.x, NZ = NOOK.door;
+// 侧屋：怎么填见 README“给一座房子加侧屋”
+const nook = {
+  name: '小书架', from: 1, area: [NX0, NX1, BACK, FRONT], room: 5, want: [0.33, 0.17, 0.14, 0.1, 0.26], out: '超出小书架了',
+  rails: [{ line: [[NX0, FRONT], [NX1, FRONT]], peer: true }],
+  door: { w: 2 * NOOK.half, line: [[-5.35, 1.73, NZ], [-6.1, 1.73, NZ], [-7.4, 1.73, NZ], [-8.6, 1.73, NZ], [-9.3, 1.73, NZ]], out: [-X, -5.15, NZ - 0.55, NZ + 0.6], in: [-9.45, NX1, NZ - 0.6, NZ + 0.6] },
+  roof: () => NOOK.top - 0.05,
+  // 左侧板、后墙、右边门口两边的矮栏、前沿的护栏、搁板、底下的柜子、木板和它两边的矮栏
+  panels: (() => {
+    const L = [], P = (a, b, lo, hi, t) => L.push([a, b, lo, hi, t]), y = NOOK.y, h = NOOK.top - y, mid = (BACK + FRONT) / 2, r = NX1 + 0.1, e = NOOK.half + 0.06;
+    P([NX0 - 0.1, y, BACK], [NX0 - 0.1, y, FRONT], 0, h, WALL); P([NX0 - 0.2, y, BACK - 0.06], [NX1 + 0.2, y, BACK - 0.06], 0, h, 0.12); P([r, y, BACK], [r, y, NZ - e], 0, 0.8, 0.12); P([r, y, NZ + e], [r, y, FRONT], 0, 0.8, 0.12);
+    P([NX0, y, FRONT + 0.04], [NX1, y, FRONT + 0.04], 0, 0.8, 0.12); P([NX0 - 0.2, y, mid], [NX1 + 0.2, y, mid], -0.2, 0, FRONT - BACK + 0.1); P([-OUT, y, NZ], [NX1 + 0.2, y, NZ], -0.12, 0, 2 * NOOK.half + 0.2); for (const s of [-1, 1]) P([-OUT, y, NZ + s * e], [r, y, NZ + s * e], 0, 0.8, 0.08);
+    return L;
+  })(),
+  fixtures: [{ kind: 'piece', key: 'picture', x: -10.45, z: -3.7, r: 0 }, { kind: 'piece', key: 'teacup', x: -12.2, z: -1.35, r: 1 }], // 摊开的大绘本、插着小雏菊的茶杯：样子在 nook-props.js
+  kit: [{ key: 'lantern', x: -12.25, z: 0.25, r: 0 }],
+  goal: { done: 6, close: 7 },
+  talk: { pass: '正在过木板', rail: ['到栏杆边上去', '扒着栏杆看外面'], to: { scout: '过木板去看看', first: '头一回过来，到处闻闻' } },
+  words: { gets: '左边再靠一个窄书架，一格那儿搭块木板就能走过去，里头摊着一本大绘本。', building: '木板和书架都到啦！手上空下来，我们就把它靠过去。', built: '小书架靠好啦，木板也搭稳了，看看谁先过去翻书。', quiet: '小书架备好了，想搭的时候去“布置”里搭起来。', diary: '书架小屋左边又靠了一个窄书架，搭了块木板，里头摊着一本大绘本。' },
+  view: {
+    at: [-2, (TOP + 2) / 2 - 0.4, 0], pts: [[NX0 - 0.4, -0.5, 1], [NX0 - 0.4, NOOK.top + 1.4, 1], [NX0 - 0.4, NOOK.top + 1.4, -4.9]], pan: [-12.9, 8.6], shot: 7,
+    floor: { az: 0.3, el: 0.34, mid: [(NX0 + NX1) / 2, -2], x: [NX0 - 0.4, NX1 + 0.4], tall: [NX0 - 0.5, NX1 + 0.6], z: [BACK, FRONT], edit: [NX0 - 0.3, NX1 + 0.3].flatMap((q) => [[q, NOOK.y, BACK], [q, NOOK.y, FRONT], [q, NOOK.y + 2.2, BACK]]), editX: (NX0 + NX1) / 2 },
+  },
+};
 const low = { shelf: { 3: 'low' } }, food = { 1: 'food', 2: 'food', 3: 'food' }, wall = (lv, min, x, z0, z1) => ({ key: 'wall', lv, min, solid: true, rect: [x - 0.1, x + 0.1, z0, z1] });
 
 export const PLAN = {
+  wing: nook,
   v: 1, type: 'book', name: '书架小屋', bed: true, ground: '小院', slab: 0.2, hem: 1.4, fence: 0.8, rail: { in: 0.01, top: 0.83, thick: 0.06, glass: 0.03 }, front: { z: YARD[3] + 0.03, top: 0.83, thick: 0.06, glass: 0.03 },
   words: { up: '往上一格爬', down: '往下走', on: '正在爬坡道', wait: '在坡道口等着', scout: '去上头看看', first: '头一回上来，到处闻闻', higher: '想上去看看', lower: '想下去看看', smell: '闻到底下有好吃的' },
   stages: [{ rats: 0, floors: 2, want: [0.5, 0.5] }, { rats: 6, floors: 3, want: [0.4, 0.32, 0.28] }, { rats: 9, floors: 4, want: [0.48, 0.2, 0.18, 0.14] }],
@@ -55,15 +82,15 @@ export const PLAN = {
   // 抽屉：小院自带的一张窝，左右各一个位子，都从中间的画册走上来，下去也走这儿
   fixtures: [{ kind: 'spot', key: 'drawer', name: '抽屉窝', lv: 0, min: 2, x: 0, z: 0, a: 0, spots: [{ act: 'strips', also: 'sleep', from: [LEAN.x, 6.15], seats: NESTS.map(([x, z], i) => [x, DRAWER.fill, z - 0.4, i ? PI / 2 : -PI / 2]), ways: NESTS.map(([cx, cz], i) => nestWay(cx, cz, i ? -1 : 1)) }] }],
   kits: [
-    [{ key: 'hammock', x: 3.25, z: 2.1, r: 0 }, { key: 'bowl', x: 4.5, z: 6.75, r: 0 }, { key: 'bottle', x: 7.5, z: 5.75, r: 3 }, { key: 'house', x: -4.25, z: -3.15, r: 0, lv: 1 }, { key: 'wheel', x: 4.35, z: -3.35, r: 0, lv: 1 }],
+    [{ key: 'hammock', x: 3.25, z: 2.1, r: 0 }, { key: 'bowl', x: 3, z: 6.25, r: 0 }, { key: 'bottle', x: 7.5, z: 5.75, r: 3 }, { key: 'bottle', x: -6, z: 7, r: 1 }, { key: 'house', x: -4.25, z: -3.15, r: 0, lv: 1 }, { key: 'wheel', x: 4.35, z: -3.35, r: 0, lv: 1 }],
     [{ key: 'bed', x: 2.75, z: -3.25, r: 0, lv: 2 }, { key: 'rug', x: -3.25, z: -2, r: 0, lv: 2 }],
     [{ key: 'box', x: 5, z: -3.4, r: 0, lv: 3 }],
   ],
   // 尾巴撞得到的：后墙、侧板、隔板（门洞上面有一截）、楼板、护栏、三条坡道、书台、抽屉
-  panels: (n) => {
+  panels: (n, wing) => {
     const L = [], P = (a, b, lo, hi, t) => L.push([a, b, lo, hi, t]), at = (x, z0, z1, y, lo, hi, t = WALL) => P([x, y, z0], [x, y, z1], lo, hi, t), [, y1, y2, y3] = Y, f = FRONT + 0.04, e = X + WALL / 2, top = topOf(n);
     const door = (x, [z0, z1], high, y, h, a = BACK, b = FRONT) => { at(x, a, z0, y, 0, h); at(x, z1, b, y, 0, h); at(x, z0, z1, y, high, h); };
-    P([-OUT, y1, BACK - 0.06], [OUT, y1, BACK - 0.06], 0, top - y1, 0.12); at(-e, BACK, FRONT, y1, 0, top - y1); if (n > 2) { at(e, BACK, FRONT, y1, 0, y2 - y1); door(e, SIDE.z, SIDE.high, y2, top - y2); } else at(e, BACK, FRONT, y1, 0, top - y1);
+    P([-OUT, y1, BACK - 0.06], [OUT, y1, BACK - 0.06], 0, top - y1, 0.12); if (wing) { door(-e, [NOOK.door - NOOK.half, NOOK.door + NOOK.half], NOOK.high, y1, y2 - y1); at(-e, BACK, FRONT, y2, 0, top - y2); } else at(-e, BACK, FRONT, y1, 0, top - y1); if (n > 2) { at(e, BACK, FRONT, y1, 0, y2 - y1); door(e, SIDE.z, SIDE.high, y2, top - y2); } else at(e, BACK, FRONT, y1, 0, top - y1);
     // 小院：木盘的边、抽屉柜、抽屉、画册坡道、书台
     const [a, b, c, d] = YARD, [d0, d1] = DRAWER.x, dz = DRAWER.z[1], [q0, q1, qh] = DRAWER.notch; P([a - 0.1, 0, d + 0.08], [b + 0.1, 0, d + 0.08], -0.3, 0.8, 0.14); at(a - 0.08, c, d, 0, -0.3, 0.8, 0.14); at(b + 0.08, c, d, 0, -0.3, 0.8, 0.14);
     P([-OUT, 0, FRONT], [d0, 0, FRONT], 0, y1 - 0.2, 0.2); P([d1, 0, FRONT], [OUT, 0, FRONT], 0, y1 - 0.2, 0.2); for (const x of [d0 + 0.05, d1 - 0.05]) at(x, FRONT, dz, 0, 0, DRAWER.brim, 0.12); P([d0, 0, dz], [q0, 0, dz], 0, DRAWER.brim + 0.08, 0.15); P([q1, 0, dz], [d1, 0, dz], 0, DRAWER.brim + 0.08, 0.15); P([q0, 0, dz], [q1, 0, dz], 0, qh, 0.15);

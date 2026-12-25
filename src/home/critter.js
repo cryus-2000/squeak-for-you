@@ -1,5 +1,6 @@
 // 一只住在窝里的鼠：身子怎么走、怎么转、怎么贴着别人。想做什么在 acts.js，和同伴的事在 social.js，打着玩在 play.js。
 // 行为全部写成生成器，一步一步往下演。
+import { wingActs } from './wing-acts.js';
 import { Vector3 } from 'three';
 import { PETS } from '../pets.js';
 import { Rig } from './rig.js';
@@ -15,6 +16,7 @@ import { romp } from './play.js';
 import { newcomer } from './parcel.js';
 import { hoarder } from './hoard.js';
 import { leaning } from './lean.js';
+import { hosting } from './visitor.js';
 import { poser } from './camera.js';
 import { handled } from './carry.js';
 import { idleActs } from './idle.js';
@@ -27,6 +29,7 @@ import { mounting } from './mount.js';
 import { natured } from './nature.js';
 import { driver } from './driver.js';
 import { pawing } from './paws.js';
+import { overing } from './over.js';
 import { natureOf } from '../sim/nature.js';
 import { JOY, fade, lift, unpack } from '../sim/feel.js';
 
@@ -76,19 +79,19 @@ export class Critter {
   say(kind, gain) { this.home.sound?.(kind, this.index, gain); }
   tell(kind, data) { this.home.emit(kind, { pet: this.index, ...data }); }
 
-  put(x, z, h, lv = this.lv) { this.lv = min(lv, this.home.lvs - 1); this.link = this.wake = this.bound = null; this.low = false; this.graze = this.over = this.lean = this.gaze = this.earsTo = this.sitting = null; this.c.set(x, this.y0, z); this.h = h; this.bend = this.bendTo = this.pitch = 0; this.mode = 'still'; this.speed = 0; this.first = true; this.off.x = this.off.z = 0; for (const b of this.balls) { const o = (b.at - this.mid) * this.k; b.x = x + sin(h) * o; b.z = z + cos(h) * o; } /* 身子还没画出来，别人找空地时就得知道它在这儿 */ }
+  put(x, z, h, lv = this.lv) { this.lv = this.home.plan.home(lv, this.home.lvs); this.link = this.wake = this.bound = null; this.low = false; this.graze = this.over = this.lean = this.gaze = this.earsTo = this.sitting = null; this.c.set(x, this.y0, z); this.h = h; this.bend = this.bendTo = this.pitch = 0; this.mode = 'still'; this.speed = 0; this.first = true; this.off.x = this.off.z = 0; for (const b of this.balls) { const o = (b.at - this.mid) * this.k; b.x = x + sin(h) * o; b.z = z + cos(h) * o; } /* 身子还没画出来，别人找空地时就得知道它在这儿 */ }
   // 换事情做之前把手脚收好
   tidy() {
     this.acting = false; // 招牌动作演到要紧的那一下之前，别人先不来找它
     if ((this.reachOut || this.backing) && this.slot?.s.reach) this.graze = { f: this.slot.f, max: 9 }; // 脑袋还在碗上就被叫走，慢慢让开
-    const a = this.action; a.mouth = a.paw = a.hind = a.earTo = a.belt = a.surface = null; a.steep = 0; a.sniff = undefined; a.fold = a.kick = a.air = 0; a.boggle = false; this.jam = 0; this.backing = this.planted = false; this.dodge = null; this.giving = this.heading = this.claim = null; this.yielding = this.trekking = false; this.gave = 0; this.seeking = null; this.unbend = 0;
+    const a = this.action; a.perch = a.mouth = a.paw = a.hind = a.earTo = a.belt = a.surface = null; a.steep = 0; a.sniff = undefined; a.fold = a.kick = a.air = 0; a.boggle = false; this.jam = 0; this.perch = null; this.backing = this.planted = false; this.dodge = null; this.giving = this.heading = this.claim = null; this.yielding = this.trekking = false; this.gave = 0; this.seeking = null; this.unbend = 0;
     this.shutTo = undefined; this.lookAt = null; this.bendTo = 0; this.rollTo = 0; this.pitchTo = 0; this.rig.bob = 0; this.rig.tilt = 0; this.rig.load = 0; this.reachOut = this.leanOn = false; this.pillow = this.pal = this.nestle = null; this.speed = 0; this.duet = null; this.buddy = null; this.guest = null;
     if (this.rig.roll > PI) this.rig.roll -= PI * 2; if (this.rig.roll < -PI) this.rig.roll += PI * 2;
     if (this.prop) { const t = this.prop.userData.treat; if (t && !this.inside) { const m = this.rig.mouthPoint(); this.home.lay(t, m.x, m.z, m.y, this.lv); } else if (this.prop.userData.paper) this.dropStrip(); this.drop(); }
   }
 
   // 身子在地上的投影：五个圆，跟着真实的骨头走
-  circles() { return this.balls; }
+  circles() { return this.settleAt ? [...this.balls, this.settleAt] : this.balls; } // settleAt：正从围栏上翻进来，落脚的那块先占着，见 over.js
   trace() { for (const b of this.balls) { skin(this.rig, 0, this.pet.body.spineY, b.at, V); b.x = V.x; b.z = V.z; const g = this.lean; if (g) { const o = min(0, -0.02 - (g.W.stop || 0) - b.r - this.aheadOf(g.W, V)); b.x += g.n.x * o; b.z += g.n.z * o; } } } // 探到栏杆外面的脑袋不算撞着护栏
 
   // —— 每帧 ——
@@ -149,7 +152,7 @@ export class Critter {
     const h = atan2(g[3].x - g[1].x, g[3].z - g[1].z);
     if (this.first) { was.x = g[2].x; was.z = g[2].z; was.h = h; }
     // 脚步按身子真正挪动的快慢来迈，推着走、转身也一样
-    const go = this.riding && this.outing?.up > 0.5 ? 0 : this.mode === 'wheel' || this.hoop?.on ? this.speed : min(6 * k, hypot(g[2].x - was.x, g[2].z - was.z) / dt), turn = this.riding ? 0 : clamp(wrap(h - was.h) / dt, -9, 9);
+    const go = this.scaling || this.riding && this.outing?.up > 0.5 ? 0 : this.mode === 'wheel' || this.hoop?.on ? this.speed : min(6 * k, hypot(g[2].x - was.x, g[2].z - was.z) / dt), turn = this.riding || this.scaling ? 0 : clamp(wrap(h - was.h) / dt, -9, 9);
     was.x = g[2].x; was.z = g[2].z; was.h = h;
     this.pace += (go - this.pace) * min(1, dt * 12);
     rig.turn += (turn - rig.turn) * min(1, dt * 10);
@@ -158,7 +161,7 @@ export class Critter {
     rig.swing = 0.42 + 0.13 * fast; rig.rate = step / cycle; rig.gait += dt * rig.rate; rig.pace = this.pace;
     rig.run += (min(1, step / (1.5 * k)) - rig.run) * min(1, dt * 10);
     const push = rig.load ? -0.04 : clamp((go - this.pace) / k * 0.05, -0.05, 0.05); rig.shift += (push - rig.shift) * min(1, dt * 10);
-    this.look(dt); this.action.foothold = foothold(this); if (!this.hoop) this.action.place = stepping(this);
+    this.look(dt); this.action.foothold = foothold(this); if (!this.hoop && !this.scaling && !this.outing?.treads) this.action.place = stepping(this);
     rig.update(dt, this.shown, this.action); this.tongue();
     this.trace(); this.first = false;
   }
@@ -546,12 +549,12 @@ export class Critter {
   *offBowl() { if (!this.graze || this.graze.f !== this.slot?.f || !this.slot.s.rim) return; const { x, y, z } = this.rig.mouthPoint(); this.graze = null; this.action.mouth = { x, y, z }; this.reachOut = true; yield* this.sitBack(); }
   // 家具被搬走了：抱到空地上
   evict(lv = this.lv) {
-    this.home.evicted = (this.home.evicted || 0) + 1; this.lv = min(lv, this.home.lvs - 1);
+    this.home.evicted = (this.home.evicted || 0) + 1; this.lv = this.home.plan.home(lv, this.home.lvs);
     this.unfond(); this.busy = false; this.script.return(); this.release(); this.inside = null; this.shed = null; this.action.surface = this.action.belt = null; this.mode = 'still'; this.wheeling = this.cup = null; this.tidy(); this.queue = null; this.rig.roll = 0; this.action.air = 0;
     const q = this.home.freeSpot(this, 0.75) || this.home.freeSpot(this, 0.5) || this.home.middle(this.lv);
     this.put(q.x, q.z, random() * 6); this.rig.tailReady = false; this.rig.feet.forEach((f) => (f.ready = false)); this.pose(1 / 60); this.script = this.setDown();
   }
 }
-Object.assign(Critter.prototype, acts, social, romp, newcomer, hoarder, leaning, poser, idleActs, daily, player, spots, natured, mounting, driver, pawing); Object.defineProperties(Critter.prototype, Object.getOwnPropertyDescriptors(walker));
+Object.assign(Critter.prototype, acts, social, romp, newcomer, hoarder, leaning, hosting, poser, idleActs, daily, player, spots, natured, mounting, driver, overing, pawing, wingActs); Object.defineProperties(Critter.prototype, Object.getOwnPropertyDescriptors(walker));
 for (const k in climber) Critter.prototype[k] = climber[k];
 Object.defineProperties(Critter.prototype, Object.getOwnPropertyDescriptors(handled));

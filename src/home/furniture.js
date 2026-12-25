@@ -11,6 +11,10 @@ import { buildFeed, buildWater } from './feed.js';
 import { SLEEP_LIDS, SLEEP_LOOKS, SLEEP_NEW } from './pieces-sleep.js';
 import { canvas, cork, gingham, grains, plush, rnd, wood } from './textures.js';
 import { herbs, plot } from './green-props.js';
+import { planter, sunpad } from './wing-props.js';
+import { bedroll, leafpad, lily, posy } from './wing-props-gv.js';
+import { picture, teacup } from './nook-props.js';
+import { acorns, moss } from './grove-props.js';
 import { PLAY, bridgeY } from './pieces-play.js';
 
 const PI = Math.PI;
@@ -275,8 +279,12 @@ const label = () => canvas(310, 150, (g, w, h) => {
   g.fillStyle = '#fbf4e4'; g.fillRect(0, 0, w, h); g.strokeStyle = '#c98a6a'; g.lineWidth = 4; g.strokeRect(8, 8, w - 16, h - 16); g.fillStyle = '#5b3a26'; g.textBaseline = 'middle';
   g.font = '34px "Kaiti SC","STKaiti","KaiTi",serif'; g.fillText('收件人', 24, 48); g.font = '56px "Kaiti SC","STKaiti","KaiTi",serif'; g.fillText('莉莉', 156, 52); g.font = '30px "Kaiti SC","STKaiti","KaiTi",serif'; g.fillText('五只，轻拿轻放', 24, 110);
 });
+// 要搭一个家之前，趁空一件一件先做出来放着（premake），搭的时候直接拿走，不用一口气全做
+const made = new Map(), tagOf = (key, unit, s) => [key, unit, s].join();
+export function premake(key, unit, s = '') { const id = tagOf(key, unit, s); if (!made.has(id)) { const g = makeFurniture(key, unit, s); made.set(id, g); } }
+export function unmade() { for (const g of made.values()) g.traverse((o) => o.geometry?.dispose()); made.clear(); } // 做了没用上的
 export function makeFurniture(key, unit, s = '') { // s：款式键，见 sim/styles.js；空的是第一款
-  materials();
+  materials(); const id = tagOf(key, unit, s), got = made.get(id); if (got) { made.delete(id); return got; }
   const g = new Group();
   const def = { parcel: PARCEL, crate: CRATE }[key] || CATALOG[key] || BUILT[key]; def.build(g, s); fuse(g);
   g.scale.setScalar(unit);
@@ -320,8 +328,8 @@ paperStrip.mats = [0xffffff, 0xfbf8f2, 0xf7f3ec].map((c) => new MeshStandardMate
 // 默认布置，坐标是格子中心，r 是 90° 的倍数
 export const DEFAULTS = {
   rats: [
-    { key: 'house', x: -5.25, z: -2.75, r: 0 }, { key: 'hammock', x: 0, z: -3.25, r: 0 }, { key: 'wheel', x: 4.5, z: -3.5, r: 0 },
-    { key: 'tunnel', x: -1.75, z: 0.75, r: 1 }, { key: 'bowl', x: 3, z: 1.5, r: 0 }, { key: 'bottle', x: 6.75, z: 1.75, r: 3 }, { key: 'bed', x: -5.5, z: 2.75, r: 1 },
+    { key: 'house', x: -5.5, z: -2.75, r: 0 }, { key: 'hammock', x: 0.25, z: -3.25, r: 0 }, { key: 'wheel', x: 5.25, z: -3.5, r: 0 }, { key: 'tunnel', x: -0.5, z: 5.75, r: 1 },
+    { key: 'bowl', x: 2.5, z: 1.75, r: 0 }, { key: 'bottle', x: 6.75, z: 1.25, r: 3 }, { key: 'bed', x: -5.75, z: 5, r: 1 }, { key: 'bottle', x: -6.75, z: 1, r: 1 },
   ],
   // 按金丝熊家的尺寸摆的，侏儒仓鼠家会等比缩小
   hamster: [
@@ -331,7 +339,42 @@ export const DEFAULTS = {
 };
 
 // 房子自带的，不卖、不收、不进存档（见 fixed.js）
+// 平平一块、一边走上来、趴两只的：软垫、大绘本、苔藓都是它
+const flatbed = () => ({ cost: 0, climb: true, size: [4.5, 2], only: 'rats', fixed: true, solids: [[0, 0, PAD.w / 2, PAD.d / 2]], floor: (x, z) => (abs(x) < PAD.w / 2 - 0.02 && abs(z) < PAD.d / 2 - 0.02 ? PAD.h : 0), spots: [-1.08, 1.08].map((o) => ({ act: 'bask', from: [o + 0.45, 1.65], seats: [[o, 0.17, 0, -PI / 2]], ways: [{
+  curl: 0, in: [[0.45, 0, 1.5], [0.45, 0.1, 1.08], [0.44, 0.19, 0.76], [0.32, 0.17, 0.3], [0, 0.17, 0.05], [-0.45, 0.17, 0]].map(([x, y, z]) => [x + o, y, z]),
+  out: [[-0.72, 0.17, 0.1], [-0.82, 0.18, 0.45], [-0.7, 0.19, 0.8], [-0.62, 0.08, 1.12], [-0.6, 0, 1.65]].map(([x, y, z]) => [x + o, y, z]),
+}] })) });
+export const PAD = { w: 4.3, d: 1.86, h: 0.17 }; // 阳光房的软垫
 export const BUILT = {
+  // —— 阳光房自带的两件 ——
+  planter: {
+    name: '花台', cost: 0, size: [3.5, 1], only: 'rats', fixed: true, solids: [[0, -0.1, 1.7, 0.42]],
+    spots: [-1.15, 0, 1.15].map((x) => ({ act: 'smell', pose: 'herb', going: '闻到花香了', doing: '在闻花', from: [x, 1.75], seats: [[x, 0, 0, PI]], reach: [x, 0.76, 0.3], paws: [x, 0.5, 0.12] })),
+    build(g) { planter(g); },
+  },
+  sunpad: {
+    name: '晒太阳的软垫', cost: 0, climb: true, size: [4.5, 2], only: 'rats', fixed: true, solids: [[0, 0, PAD.w / 2, PAD.d / 2]],
+    floor: (x, z) => (abs(x) < PAD.w / 2 - 0.02 && abs(z) < PAD.d / 2 - 0.02 ? PAD.h : 0),
+    spots: [-1.08, 1.08].map((o) => ({ act: 'bask', from: [o + 0.45, 1.65], seats: [[o, 0.17, 0, -PI / 2]], ways: [{
+      curl: 0, in: [[0.45, 0, 1.5], [0.45, 0.1, 1.08], [0.44, 0.19, 0.76], [0.32, 0.17, 0.3], [0, 0.17, 0.05], [-0.45, 0.17, 0]].map(([x, y, z]) => [x + o, y, z]),
+      out: [[-0.72, 0.17, 0.1], [-0.82, 0.18, 0.45], [-0.7, 0.19, 0.8], [-0.62, 0.08, 1.12], [-0.6, 0, 1.65]].map(([x, y, z]) => [x + o, y, z]),
+    }] })),
+    build(g) { sunpad(g); },
+  },
+  // —— 小书架自带的两件 ——  lie：趴在上面时怎么说，见 wing-acts.js
+  picture: { name: '摊开的大绘本', ...flatbed(), lie: { go: '去翻翻大绘本', sun: '趴在书页上晒太阳', night: '趴在书页上看图', rain: '趴在书页上听雨', snow: '趴在书页上看雪', done: '看完这一页，伸个懒腰' }, build(g) { picture(g); } },
+  teacup: {
+    name: '插花的茶杯', cost: 0, size: [1, 1], only: 'rats', fixed: true, solids: [[0, 0, 0.44, 0.44]],
+    spots: [{ act: 'smell', pose: 'herb', going: '闻到小雏菊的香味', doing: '凑到茶杯边闻小雏菊', from: [0, 1.8], seats: [[0, 0, 0, PI]], reach: [0, 0.78, 0.4], paws: [0, 0.52, 0.37] }],
+    build(g) { teacup(g); },
+  },
+  // —— 矮树台自带的两件 ——
+  moss: { name: '苔藓垫', ...flatbed(), lie: { go: '去苔藓上趴会儿', sun: '摊在苔藓上晒太阳', night: '趴在苔藓上看小灯', rain: '趴在苔藓上听雨', snow: '趴在苔藓上看雪', done: '趴够了，伸个懒腰' }, build(g) { moss(g); } },
+  acorns: {
+    name: '藏橡果的树洞', cost: 0, size: [1.5, 0.5], only: 'rats', fixed: true, solids: [[0, -0.1, 0.4, 0.2]],
+    spots: [{ act: 'smell', pose: 'herb', going: '想看看树洞里藏了什么', doing: '站起来闻树洞里的橡果', from: [0, 1.7], seats: [[0, 0, 0, PI]], reach: [0, 0.8, 0.2], paws: [0, 0.54, 0.1] }],
+    build(g) { acorns(g); },
+  },
   // —— 花房自带的两件 ——
   herbs: {
     name: '香草台', cost: 0, size: [4.5, 1.5], only: 'rats', fixed: true, solids: [[0, -0.12, 2.15, 0.5]],
@@ -346,3 +389,10 @@ export const BUILT = {
     build(g) { plot(g); },
   },
 };
+// 小花房、小帐篷自带的：站哪儿、怎么爬和阳光房那两件一样，样子和说法不同
+Object.assign(BUILT, {
+  lily: { ...BUILT.planter, name: '睡莲缸', spots: BUILT.planter.spots.map((s) => ({ ...s, going: '去看睡莲', doing: '在闻睡莲' })), build(g) { lily(g); } },
+  leafpad: { ...BUILT.sunpad, name: '印花软垫', build(g) { leafpad(g); } },
+  posy: { ...BUILT.planter, name: '插野花的木箱', spots: BUILT.planter.spots.map((s) => ({ ...s, going: '闻到野花香了', doing: '在闻野花' })), build(g) { posy(g); } },
+  bedroll: { ...BUILT.sunpad, name: '拼布铺盖', lie: { go: '去铺盖上晒太阳', rest: '去铺盖上趴会儿', sun: '摊在铺盖上晒太阳', night: '趴在铺盖上看星星', rain: '趴在铺盖上听雨', snow: '趴在铺盖上看雪', done: '把铺盖踩踩平，伸个懒腰' }, build(g) { bedroll(g); } },
+});

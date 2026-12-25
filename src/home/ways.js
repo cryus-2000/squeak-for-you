@@ -72,6 +72,7 @@ export const walker = {
   plead(o, S, lane, insist) {
     if (!o.polite || (o.doing === 'aside' && o.lived < 5)) return;
     if (!o.heading && o.bound === null) return o.interrupt(o.stepAside(lane, this), 'aside');
+    if (o.bound !== null && o.bound === this.bound && hypot(o.c.x - S.x, o.c.z - S.z) < hypot(this.c.x - S.x, this.c.z - S.z)) return; // 去同一处、排在我前头的，不催它：它让开了我也过不去，反倒两只都堵在口子上
     if (o.giving || o.yielding || this.giving) return; if (!o.heading) { if (o.gave < 6) o.giving = { who: this, lane }; return; } // 在楼梯口等着的那只：挪一挪再接着等
     const to = o.heading && o.laneTo(o.heading); if (!to?.blockers.some((b) => b.o === this)) { if (insist && o.mode === 'still' && o.gave < 6) o.giving = { who: this, lane }; return; } // 同一个方向的，等它走远
     const mine = this.bound !== null ? this.setOut : 1e9, his = o.bound !== null ? o.setOut : 1e9, me = his < mine; let [a, b, L] = me ? [this, o, to.lane] : [o, this, lane]; if (!a.refuge(L, b) && (me ? o.refuge(lane, this) : this.refuge(to.lane, o))) [a, b, L] = me ? [o, this, lane] : [this, o, to.lane]; a.giving = { who: b, lane: L };
@@ -103,21 +104,21 @@ export const walker = {
     const { home } = this; for (let n = 0; n < 3 && home.lvs > 1 && !this.inside && home.bars(this); n++) { const p = home.freeSpot(this, 0.62); if (p) yield* this.goTo(p.x, p.z, { speed: 1.4, tries: 3 }); else yield* this.wait(0.5); }
     return home.lvs < 2 || !!this.inside || !home.bars(this);
   },
-  refuge(lane, who, by = this.c) {
-    const { home, nav, lv, r } = this, L = [], [a, b, c, d] = home.span(lv), near = home.pets.filter((o) => o !== this && o.stands(lv)), gap = r + who.r + 0.12, clear = (x, z) => lane.every((p) => hypot(p.x - x, p.z - z) > gap), off = (x, z) => { const h = atan2(x - this.c.x, z - this.c.z), l = min(0.55 * this.k, hypot(x - this.c.x, z - this.c.z)); return clear(x, z) && clear(x - sin(h) * l, z - cos(h) * l); }, spine = home.spine(lv);
+  refuge(lane, who, by = this.c, loose = false) { // loose：讲究的地方一处都没有，窄一点、在口子边上也行，先错开再说
+    const { home, nav, lv, r } = this, L = [], [a, b, c, d] = home.span(lv), near = home.pets.filter((o) => o !== this && o.stands(lv)), gap = r + who.r + (loose ? 0 : 0.12), clear = (x, z) => lane.every((p) => hypot(p.x - x, p.z - z) > gap), off = (x, z) => { const h = atan2(x - this.c.x, z - this.c.z), l = min(0.55 * this.k, hypot(x - this.c.x, z - this.c.z)); return clear(x, z) && clear(x - sin(h) * l, z - cos(h) * l); }, spine = home.spine(lv);
     for (let i = 0; i < 90 && L.length < 14; i++) {
       const s = random() * PI * 2, l = range(0.4, 4), far = i > 50, x = far ? range(a + 0.6, b - 0.6) : by.x + sin(s) * l, z = far ? range(c + 0.6, d - 0.6) : by.z + cos(s) * l;
-      if (nav.clearance(x, z) < r + 0.08 || !off(x, z) || home.inKeep(lv, x, z, 0.5 * this.k) || !home.clearOf(this, x, z) || home.throat(lv, x, z)) continue; L.push([hypot(x - this.c.x, z - this.c.z) + (by === this.c ? 0 : 0.7 * hypot(x - by.x, z - by.z)) + 0.4 * abs(wrap(atan2(x - this.c.x, z - this.c.z) - this.h)) - 0.8 * min(1, nav.clearance(x, z) - r) + (spine.some((p) => hypot(p.x - x, p.z - z) < 0.9) ? 1.5 : 0), x, z]);
+      if (nav.clearance(x, z) < r + (loose ? 0.03 : 0.08) || !off(x, z) || !home.clearOf(this, x, z) || (!loose && (home.inKeep(lv, x, z, 0.5 * this.k) || home.throat(lv, x, z)))) continue; L.push([hypot(x - this.c.x, z - this.c.z) + (by === this.c ? 0 : 0.7 * hypot(x - by.x, z - by.z)) + 0.4 * abs(wrap(atan2(x - this.c.x, z - this.c.z) - this.h)) - 0.8 * min(1, nav.clearance(x, z) - r) + (spine.some((p) => hypot(p.x - x, p.z - z) < 0.9) ? 1.5 : 0), x, z]);
     }
     L.sort((p, q) => p[0] - q[0]); const body = discs([who, ...near.filter((o) => o.mode === 'still' && o !== who)]); for (const [, x, z] of L.filter((q, i) => i < 2 || i % 7 === 6).slice(0, 4)) if (nav.path(this.c, { x, z }, r + 0.06, body)) return { x, z }; return null;
   },
   // 让一让：走到边上，转过来看着它过去，它过去了再接着做自己的事
   *stepAside(lane, who, until) {
-    const { home } = this; let q = this.refuge(lane, who); this.status = `给${who.pet.name}让路`; for (let n = 0; !q && n < 4; n++) { // 往哪边都躲不开：请它先往后退一退，我才出得去
-      if (n < 2 && who.polite && (who.heading || who.bound !== null) && !who.giving && !who.yielding && who.gave < 5) who.giving = { who: this, lane }; this.lookAt = who.rig.joint[4]; yield* this.wait(1.3); this.lookAt = null; q = this.refuge(lane, who);
+    const { home } = this, passed = () => who.lv !== this.lv || who.link || who.bound === null || who.gone; let q = this.refuge(lane, who); this.status = `给${who.pet.name}让路`; for (let n = 0; !q && n < 4; n++) { if (n && passed()) return true; // 往哪边都躲不开：请它先往后退一退，我才出得去
+      if (n < 2 && who.polite && (who.heading || who.bound !== null) && !who.giving && !who.yielding && who.gave < 5) who.giving = { who: this, lane }; this.lookAt = who.rig.joint[4]; yield* this.wait(1.3); this.lookAt = null; q = this.refuge(lane, who) || (n ? this.refuge(lane, who, this.c, true) : null);
     }
     if (!q) return false;
-    yield* this.goTo(q.x, q.z, { speed: 1.6, tries: 3 }); const d = () => hypot(who.c.x - this.c.x, who.c.z - this.c.z), passed = () => who.lv !== this.lv || who.link || who.bound === null || who.gone; if (passed()) return true;
+    yield* this.goTo(q.x, q.z, { speed: 1.6, tries: 3 }); const d = () => hypot(who.c.x - this.c.x, who.c.z - this.c.z); if (passed()) return true;
     this.lookAt = this.earsTo = who.rig.joint[4]; this.rig.setPose('sniff', 5); let best = d(); try { for (let t = 0; t < 7 && !passed() && !until?.(); t += yield) { best = min(best, d()); if (best < 2.4 && d() > best + 0.9) break; } } finally { this.lookAt = this.earsTo = null; } return true;
   },
 };

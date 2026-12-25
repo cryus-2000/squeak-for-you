@@ -15,7 +15,7 @@ const tests = {
     const M = await X; for (const type of ['van', 'flat', 'green']) { const w = home(M, { type, folk: [0, 5] }), { S, H } = w, was = S.at, roomy = S.roomy; S.roomy = (i) => i !== was && roomy.call(S, i); S.key = ''; w.run(1); assert.notEqual(S.at, was, type); assert(S.at === null || !H.car.keep(S.lens.x, S.lens.z, 0.3), type + ' 相机伸进车道'); H.car.map(); assert(M.path.safe(H.car.pos, H.car.free), type + ' 车开不出去'); }
   },
   async '车道上忽然多了东西，一步也开不出去：不在车上干站着，几秒就下来吃零食回窝'() {
-    const M = await X, w = home(M, { folk: [0, 5] }), { H } = w, c = H.car; calm(w); w.run(20, () => c.can(H.pets[0], true)); const p = c.call(H.pets[0]); assert(p); assert(w.run(60, () => p.outing?.on)); c.free = () => 0; assert(w.run(8, () => !p.outing?.on), '还在车上'); assert(w.run(40, () => !p.outing), '没回窝'); assert(w.ev.some(([k]) => k === 'drive'));
+    const M = await X; for (const seed of [1, 2, 3, 4, 5, 6]) { const w = home(M, { folk: [0, 5], seed }), { H } = w, c = H.car; calm(w); /* 刚好在睡、在爬楼梯的，等它有空再叫 */ assert(w.run(90, () => c.can(H.pets[0], true)), seed + ' 一直没空'); calm(w); const p = c.call(H.pets[0]); assert(p); assert(w.run(60, () => p.outing?.on)); c.free = () => 0; assert(w.run(8, () => !p.outing?.on), '还在车上'); assert(w.run(40, () => !p.outing), '没回窝'); assert(w.ev.some(([k]) => k === 'drive')); }
   },
   async '正拍着照、或者刚往相机那儿走，被叫去开车：放下就来，相机让出来；开着车不会去拍，也不走神'() {
     const M = await X; for (const late of [true, false]) {
@@ -33,15 +33,20 @@ const tests = {
     }
   },
   async '一只开着车，另一只拍照：都做完，拍照的时候不打喷嚏、不歪头、不跟着站'() {
-    const M = await X, w = home(M), { H, S } = w; calm(w); const p = H.pets[0]; awake(w, p); w.run(20, () => H.car.can(p, true)); const d = H.car.call(p); assert(d); assert(w.run(60, () => d.outing?.on)); let q, posed = 0; for (let n = 0; n < 3 && !posed; n++) { /* 路上挤没走到的，再请一次；走到了就得一回做完 */ calm(w); S.next = 0; q = null; w.run(60, () => (q = H.pets.find((o) => o !== d && o.free && !o.asleep && S.open(o)))); assert(q, '没有空着的'); q.interrupt(q.selfie('good'), 'selfie');
+    const M = await X, w = home(M), { H, S } = w; calm(w); const p = H.pets[0]; awake(w, p); w.run(20, () => H.car.can(p, true)); let d = H.car.call(p); assert(d); assert(w.run(60, () => (d = H.car.rider)?.outing?.on)); /* 叫到楼上的，半路可以换成近的那只来 */ let q, posed = 0; for (let n = 0; n < 3 && !posed; n++) { /* 路上挤没走到的，再请一次；走到了就得一回做完 */ calm(w); S.next = 0; q = null; w.run(60, () => (q = H.pets.find((o) => o !== d && o.free && !o.asleep && S.open(o)))); assert(q, '没有空着的'); q.interrupt(q.selfie('good'), 'selfie');
       w.run(25, () => { if (S.by === q && q.lean) { posed++; assert.equal(q.doing, 'selfie'); assert(!q.free); assert(!(q.action.lick > 0) && !q.rolling); } return w.shots.length && !q.lean; }); }
-    assert(posed > 60); assert.equal(w.shots.length, 1); w.run(0.3); assert(w.ev.some(([k]) => k === 'selfie')); assert(w.run(150, () => w.ev.some(([k]) => k === 'drive'))); assert(w.run(20, () => !d.outing));
+    assert(posed > 60); assert.equal(w.shots.length, 1); w.run(25, () => w.ev.some(([k]) => k === 'selfie')); /* 拍完还要看一眼、爬下来才算完 */ assert(w.ev.some(([k]) => k === 'selfie')); assert(w.run(150, () => w.ev.some(([k]) => k === 'drive'))); assert(w.run(32, () => !d.outing)) /* 落脚的地方正好有谁趴着，要在外头等它让开，最多九秒 */;
   },
   async '刚闹完一场歇一歇：大家不马上又打起来；跟前没有空着的同伴就想不到打闹'() {
     const M = await X, w = home(M), { H } = w; calm(w); H.romped = H.time; const cool = H.rowdy(); H.romped = H.time - 60; const busy = H.pets.some((p) => p.duet?.kind === 'play' || p.duet?.kind === 'chase'); assert(cool < 0.5); if (!busy) assert(H.rowdy() > 1);
   },
   async '会动的都标了：小车、按钮、机身的影子不烤进底图'() {
     const M = await X, w = home(M); for (const root of [w.H.car.root, w.S.btn, w.S.head]) { let n = 0; root.traverse((o) => { if (o.isMesh && o.castShadow) { n++; assert.equal(o.moves, true); } }); assert(n > 0); }
+  },
+  async '停着的小车合成几件画：大小、位置、三角形一样多，件数少；一开走就换回分开的，开的时候轮子真的在转'() {
+    const M = await X, w = home(M, { folk: [0, 5] }), { H } = w, c = H.car, sum = () => { let n = 0, tri = 0; const b = [9, 9, 9, -9, -9, -9]; H.scene.updateMatrixWorld(true); const walk = (o) => { if (!o.visible) return; if (o.isMesh) { n++; const g = o.geometry, P = g.attributes.position, v = P.array; tri += (g.index ? g.index.count : P.count) / 3; const e = o.matrixWorld.elements; for (let i = 0; i < P.count; i++) for (let k = 0; k < 3; k++) { const q = v[i * 3] * e[k] + v[i * 3 + 1] * e[k + 4] + v[i * 3 + 2] * e[k + 8] + e[k + 12]; b[k] = min(b[k], q); b[k + 3] = Math.max(b[k + 3], q); } } o.children.forEach(walk); }; walk(c.root); return { n, tri, b }; };
+    w.run(3); assert(c.packed, '停着没合起来'); const A = sum(); c.unpack(); const B = sum(); assert(A.n < B.n, A.n + ' / ' + B.n); assert.equal(A.tri, B.tri); A.b.forEach((q, i) => assert(Math.abs(q - B.b[i]) < 1e-4, i + ' ' + q + ' ' + B.b[i]));
+    calm(w); assert(w.run(90, () => c.can(H.pets[0], true))); const p = c.call(H.pets[0]); assert(p); let turned = 0, last = c.wheels[0].m.rotation.x; w.run(120, () => { const q = c.wheels[0].m.rotation.x; if (q !== last) { turned++; assert(!c.packed, '轮子在转还合着'); assert(c.wheels[0].hub.visible); } last = q; return turned > 60; }); assert(turned > 60, '没开起来');
   },
   async '拍照也让心情好一点，到不了满'() { const F = await require('esbuild').build({ entryPoints: [require('path').join(__dirname, '../src/sim/feel.js')], bundle: true, format: 'cjs', write: false }), m = { exports: {} }; new Function('module', 'exports', F.outputFiles[0].text)(m, m.exports); const { gladder, JOY } = m.exports; for (const k of ['selfie', 'drive']) { assert(gladder(0.4, k) > 0.4); assert(gladder(JOY.alone, k) <= JOY.alone); assert(min(1, gladder(0.9, k)) === 0.9); } },
 };

@@ -71,12 +71,12 @@ export class Keeps {
   hang() {
     const h = this.home, u = h.unit, n = h.lvs, TALL = { wheel: 3.7, shelf: 2.8, house: 1.95, hammock: 1.8, millet: 2.1 }, tall = (lv, y) => h.items.filter((f) => (f.lv || 0) === lv && (TALL[f.key] || 0) * u > y).map((f) => [f, h.footprint(f)]);
     const range = (a, b, want) => { const L = []; for (let v = a; v <= b + 1e-6; v += 0.25) L.push(v); return L.sort((p, q) => abs(p - want) - abs(q - want)); }; let p = null;
-    if (h.type !== 'wood') { const q = h.anchor('wall'); if (q) p = [q.x, q.y, q.z, q.a, q.k, max(0, h.plan.LV.findLastIndex((l) => l.y <= q.y + 0.6))]; } // 新房子挂哪儿看 anchors，没有墙的就不挂
+    if (h.type !== 'wood') { const q = h.anchor('wall'); if (q) p = [q.x, q.y, q.z, q.a, q.k, max(0, h.plan.LV.slice(0, h.plan.base).findLastIndex((l) => l.y <= q.y + 0.6))]; } // 新房子挂哪儿看 anchors，没有墙的就不挂
     else if (n < 2) {
       const [w, d] = h.size, y = h.data.solo ? 1.4 : 1.8, L = tall(0, y);
       for (const s of h.data.solo ? [0.98, 0.82, 0.68] : [1.3, 1]) { // 大的放不下就挂小一号的
-        const half = (s * (W + 0.12)) / 2, z = range(half - d / 2 + 0.15, d / 2 - half - 0.15, 0.13 * d).find((q) => L.every(([f, a]) => f.x - a.w > 0.75 * u - w / 2 || f.z + a.d < q - half || f.z - a.d > q + half)); if (z !== undefined) { p = [-w / 2, y, z, PI / 2, s, 0]; break; }
-        const x = range(half + 0.2 - w / 2, w / 2 - half - 0.2, 0).find((q) => L.every(([f, a]) => f.z - a.d > 0.75 * u - d / 2 || f.x + a.w < q - half || f.x - a.w > q + half)); if (x !== undefined) { p = [x, y, 0.05 - d / 2, 0, s, 0]; break; }
+        const half = (s * (W + 0.12)) / 2, z = range(half - d / 2 + 0.15 + h.mid, d / 2 - half - 0.15 + h.mid, 0.13 * d + h.mid).find((q) => L.every(([f, a]) => f.x - a.w > 0.75 * u - w / 2 || f.z + a.d < q - half || f.z - a.d > q + half)); if (z !== undefined) { p = [-w / 2, y, z, PI / 2, s, 0]; break; }
+        const x = range(half + 0.2 - w / 2, w / 2 - half - 0.2, 0).find((q) => L.every(([f, a]) => f.z - a.d > 0.75 * u - d / 2 + h.mid || f.x + a.w < q - half || f.x - a.w > q + half)); if (x !== undefined) { p = [x, y, 0.05 - d / 2 + h.mid, 0, s, 0]; break; }
       }
     } else if (n > 2) p = [-7.36, LV[1].y + 1.56, BACK, 0, 1, 1, 1]; // 二楼坡道上头、窗台底下，那一块本来就不许摆东西
     else { const L = tall(1, 1.1); for (const s of [1.15, 0.94]) { const e = 2.18 * s, x = range(e - 7.4, 1.9 - e, -4.2).find((q) => L.every(([f, a]) => f.z - a.d > BACK + 0.8 * s || f.x + a.w < q - e || f.x - a.w > q + e)); if (x !== undefined) { p = [x, LV[1].y + (s > 1 ? 1.2 : 1.31), BACK, 0, s, 1]; break; } } } // 大的放得下就挂大的

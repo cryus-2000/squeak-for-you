@@ -89,18 +89,18 @@ export class Desk {
   // 桌上已经有的：[x, z, 多大一圈]
   // bare：只要桌上本来就散着的，不算小木车的跑道
   taken(bare) {
-    const H = this.home, L = H.flat ? [] : [...deskOf(H.type).busy];
-    if (H.room.looks.now.table !== 'oak') for (const [x, z] of scatter(H.flat, ...H.size, outward(H.plan).shift).filter(laneFree(H.type, H.flat, H.data.solo))) L.push([x, z, 0.3]); if (!bare) L.push(...(H.car?.lanes || [])); return L;
+    const H = this.home, L = H.flat ? [] : [...deskOf(H.type, H.annex).busy];
+    if (H.room.looks.now.table !== 'oak') for (const [x, z] of scatter(H.flat, ...H.size, outward(H.plan).shift, H.mid, H.annex && H.plan.LV[H.plan.wing].rect).filter(laneFree(H.type, H.flat, H.data.solo))) L.push([x, z, 0.3]); if (!bare) L.push(...(H.car?.lanes || [])); return L;
   }
   // b：底下那两行占了多高
   plan(b) {
     const H = this.home, w = innerWidth, h = innerHeight, tall = w / h < 0.85, low = h < 500, tower = !H.flat, [W, D] = H.size, out = []; if (!tower && tall) return out; // 竖屏的单层小窝没有空桌面
-    const u = H.data.solo ? (H.unit < 0.8 ? 0.72 : 0.84) : 1, P = { ...(H.pad || { t: h * 0.04, r: w * 0.04, l: w * 0.04 }), b: b + (H.car?.lift || 0) * h }, eye = lensOf(H, tower ? houseView(H.plan, H.lvs, null, null, w, h) : { az: 0.42, el: 0.72, zoom: 1, x: 0, z: 0 }, P), busy = this.taken(), has = H.getDesk();
+    const u = H.data.solo ? (H.unit < 0.8 ? 0.72 : 0.84) : 1, P = { ...(H.pad || { t: h * 0.04, r: w * 0.04, l: w * 0.04 }), b: b + (H.car?.lift || 0) * h }, eye = lensOf(H, tower ? houseView(H.plan, H.lvs, null, null, w, h) : { az: 0.42, el: 0.72, zoom: 1, x: 0, z: H.mid }, P), busy = this.taken(), has = H.getDesk();
     for (const k of ORDER) {
-      if (k === 'gifts' && !has.gifts) continue; const list = tower ? deskOf(H.type)[tall ? 'tall' : low ? 'low' : 'wide'][k] : FLAT[k].map(([x, z, r, s]) => [-W / 2 + x * u, D / 2 + z * u, r, s * u]);
+      if (k === 'gifts' && !has.gifts) continue; const list = tower ? deskOf(H.type, H.annex)[tall ? 'tall' : low ? 'low' : 'wide'][k] : FLAT[k].map(([x, z, r, s]) => [-W / 2 + x * u, H.mid + D / 2 + z * u, r, s * u]);
       for (const [x, z, r, s] of list) {
         const q = { key: k, x, z, r, s, size: BODY[k] };
-        if (!tower && z - BODY[k][2] * s * 1.05 < D / 2 + 0.2) continue;
+        if (!tower && z - BODY[k][2] * s * 1.05 < H.mid + D / 2 + 0.2) continue;
         if (this.ring(q).some((p) => H.pantry?.near(...p, 0.08)) || busy.some(([a, c, e]) => this.over(q, a, c, e)) || out.some((o) => this.ring(q).some((p) => this.over(o, ...p, 0.14)) || this.ring(o).some((p) => this.over(q, ...p, 0.14)))) continue;
         const e = this.box(q, eye); if (e[0] < 4 || e[2] > w - 4 || e[3] > h - b + 2) continue; // 出了画面、被底下那两行盖住的不要
         out.push(q); break;
@@ -137,12 +137,14 @@ export class Desk {
       this.wait = 0.4; const has = H.getDesk(), key = [size, this.low, H.type, H.lvs, H.room.looks.now.table, H.pantry?.key, H.car?.key, H.car?.lift, has.gifts].join();
       const box = H.box?.out ? H.box : null, sign = H.sign; // 门口的小纸箱搁在外面了：给它让地方
       if (key !== this.key) { this.key = key; this.want = this.plan(this.low); }
-      const list = this.want.filter((q) => (!box || !this.over(q, box.x, box.z, 1.2 * H.unit)) && (!sign || !this.over(q, sign[0], sign[1], 0.9 * sign[2]))), id = list.map((q) => [q.key, q.x, q.z, q.key === 'diary' && has.unread].join()).join('|');
+      const list = this.want.filter((q) => (!box || !this.over(q, box.x, box.z, 1.2 * H.unit) && !(box.mouth && this.over(q, box.mouth.x, box.mouth.z, 0.95 * H.unit))) && (!sign || !this.over(q, sign[0], sign[1], 0.9 * sign[2]))), id = list.map((q) => [q.key, q.x, q.z, q.key === 'diary' && has.unread].join()).join('|');
       if (id !== this.id) {
         const moved = this.id !== undefined && this.items.some((q) => !list.some((o) => o.key === q.key && o.x === q.x && o.z === q.z)); // 挪地方：先收起来再摆
         if (moved && !still && this.root.visible && this.show > 0) { this.leave = true; this.wait = 0; } else { this.leave = false; const was = this.items; this.id = id; this.y = -0.5 + (H.room.looks.now.table === 'oak' ? 0 : 0.03); this.lay(list.map((q) => ({ ...q, unread: q.key === 'diary' && has.unread, pop: still || !was.length || was.some((o) => o.key === q.key && this.show) ? 1 : 0 }))); H.renderer.shadowMap.needsUpdate = true; }
       }
     }
+    // 过场里侧屋就搭在它们脚下：先收起来，演完了再摆到新地方
+    if (H.filming && H.annex && !this.leave) { const [x0, x1, z0, z1] = H.plan.LV[H.plan.wing].rect; if (this.items.some((q) => this.ring(q).some(([x, z]) => x > x0 - 0.4 && x < x1 + 0.4 && z > z0 - 0.4 && z < z1 + 0.7))) this.leave = true; }
     const here = !away && !this.leave && this.items.length > 0, was = this.show; this.show = still ? +here : min(1, max(0, was + (here ? dt : -dt) / 0.28)); this.root.visible = this.show > 0.01;
     if (this.show !== was) { const s = max(1e-3, this.show); this.root.scale.y = s; this.root.position.y = -0.5 * (1 - s); } // 从桌面上长出来
     for (const q of this.items) if (q.pop < 1) { q.pop = min(1, q.pop + dt / 0.4); this.grow(q); }

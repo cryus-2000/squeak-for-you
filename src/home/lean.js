@@ -1,6 +1,6 @@
 // 扒上去：先四只脚走到跟前，鼻子凑上去闻，再一只爪、另一只爪地攀，后脚往前倒两步踩稳了把身子撑起来，脑袋最后才探过去。
 // 下来照着倒回去。楼上的栏杆、一楼前面的围板都用这一套。
-// 面前那道边：W = { x, z 里侧面上的一点, h 面朝它的方向, top 横木上沿的高度, thick 横木多厚, glass 透明板比横木缩进去多少, wall 横木底下的墙比横木往里鼓出来多少 }
+// 面前那道边：W = { x, z 里侧面上的一点, h 面朝它的方向, top 横木上沿的高度, thick 横木多厚, glass 透明板比横木缩进去多少, wall 横木底下的墙比横木往里鼓出来多少, step 脚底下垫着的小木块 }
 import { sectionAt } from './species.js';
 import { skin } from './body.js';
 import { Vector3 } from 'three';
@@ -31,12 +31,12 @@ export const leaning = {
   railWall(x) { return { x, z: this.home.span(0)[3], h: 0, top: 1.135, thick: 0.16, glass: 0.055, ...this.home.plan.front }; }, // 楼上的见 decks.js 的 railSpot。plan.front：这家第 0 块前面那道板不一样高
   // 一楼的围板。side：右边那面，不说就是前面那面
   board(side) { return side ? { x: this.home.span(0)[1], z: this.c.z, h: PI / 2, top: 1.135, thick: 0.16, glass: 0.055 } : this.railWall(this.c.x); },
-  // 围板跟前空着的一处，挑近的。同一面上两只之间留出身位
-  boardSpot(side) {
+  // 围板跟前空着的一处，挑近的；near：挑离前沿上这一点近的。同一面上两只之间留出身位
+  boardSpot(side, near) {
     const { home, nav, k } = this, [a, b, c, d] = home.span(0), [t0, t1, e] = side ? [c, d, b] : [a, b, d], n = Math.floor((t1 - t0 - 1.3) / 1.2) + 1, L = ((home.boards ||= [])[side ? 1 : 0] ||= { f: { key: 'rail', lv: 0, x: side ? e : 0, z: side ? 0 : e, a: 0 }, s: { act: 'peek', reach: [0, 1.1, 0], seats: Array.from({ length: n }, (_, i) => [t0 + 0.65 + ((t1 - t0 - 1.3) * i) / (n - 1), 0, e, 0]), taken: Array(n).fill(null) } }), at = e - this.nose - 0.06; let best = null, bd = 1e9;
     L.s.seats.forEach(([q], i) => {
       const T = L.s.taken; if (T[i] || T[i - 1]?.k + k > 1.7 || T[i + 1]?.k + k > 1.7) return; const [x, z] = side ? [at, q] : [q, at], [bx, bz] = side ? [0.5, 0] : [0, 0.5];
-      if (nav.clearance(x, z) < this.r + 0.06 || nav.clearance(x - bx, z - bz) < this.r || home.inKeep(0, x, z, 0.3) || !home.clearOf(this, x, z)) return; const l = hypot(x - this.c.x, z - this.c.z) + random(); if (l < bd) { bd = l; best = { ...L, i, x, z }; }
+      if (nav.clearance(x, z) < this.r + 0.06 || nav.clearance(x - bx, z - bz) < this.r || home.inKeep(0, x, z, 0.3) || !home.clearOf(this, x, z)) return; const l = near === undefined ? hypot(x - this.c.x, z - this.c.z) + random() : abs(q - near); if (l < bd) { bd = l; best = { ...L, i, x, z }; }
     });
     return best;
   },
@@ -53,12 +53,13 @@ export const leaning = {
   },
   // 走上前，闻一闻，扒上去。做完站在那儿扒着，之后每帧要叫 cling
   *climbOn(W, { sniff = range(0.45, 0.9), brisk = 1, wide, tall } = {}) { // brisk：短片里动作利索一点。wide 两只手分开多宽，tall 矮的也踮起来（握方向盘、趴车窗）
-    const k = this.k, low = kindOf(this.pet, W.top - this.c.y), kind = tall && low === 'rail' ? 'tiptoe' : low, first = random() < 0.5 ? 0 : 1, tempo = (this.pet.tempo || 1) ** 0.5, n = { x: sin(W.h), z: cos(W.h) };
-    const g = (this.lean = { W, n, kind, up: kind, T: wide ? { ...TOP[kind], wide } : TOP[kind], keys: STEPS(TOP[kind]), u: 0, w: 0, v: 0, side: 0, base: this.c.y, x0: clamp(this.sideOf(W, this.c), -0.12, 0.12), first, hands: [null, null], low: 0, lift: 0 });
+    const k = this.k, low = kindOf(this.pet, W.top - this.c.y - (W.step?.h || 0)), kind = tall && low === 'rail' ? 'tiptoe' : low, first = random() < 0.5 ? 0 : 1, tempo = (this.pet.tempo || 1) ** 0.5, n = { x: sin(W.h), z: cos(W.h) };
+    const g = (this.lean = { W, n, kind, up: kind, T: wide ? { ...TOP[kind], wide } : TOP[kind], keys: STEPS(TOP[kind]), u: 0, w: 0, v: 0, side: 0, base: this.c.y + (W.step?.h || 0), y0: this.c.y, x0: clamp(this.sideOf(W, this.c), -0.12, 0.12), first, hands: [null, null], low: 0, lift: 0 });
     { const T = g.T, b = this.pet.body, J = this.J; g.high = b.spineY * T.hip + [0, 1, 2].reduce((l, i) => l + (J[i + 1] - J[i]) * sin(T.pitch[i]), 0) + b.shoulder.y * cos(T.pitch[2]) + 0.05; } // 撑起来以后肩膀那么高
+    if (W.step) { const { x, z, w, d, h } = W.step, y = this.c.y; g.top = (a, b) => (abs(a - x) < w && abs(b - z) < d ? y + h : y); } // 小木块比四只脚站着的身子短：先是前爪搭上来，扒稳了后脚再一只一只跟上来
     // 四只脚走到跟前，鼻子差一点碰上
     this.rig.setPose('stand', 8); this.action.sniff = 0.6;
-    for (let t = 0; t < 2.5 * brisk ** 2; ) { const dt = yield; t += dt; this.cling(dt); if (abs(g.err) < 0.02 && abs(g.v) < 0.12) break; }
+    for (let t = 0; t < (W.step ? 3.5 : 2.5) * brisk ** 2; ) { const dt = yield; t += dt; this.cling(dt); if (abs(g.err) < 0.02 && abs(g.v) < 0.12) break; }
     // 先低头闻闻脚边，再顺着板子往上闻
     this.action.sniff = 1; const T = sniff / tempo, a = range(-1, 1);
     yield* this.wait(T, (t, dt) => { g.u = 0.95 * ease(clamp((t / T - 0.25) / 0.75, 0, 1)); this.rig.lookYaw += 0.014 * sin(t * 5 + a); this.cling(dt); });
@@ -76,7 +77,7 @@ export const leaning = {
   // 每帧：按走到第几步摆身子，身子前后挪到脑袋贴着又不扎进去，手脚各归各位
   cling(dt) {
     const g = this.lean, { W, n, T, keys, u, dir = 1 } = g, rig = this.rig, k = this.k, a = this.action, sp = this.pet.body, i = min(UP - 1, Math.floor(u)), t = u - i, A = keys[i], B = keys[i + 1];
-    const q = (g.goal ||= { yaw: [0, 0, 0, 0], pitch: [0, 0, 0, 0], shut: undefined }); q.hip = mix(A.hip, B.hip, t); q.head = mix(A.head, B.head, t) + (g.chin || 0) * g.w; /* chin：前头是方向盘，下巴抬着点，也不往下趴 */ for (let j = 0; j < 4; j++) q.pitch[j] = mix(A.pitch[j], B.pitch[j], t); q.hands = u > 2.6 ? 'chest' : 'ground'; q.round = (g.kind === 'rail' ? 0.75 : 0.9) * ease(clamp((u - 1.6) / 2.4, 0, 1)); q.tall = 1;
+    const q = (g.goal ||= { yaw: [0, 0, 0, 0], pitch: [0, 0, 0, 0], shut: undefined }); q.hip = mix(A.hip, B.hip, t); q.head = mix(A.head, B.head, t) + (g.chin || 0) * g.w; /* chin：前头是方向盘，下巴抬着点，也不往下趴 */ for (let j = 0; j < 4; j++) q.pitch[j] = mix(A.pitch[j], B.pitch[j], t); q.hands = u > 2.6 ? 'chest' : 'ground'; if (W.step) this.onStep(g, q, u); q.round = (g.kind === 'rail' ? 0.75 : 0.9) * ease(clamp((u - 1.6) / 2.4, 0, 1)); q.tall = 1;
     rig.goal = q; rig.goalName = g.kind; rig.poseSpeed = 16; g.w = ease(clamp((u - 2.5) / 2, 0, 1)); a.steep = 1.28;
     // 脑袋和胸口上比横木低的那些点，最靠前的离板子还有多远
     const nz = sp.nose.z, z0 = this.J[4], S = sp.sections; let room = 9;
@@ -88,6 +89,11 @@ export const leaning = {
     // 下巴别压进横木里：不够高就再踮一踮
     const lift = u > 3.6 && g.kind !== 'glass' ? clamp(W.top + (g.kind === 'rail' ? 0.36 : 0.32) * k - (rig.joint[4].y - rig.bob) + 0.012 * sin(rig.time * 2.1), 0, 0.16) : 0; g.lift += (max(-0.05 * k, min(lift, g.lift + this.legRoom())) - g.lift) * min(1, dt * 7); rig.bob = g.lift;
     if (dir < 0) a.trail = clamp((UP - 0.6 - u) * 2, 0, 1); this.grip(dt); this.plant(u, dir);
+  },
+  // 前爪上了小木块、后脚还在地上：身子前头抬着一点；后脚跟上来，整个身子才升高
+  onStep(g, q, u) {
+    const { z, d, h } = g.W.step, k = this.k, over = clamp((this.rig.joint[3].z + 0.12 * k - (z - d)) / (0.35 * k), 0, 1), on = clamp((this.rig.joint[0].z + 0.02 * k - (z - d)) / (0.3 * k), 0, 1) /* 个子小的，后脚自己就走上来了 */, up = max(ease(on), ease(clamp((u - 2.1) / 1.3, 0, 1))), l = over * (1 - up) * (1 - ease(clamp(u - 1.2, 0, 1))) * min(1, h / (0.55 * k));
+    this.perch = g.W.step; this.action.perch = this.action.surface = g.top; this.c.y = g.y0 + h * up; [0.5, 0.42, 0.3, 0.12].forEach((v, i) => { q.pitch[i] += v * l; }); q.head -= 0.1 * l;
   },
   // 两只前爪各自在哪：地上、板子上、横木上。换地方时抬起来、画个小弧再搭下去
   grip(dt) {
@@ -136,6 +142,9 @@ export const leaning = {
     const a = g.u, T = (0.25 + (0.95 * a) / UP / (this.pet.tempo || 1) ** 0.5) * brisk; g.dir = -1;
     for (let e = 0, t = 0; e < 1 && t < 4;) { const dt = yield; t += dt; e = min(1, e + (dt / T) * clamp(1 + (g.room ?? 0) / 0.05, 0.12, 1)); /* 脑袋还贴着板子，就等身子退开一点再往下放 */ g.u = a * (1 - (e < 1 ? mix(e, ease(e), 0.5) : 1)); calm(dt); } g.u = 0;
     for (let t = 0; t < 0.6 && (t < 0.22 || abs(g.v) > 0.1 || g.err < -0.03);) { const dt = yield; t += dt; calm(dt); }
+    if (W.step) { // 退着走下小木块，前爪也落了地才算完
+      const { z, d } = W.step, k = this.k; let v = 0; for (let t = 0; t < 3 && this.rig.feet.some((f) => f.at.z > z - d - 0.05 * k);) { const dt = yield; t += dt; v = min(v + 3 * dt, 0.85 * k); this.c.x -= n.x * v * dt; this.c.z -= n.z * v * dt; [0, 0, 0.02, 0.05].forEach((q, i) => { g.goal.pitch[i] = q; }); g.goal.head = 0; this.onStep(g, g.goal, 0); this.rig.poseSpeed = 12; }
+    }
     this.ground4(); this.action.sniff = undefined; yield* this.wait(0.12);
   },
   // 够高处垂下来的东西（谷穗）：先走到正底下，鼻子往上闻，再后腿一蹬撑起来，把脑袋递到穗子上啃，前爪收在胸口（手短，够不到穗子）
@@ -154,5 +163,5 @@ export const leaning = {
     const w1 = w, D = 0.9 / tempo; yield* this.wait(D, (t) => { const e = min(1, t / D); w = w1 * (1 - ease(e)); m.y = mix(M.y, low, ease(e)); body(); }); w = 0;
     rig.setPose('stand', 8); yield* this.wait(0.1);
   },
-  ground4() { const a = this.action; this.lean = null; a.paw = a.hind = null; a.steep = 0; this.rig.bob = this.rig.tilt = 0; this.rig.setPose('stand', 9); },
+  ground4() { const a = this.action; this.lean = null; a.paw = a.hind = null; if (a.perch) a.perch = a.surface = this.perch = null; a.steep = 0; this.rig.bob = this.rig.tilt = 0; this.rig.setPose('stand', 9); },
 };
