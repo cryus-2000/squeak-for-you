@@ -244,7 +244,8 @@ export function loadSave() {
   try { if (own(obj(raw), 'tune') === undefined && localStorage.getItem(TUNE_KEY) === 'satie') raw = { ...obj(raw), tune: 'satie' }; } catch {}
   return readSave(raw);
 }
-// 同时开着两个页面时，旧的那个不能把新的盖掉：谁最后写的记在 WHO_KEY 里。
+// 同时开着两个页面时，旧的那个不能把新的盖掉：谁最后写的、写到第几笔，记在 WHO_KEY 里。
+// 要带上第几笔：在后台先开着、自己还没写过的那一页，光看是谁写的，认不出人家后来又存了好多回
 // 发现最后一笔不是自己认得的，就说明别的页面更新，这边不再写
 // 旧版页面（浏览器缓存里的）读写一回，会把它不认识的都去掉：自己接的、款式、布置、新家具、存粮。所以另存一份，回到新版时补上。
 // 新版每次都写 own（哪怕是空的），没有这一项就是旧版写的。脚印只涨不减：比备份还少，说明在旧版里从头开始过，不补
@@ -298,16 +299,16 @@ export const mendWings = (raw, b) => { const e = obj(raw), k = obj(b); return ow
 export const wingBackup = (q, s = apart(q)) => (Object.keys(obj(s.wings)).length ? JSON.stringify({ steps: s.steps, here: s.here, pats: s.pats, wings: s.wings }) : null);
 export const WHO_KEY = SAVE_KEY + ':who';
 const me = Math.random().toString(36).slice(2, 10);
-let known = null, wrote = '';
+let known = null, wrote = '', pen = 0; const mine = (w) => w !== null && w.split('.')[0] === me;
 const who = () => { try { return localStorage.getItem(WHO_KEY); } catch { return null; } };
-export const isStale = () => { const w = who(); return w !== null && w !== me && w !== known; };
+export const isStale = () => { const w = who(); return w !== null && !mine(w) && w !== known; };
 // 返回 true 存好了；false 存不进去（无痕模式、空间满了），由界面说一声；'stale' 别的页面更新
 export function writeSave(state) {
   if (isStale()) return 'stale';
   try {
     const text = JSON.stringify(tucked(state));
-    if (text === wrote && who() === me) return true;
-    localStorage.setItem(SAVE_KEY, text); localStorage.setItem(WHO_KEY, me); wrote = text;
+    if (text === wrote && mine(who())) return true;
+    localStorage.setItem(SAVE_KEY, text); localStorage.setItem(WHO_KEY, `${me}.${++pen}`); wrote = text;
     for (const [key, f] of [[OWN_KEY, backup], [HOUSE_KEY, houseBackup], [TOLD_KEY, retold], [FEEL_KEY, refelt], [TUNE_KEY, tuned], [WING_KEY, wingBackup]]) try { const b = f(state); if (b) localStorage.setItem(key, b); else localStorage.removeItem(key); } catch {} // 备份存不下，不算没存好；一份存不下，别的照存
     return true;
   } catch { return false; }

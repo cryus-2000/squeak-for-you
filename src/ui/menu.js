@@ -37,9 +37,9 @@ export function createMenu({ ui, gate, sim, sound, home, mine, act }) {
   function open() {
     const hello = sim.hello(home.home.pets); el = document.createElement('div'); el.className = 'go';
     el.innerHTML = `<button id="enter" class="main">${hello.button}</button><nav class="slips" aria-label="${MENU.label}" hidden></nav><div class="tools"><button id="hush" class="cream round">${ICONS.sound}</button><button id="prefs" class="cream round" title="设置" aria-label="设置">${ICONS.gear}</button></div>`;
-    gate.append(el); $('#startup').removeAttribute('role'); $('#enter').onclick = () => { sound.play('place', null, 0.3); act.enter(); }; $('#hush').onclick = act.setQuiet; $('#prefs').onclick = act.settings; el.onkeydown = steer;
+    const show = () => { if (!gate.classList.contains('gone')) up(sim.state.steps > 0 || act.brief()); }, late = globalThis.__bar?.(2, show); gate.append(el); $('#startup').removeAttribute('role'); $('#enter').onclick = () => { sound.play('place', null, 0.3); act.enter(); }; $('#hush').onclick = act.setQuiet; $('#prefs').onclick = act.settings; el.onkeydown = steer;
     if (home.home.ambient) home.home.ambient.next = 1.4; // 过一会儿吹进来一阵风，灯和布跟着晃一晃
-    up(sim.state.steps > 0 || act.brief());
+    if (late) { draw(); measure(); } else show(); // 小鼠还差几步进门：等它进去、画淡完了，字和按钮再出来，不叠在一起
   }
   // 从设置里回来，或者刚打开
   function up(quick) {

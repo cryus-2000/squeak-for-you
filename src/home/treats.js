@@ -31,6 +31,6 @@ export function treatMesh(kind, k = 1) {
   const t = TREATS[kind] || TREATS.seed;
   const own = kind === 'broccoli' || !TREATS[kind] || kind === 'seed';
   const m = new Mesh(kind === 'broccoli' ? (tree ||= floret()) : own ? (husk ||= striped()) : ball, (mats[kind] ||= new MeshStandardMaterial({ color: own ? 0xffffff : t.color, vertexColors: own, roughness: kind === 'berry' ? 0.45 : 0.6 })));
-  m.scale.set(...t.s).multiplyScalar(k); m.castShadow = true; m.userData.shared = true;
+  m.scale.set(...t.s).multiplyScalar(k); m.castShadow = true; m.userData.shared = true; m.userData.kind = TREATS[kind] ? kind : 'seed';
   return m;
 }

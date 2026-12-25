@@ -33,7 +33,7 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
   let deal = null; // 布置时大按钮上要付的：{ label, off, go }。没有正看着的东西就不算数
   let hover = null, keyStroke = false, cardAt = 0, captionAt = 14, captionPet = -1, clock = 0, greeting = '', arranging = 0, padAt = 0;
   let pending = null, watch = null, lastTap = null, giftAt = 0, fresh = null, boxAt = 0, owed = sim.unmet(), owedAt = 2;
-  const lifter = createLift({ ui, canvas, sim, sound, toFloor: (l) => toFloor(l) }), walk = heldKeys(), wheel4 = createDrive({ ui, done: () => tool === 'car' && setTool('') });
+  const lifter = createLift({ ui, canvas, sim, sound, toFloor: (l) => toFloor(l) }), walk = heldKeys(), wheel4 = createDrive({ ui, done: () => tool === 'car' && setTool(''), door: () => sim.homes().includes('syrian') });
   let away = null, before = null, rising = null, called = null, growAt = 3, floorsAt = 0, zoomed = null, tried = null, metAt = 0; // away：布置时点开的、收起来的那层；rising：正在搭楼；tried：上回给楼梯口找地方的结果，家具动过才会换；called：搭之前在等它回窝的那只
 
   save.feel = rested(save.feel, Date.now()); // 你不在的这阵子，四根小条降了一点点
@@ -72,7 +72,7 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
   // 换房子（moving.js）：正忙着就说一声；真要搬，先把布置收好、手上的事放下。peeking 是只看一眼：布置还开着，窝是别人的，什么都动不了
   const mover = createMoving({ ui, sim, canvas, renderer, homes, make, spare() { remember(); if (lite) for (const [k, h] of [...homes]) if (k !== 'rats') { h.dispose(); homes.delete(k); } }, // 手机上同时只留两个
     leave() { cancel(); if (editing) edit(false); closeCard(); setTool(''); },
-    busy: () => (ui.scenes.playing || ui.moving || fresh || ui.root.querySelector('dialog[open]') ? '等手上这件事忙完再换。' : rising || home?.joining || home?.folding || arranging ? '等它们忙完这一阵再换。' : ''),
+    busy: () => (ui.scenes.playing || ui.moving || fresh || ui.root.querySelector('dialog[open]') ? '等手上这件事忙完，我们再换吧。' : rising || home?.joining || home?.folding || arranging ? '等它们忙完这一阵，我们再换吧。' : ''),
     use(h) { if (home && home.key !== 'rats') return; cancel(); home = h; hue(0); kept = zoomed = tried = null; padAt = 0; if (mover.peeking) h.whole(); if (editing) ui.text('#yard span', yard()); rising = null; watch = null; growAt = clock + 4; owedAt = clock + 2; h.lite = lite || ui.slow; if (live) { h.start(); title(); } drawFloors(); } });
   const row = createRow({ renderer, homes, houseType: () => sim.house(), make, pieces }), visit = createVisit({ row, homes, warm(key) { if (row.warming) row.go(); else if (homes.has(key)) row.prime(homes.get(key)); else row.start(key); } });
   function pieces(key) { const h = HOMES.find((q) => q.key === key), unit = h.solo ? (PETS[h.pets[0]].scale < 0.9 ? 0.74 : 0.9) : 1; return (sim.layout(key) || (h.solo ? DEFAULTS.hamster : [])).map((p) => [p.key, unit, p.s]); } // 这家要用的家具，和 Home 里算的一样
@@ -253,7 +253,7 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
     if (tool === 'toy' && home) home.moveToy(0, 0, false); if (tool === 'car') wheel4.stop(home);
     if (key === 'car') { const why = wheel4.start(home, card); if (why) { ui.dock.close(); return ui.note(why, 2600, 1); } watch = { p: wheel4.who, at: 0, until: clock + 150 }; } else if (tool === 'car') watch = null;
     tool = key;
-    canvas.dataset.holding = key;
+    canvas.dataset.holding = key; if (key === 'toy') home?.readyToy();
     if (key) { closeCard(); if (fresh?.shown) closeFresh(); stocked(); ui.dock.open('held'); } else if (ui.dock.tray === 'held') ui.dock.close(); // 怎么用写在铺开的那块布上
     ui.bar?.draw(); ui.guide();
   }
@@ -272,18 +272,18 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
     if (who) setTimeout(() => live && sound.play('squeak', who.index, 0.35), 420); // 听见的里头有一只应一声
     const { coming, asleep, busy } = home.called, one = home.data.solo && PETS[L[0].index].name;
     ui.note(one ? (coming ? `${one}听见了，正过来呢。` : asleep ? `${one}睡着了，我们小声点。` : deaf(L[0]) ? DEAF.replace('{a}', one) : `${one}正忙着，走不开。`)
-      : coming ? `有 ${coming} 只听见了，正过来呢。${asleep ? `${asleep} 只还在睡。` : ''}` : asleep === L.length ? '都睡着了，我们小声点。' : asleep ? `${asleep} 只在睡，别的正忙着。` : busy ? '都在忙，走不开。' : '没有谁过来。', 2200, 1);
+      : coming ? `有 ${coming} 只听见了，正过来呢。${asleep ? `${asleep} 只还在睡。` : ''}` : asleep === L.length ? '都睡着了，我们小声点。' : asleep ? `${asleep} 只在睡，别的正忙着。` : busy ? '它们都在忙呢，等会儿再叫叫看吧。' : '这会儿没有谁过来，等会儿再叫叫看吧。', 2200, 1);
   }
   // 屏幕上点的地方；点在栏杆根、墙脚上，差几个像素的也算
   const spotAt = (x, y) => { const p = inside(home.onGround(x, y)); if (p || !tower()) return p; for (const d of [6, -8, -14]) { const q = inside(home.onGround(x, y + d)); if (q) return q; } return null; };
   const inside = (p) => { if (tower()) return home.within(p); const [W, D] = home.size; return p && abs(p.x) < W / 2 + 0.4 && abs(p.z - home.mid) < D / 2 + 0.4 ? { x: clamp(p.x, -W / 2 + 0.5, W / 2 - 0.5), z: clamp(p.z, home.mid - D / 2 + 0.5, home.mid + D / 2 - 0.5) } : null; };
   function useTool(x, y) {
     const p = spotAt(x, y);
-    if (!p) return ui.note(tower() ? '要撒在地面上，哪层都行。' : '要撒在围栏里面。', 1800, 1);
+    if (!p) return ui.note(tower() ? '撒在地面上就好，哪层都行。' : '撒在围栏里面就好。', 1800, 1);
     if (glance(p)) return;
     if (tool === 'treat') {
-      if (home.treats.length >= 8) return ui.note('地上还有好几颗呢，先让它们吃完。', 2200, 1);
-      if (!sim.useSnack(snack)) { drawSnacks(); return ui.note('这种吃完了，换一种，或者再拿一包。', 2600, 1); }
+      if (home.treats.length >= 8) return ui.note('地上还有好几颗呢，先让它们吃完吧。', 2200, 1);
+      if (!sim.useSnack(snack)) { drawSnacks(); return ui.note('这种吃完了，换一种，或者再拿一包吧。', 2600, 1); }
       home.addTreat(snack, p.x, p.z, p.lv); if (snack === 'seed') home.pantry?.seed(); sound.play('rustle', null, 0.4);
       if (snack !== 'seed') drawSnacks(); ui.bar.thrown();
     } else if (tool === 'paper') { home.scatterPaper(p.x, p.z, p.lv); sound.play('paper', null, 0.7); }
@@ -307,7 +307,7 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
     else {
       if (what !== 'food') sound.play(what === 'water' ? 'lap' : 'dig', null, 0.8); // 粮从罐口倒出来的那一下再响，见 feed.js
       if (what === 'food') filled = told ? 0 : clock + 0.4; // 碗里落满了再说，见 frame
-      else if (!told) ui.note({ water: '换了一壶新水。', clean: home.data.solo && sim.hoarded(key) ? sim.tidy(key).kept : sim.tidy(key).done }[what], 2200, 1);
+      else if (!told) ui.note({ water: '换了一壶新水，满满的。', clean: home.data.solo && sim.hoarded(key) ? sim.tidy(key).kept : sim.tidy(key).done }[what], 2200, 1);
       if (what !== 'clean') home.alert(f.x, f.z, 0.6, f.lv || 0);
     }
     const more = home.renew(what); if (more) ui.note(more);
@@ -501,14 +501,14 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
       why ||= home.trouble;
     }
     Object.assign(f, old); home.sync(f); home.mark(); home.refresh();
-    tellYard(`这儿转不开，${why}。先挪到空一点的地方。`);
+    tellYard(`这儿转不开，${why}。先挪到空一点的地方吧。`);
   }
   function tidy() {
     if (arranging) return;
     drop(); home.select(null); deck.follow(null); picked = null; if (deck.wide) { deck.near(); home.setFloor(home.view.lv ?? 0); drawFloors(); } if (away !== null) return tellYard();
     busily('在挪了…', () => {
       const r = arrange(home, { lv: tower() ? home.view.lv || 0 : 0 });
-      if (!r) return tellYard(home.shut ? FLOORS.stuck : '这么多件摆不开，先收起一两件再试试。');
+      if (!r) return tellYard(home.shut ? FLOORS.stuck : '这么多件摆不开，先收起一两件再试试吧。');
       for (const f of r.left) sim.store(f.key, home.key, f.s);
       commit(); sound.play('place'); drawShelf();
       const out = r.out.map((k) => sim.shop(home.key).find((g) => g.key === k)?.name).join('、'), put = out ? `${out}放不下，收进了木箱。` : '';
@@ -760,7 +760,7 @@ export function createHomeView({ renderer, canvas, lite, sim, sound, ui }) {
     unfold() { edit(true); if (editing) toFloor(sim.floors().shown); }, // 楼上收着的：开到布置里那一层，点一下就搭回来
     open, openCard, closeCard, call, greet, tend, edit, setTool, shout, pickSnack, buySnack, frame, key, wheel, cancel,
     pointer: { down, move, up }, leave: tipOff,
-    get home() { return home; }, get editing() { return editing; }, get tool() { return tool; }, get lead() { return wheel4.say; }, get snack() { return snack; }, get card() { return card; }, get fresh() { return !!fresh; },
+    get home() { return home; }, get editing() { return editing; }, get tool() { return tool; }, get lead() { return wheel4.say; }, get nextDoor() { return tool === 'car' && wheel4.near; }, visit: () => wheel4.visit(), get snack() { return snack; }, get card() { return card; }, get fresh() { return !!fresh; },
     get lifting() { return grab?.kind === 'lift'; },
     get grabbing() { return grab?.kind === 'stroke' || keyStroke; },
     get busy() { return !!(home?.filming || editing || card || fresh || tool || grab || keyStroke || arranging || rising || home?.joining || ui.dock.tray); }, // 手上正忙着

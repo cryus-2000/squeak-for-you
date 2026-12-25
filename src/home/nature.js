@@ -108,13 +108,13 @@ export const natured = {
   // —— 大鼠的招牌动作 ——
   *sign_patrol() {
     this.status = '在窝里巡一圈'; const i0 = [0, 1, 2, 3].sort((a, b) => off(this.corner(a), this.c) - off(this.corner(b), this.c))[0], ring = [0, 1, 3, 2], s = ring.indexOf(i0), dir = random() < 0.5 ? 1 : 3; let n = 0; if (random() < 0.7) this.bring(1, 22, `跟着${this.pet.name}走一圈`, 1.5);
-    for (let k = 0; k < (this.lv ? 3 : 4); k++) { const p = this.nook(ring[(s + k * dir) % 4]); if (!p || !(yield* this.goTo(p.x, p.z, { speed: 1.75, near: 0.2, tries: 2 }))) continue; this.status = '挨个角落检查'; yield* this.sniffAt(p.q, range(0.8, 1.2)); if (++n === 2) this.mark('patrol'); }
-    if (n) { this.status = '查完了，站起来看看大家'; yield* this.standUp(1.8); }
+    for (let k = 0; k < (this.lv ? 3 : 4); k++) { const p = this.nook(ring[(s + k * dir) % 4]); if (!p || !(yield* this.goTo(p.x, p.z, { speed: 1.75, near: 0.2, tries: 2 }))) continue; this.status = '挨个角落闻闻'; yield* this.sniffAt(p.q, range(0.8, 1.2)); if (++n === 2) this.mark('patrol'); }
+    if (n) { this.status = '走完一圈，站起来看看大家'; yield* this.standUp(1.8); }
   },
   *sign_vet(f, fresh) {
     f ||= pick(this.home.items.filter((q) => (q.lv || 0) === this.lv).slice(-6)); const L = f ? this.circuit(f, 4) : []; if (L.length < 2) return yield* this.explore(); const n = f.def.name; let k = 0;
     for (const p of L) { this.status = fresh ? `先去闻闻新的${n}` : `又去看了看${n}`; if (!(yield* this.goTo(p.x, p.z, { speed: fresh ? 1.7 : 1.3, near: 0.12, tries: 2 })) || f.gone) continue; this.status = `绕着${n}闻一圈`; yield* this.sniffAt(f, range(0.9, 1.4)); if (++k === 2) this.mark('vet'); }
-    this.status = `${n}没问题了`; yield* this.standUp(1.4);
+    this.status = `闻过${n}，放心了`; yield* this.standUp(1.4);
   },
   *sign_rush() {
     this.status = '竖起耳朵'; this.halt(); this.rig.setPose('sniff', 10); this.twitch = 0.6; yield* this.wait(0.45); const s = !this.lv && pick(this.hasHere('eat'));

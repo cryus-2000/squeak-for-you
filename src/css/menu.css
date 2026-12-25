@@ -13,7 +13,7 @@
 
 /* 后头是虚的窗和柜子，给小字垫一圈底色 */
 #gate #startup { text-shadow:0 0 3px #f6e6cce6,0 0 9px #f6e6ccd9,0 0 16px #f6e6cc99; }
-#loft.night #gate #startup { text-shadow:0 0 3px #2a1509e6,0 0 10px #2a1509cc; }
+:is(#loft.night,:root[data-night]) #gate #startup { text-shadow:0 0 3px #2a1509e6,0 0 10px #2a1509cc; }
 #loft.gate #secret { visibility:hidden; opacity:0; transition:none; } /* 回封面的时候顶上那句别压着标题 */
 
 #gate .go { animation:none; gap:10px 12px; }

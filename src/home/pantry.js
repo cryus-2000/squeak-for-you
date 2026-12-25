@@ -289,7 +289,7 @@ export class Pantry {
   // 大袋子歪过来，把粮罐补满
   top() {
     const j = this.J[0]; j.level = 1; j.busy = this.time + 3.4; let n = 0;
-    this.data.keep?.(1); this.data.say?.('粮罐见底了，从旁边的大袋子里补满。');
+    this.data.keep?.(1); this.data.say?.('粮罐见底啦，正从旁边的大袋子里补满。');
     this.job('sack', 2.6, (t) => { const k = t < 0.25 ? ease(t / 0.25) : t > 0.75 ? ease((1 - t) / 0.25) : 1; this.sway('sack', -0.46 * k, 0); if (!n && t > 0.24) { n = 1; const left = j.n; j.n = left; this.fill(j, j.cap - left); } }, () => this.sway('sack', 0, 0));
   }
   puff() { this.job('bag', 0.6, (t) => this.sway('bag', 0.1 * sin(t * PI * 3) * (1 - t), 0, 0.14 * sin(t * PI * 2) * (1 - t)), () => this.sway('bag', 0, 0)); const p = this.world(BAG[0], HIGH + 0.95, REAR), c = (BEDDING.find((q) => q.key === this.bed) || BEDDING[0]).tint; if (!this.home.still) for (let i = 0; i < 5; i++) this.home.dust?.(p.x, p.y, p.z, 0, 0, c, 0.8); }

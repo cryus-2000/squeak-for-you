@@ -17,7 +17,7 @@ const obj = (src) => `<img class="obj" src="${src}" alt="">`;
 // 收拾那一栏的字跟着地面走，花房和露营车不铺垫料，就说打扫（t 是 sim.tidy）
 export const levels = (t) => ({ food: ['粮', 'bowl', '添粮'], water: ['水', 'drop', '换水'], clean: [t.name, 'bedding', t.act] });
 export const amount = (k, v, t) => (k === 'clean' ? (v > 0.8 ? '很干净' : v > 0.5 ? '还干净' : v > 0.3 ? '有点味道' : t.low) : v > 0.85 ? '满着' : v > 0.6 ? '还不少' : v > 0.3 ? '还剩一半' : '快没了');
-export const comfy = (n) => (n >= 92 ? '住得很舒服' : n >= 75 ? '住得挺舒服' : n >= 55 ? '还能更舒服点' : '有几样得补上');
+export const comfy = (n) => (n >= 92 ? '住得很舒服' : n >= 75 ? '住得挺舒服' : n >= 55 ? '还能更舒服点' : '还有点空');
 const step = (v) => ceil(v * 20) / 20; // 小柱一格一格地短，不跟着每一秒重画
 
 // go：各个面板怎么开。unseen()：回忆里有没看过的吗。mine()：大按钮摸谁
@@ -61,12 +61,12 @@ export function createHomeBar({ ui, sim, home, dock, go, unseen, mine }) {
   // 矮的屏幕上，撒过一颗就收成一行，给地面让出地方；要换别的再点开
   let thin = false; const cramped = () => innerHeight < 700, only = (cur) => `<div class="hand"><span>${ui.thumbs.img('treat', cur.key)}${cur.name}　${cur.left === Infinity ? '随便撒' : `还有 ${cur.left}`}</span><button data-do="other">换一种</button>${shut}</div>`;
   dock.define('held', { label: '手里拿着', from: 'play', hold: true, leave: () => home.setTool(''), gone() { thin = false; }, draw() {
-    const t = TOOLS.find((q) => q.key === home.tool); if (!t) return ''; if (t.key !== 'treat') return `<div class="hand"><span>${ICONS[t.icon]}${t.say || home.lead}</span>${shut}</div>`;
+    const t = TOOLS.find((q) => q.key === home.tool); if (!t) return ''; if (t.key !== 'treat') return `<div class="hand"><span>${ICONS[t.icon]}${t.say || home.lead}</span>${home.nextDoor ? '<button data-do="visit">去布丁家</button>' : ''}${shut}</div>`;
     const shop = sim.shop(here()), L = sim.snacks(here()), cur = L.find((q) => q.key === home.snack);
     if (thin && cramped() && cur?.left) return only(cur);
     const small = (q) => (q.left === Infinity ? '随便撒' : q.left ? `还有 ${q.left}` : shop.find((g) => g.key === q.key && g.kind === 'treat').locked ? '以后会有' : `${q.cost} 颗一包`);
     return `<div class="hand"><span>${t.say}</span>${shut}</div>${Cells([...L.map((q) => Tile({ id: q.key, art: ui.thumbs.img('treat', q.key), label: q.name, small: small(q), on: q.key === home.snack })), ...(cur?.cost && cur.left ? [Tile({ id: 'more', icon: 'seed', label: '再拿一包', small: `${cur.cost} 颗`, apart: true, say: `再拿一包${cur.name}，${cur.cost} 颗瓜子` })] : [])])}`;
-  }, act(k) { if (k === 'drop') home.setTool(''); else if (k === 'other') { thin = false; dock.refresh(); } else if (k === 'more') home.buySnack(); else home.pickSnack(k); } });
+  }, act(k) { if (k === 'drop') home.setTool(''); else if (k === 'visit') home.visit(); else if (k === 'other') { thin = false; dock.refresh(); } else if (k === 'more') home.buySnack(); else home.pickSnack(k); } });
 
   // —— 回忆 ——
   dock.define('memory', { label: '回忆', draw() { const n = unseen(); return Cells([Tile({ id: 'diary', art: obj(diary), label: '日记', dot: n.diary }), Tile({ id: 'guidebook', art: obj(guide), label: '图鉴', dot: n.guidebook }), Tile({ id: 'films', art: obj(show), label: '小剧场' }), ...(has.gifts ? [Tile({ id: 'gifts', art: obj(gifts), label: '小收藏', dot: n.gifts, cls: glow.includes('gifts') ? 'glow' : '' })] : []), ...(has.album ? [Tile({ id: 'photos', art: obj(photos), label: '相册', dot: n.photos, cls: glow.includes('album') ? 'glow' : '' })] : [])]); }, act(k) { dock.close(); go[k](); } });

@@ -25,13 +25,16 @@ const js = esbuild.buildSync({
 const more = fs.existsSync(path.join(__dirname, 'src/css')) ? fs.readdirSync(path.join(__dirname, 'src/css')).filter((f) => f.endsWith('.css')).sort().map((f) => read(`src/css/${f}`)).join('\n') : '';
 const css = esbuild.transformSync(`${read('src/style.css')}\n${more}`, { loader: 'css', minify: !dev, charset: 'utf8' }).code;
 const title = require('./src/title.cjs');
+const road = require('./src/road.cjs');
 const license = read('node_modules/three/LICENSE').replace(/--/g, '- -');
 
 const html = read('src/page.html')
   .trimEnd()
   .replace('/* STYLE */', () => css)
   .replace('<!-- TITLE -->', () => title)
+  .replace('<!-- ROAD -->', () => road)
   .replace('<!-- LICENSE -->', () => `<!-- Three.js\n${license} -->`)
+  .replace('/* LOADING */', () => esbuild.transformSync(read('src/loading.js').replace(/TOTAL/g, js.length), { minify: true, charset: 'utf8', target: 'es2017' }).code.trim())
   .replace('/* SCRIPT */', () => js);
 const out = dev ? 'dev.html' : 'index.html';
 fs.writeFileSync(path.join(__dirname, out), html + '\n');

@@ -86,11 +86,11 @@ const LEN = 0.75, WIDE = 0.13, SEG = 14;
 // 垫料的碎料立着有多高：纸条搁在碎料尖上
 const FLUFF = { paper: 0.042, aspen: 0.036, hemp: 0.034, birch: 0.075, chamomile: 0.055 };
 const nearby = (H, f, x, z, m = 0.1) => { const a = H.footprint(f); return abs(x - f.x) < a.w + m && abs(z - f.z) < a.d + m; };
-// 这一点的地面有多高（世界坐标），连同铺着的小地毯。hard：碰上别的家具就返回 null
-export function ground(H, x, z, lv = 0, hard = false) {
+// 这一点的地面有多高（世界坐标），连同铺着的小地毯。hard：碰上别的家具就返回 null。sink：小颗的东西陷在碎料里，不像纸那样架在碎料尖上
+export function ground(H, x, z, lv = 0, hard = false, sink = false) {
   const F = H.plan.floors?.[lv], u = H.unit, base = H.yOf(lv); let y;
   if (lv) y = F.soft ? F.soft(x, z) + 0.02 : base + H.soil(x, z, lv) + 0.014;
-  else { const foot = H.footing(0, x, z), e = H.earth(x, z); y = foot === 'bed' ? max(floorHeight(x, z) - 0.03 + (FLUFF[H.room?.litter?.kind] || 0.042) * (0.5 + 0.5 * u), base + H.soil(x, z, 0) + 0.014 /* 楼梯口的门垫 */) : H.room?.bare?.(x, z) ? e + 0.036 : foot === 'cloth' ? base + H.soil(x, z, 0) + 0.014 : e + 0.014; }
+  else { const foot = H.footing(0, x, z), e = H.earth(x, z); y = sink && foot === 'bed' ? max(e + 0.008, base + H.soil(x, z, 0) + 0.014) : foot === 'bed' ? max(floorHeight(x, z) - 0.03 + (FLUFF[H.room?.litter?.kind] || 0.042) * (0.5 + 0.5 * u), base + H.soil(x, z, 0) + 0.014 /* 楼梯口的门垫 */) : H.room?.bare?.(x, z) ? e + (sink ? 0.014 : 0.036) : foot === 'cloth' ? base + H.soil(x, z, 0) + 0.014 : e + 0.014; }
   for (const f of H.on(lv)) if ((hard || f.key === 'rug') && f.group?.children?.length && nearby(H, f, x, z)) { const [a, b] = H.local(f, x, z), h = cast(shapeOf(f), a, 0.4, b, 0, -0.42, 0), t = h && 0.4 - 0.42 * h.t; if (!h) continue; if (f.key === 'rug') y = max(y, base + t * u + 0.012); else if (t > 0.01) return null; }
   return y;
 }

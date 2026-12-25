@@ -583,7 +583,7 @@ export function createSim({ save, now = () => Date.now(), random = Math.random, 
     // 过半就算够，不用天天盯着加到顶
     put(14, c.food / 0.5, c.food < 0.15 ? NOTES.food : NOTES.foodlow); put(14, c.water / 0.5, c.water < 0.2 ? NOTES.water : NOTES.waterlow); put(12, c.clean / 0.5, strewn(key) ? (c.clean < 0.3 ? NOTES.clean : NOTES.cleanlow) : c.clean < 0.3 ? NOTES.sweep : NOTES.sweeplow);
     const beds = bedsIn(key), want = solo ? 1 : Math.ceil(n * 0.55); // 大鼠爱挤着睡，九只有五个软和的睡位就够它们叠了，五只三个
-    put(14, beds / want, solo ? NOTES.sleepSolo : NOTES.sleepMany.replace('{n}', n).replace('{have}', beds), 'sleep');
+    put(14, beds / want, solo ? NOTES.sleepSolo : !beds ? NOTES.sleepNone : NOTES.sleepMany.replace('{n}', n).replace('{have}', beds), 'sleep');
     put(9, +tag('hide'), solo ? NOTES.hidesolo : NOTES.hide, 'hide'); put(8, +tag('run'), NOTES.run, 'run');
     if (solo) put(9, +tag('bath'), NOTES.bath, 'bath'); else put(9, +tag('climb'), NOTES.climb, 'climb');
     put(8, +tag('dig'), solo ? NOTES.digsolo : strewn(key) ? NOTES.dig : NOTES.digbare, 'dig'); put(7, +tag('chew'), solo ? NOTES.chewsolo : NOTES.chew, 'chew'); put(5, +tag('forage'), solo ? NOTES.foragesolo : NOTES.forage, 'forage');

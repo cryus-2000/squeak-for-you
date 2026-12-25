@@ -12,7 +12,7 @@ const { PI, sin, cos, min, max, abs, random, hypot, tan } = Math;
 // 围板高的那两家，按钮底下贴着围板垫一小块木头：半宽、多深、多高。栗子个子最小，踩上去刚好够得着
 export const STEP = { w: 0.5, d: 1.06, h: 0.24 };
 export const SHOT = 768, PATIENCE = 15; // 照片边长；走过来最多花几秒，不然一直占着
-const NEED = 0.424 + 0.06, OUT = 1.12, UPON = 0.42, BTN = 0.315, BY = 0.05; // 站得下要多宽；镜头离围板多远、比横木高多少；按钮偏右多少
+const NEED = 0.424 + 0.06, OUT = 1.12, UPON = 0.42, BTN = 0.44, BY = 0.05; // 站得下要多宽；镜头离围板多远、比横木高多少；按钮偏右多少（再近就戳进它胸口、胳肢窝里了）
 // 每种房子夹在哪儿：横着的位置，头一个站不下再看后一个
 const PLACE = { wood: [3.1, 0.6, -1.9], book: [1.4, -5], green: [1.8, -4.4], tree: [1.8, 0.4, 3.1], van: [2.4, -1.4] };
 
@@ -56,7 +56,7 @@ let halo; const glowMap = () => { if (halo) return halo; const c = document.crea
 
 export class Snapper {
   constructor(home) {
-    this.home = home; const P = home.plan, top = P.edgeOf?.(0) ? { ...RAIL, ...P.rail }.top : P.front?.top ?? 1.135; this.low = top < 0.86; this.bz = this.low ? -0.14 : 0.045; // 矮栏杆那几家，它站得靠后，按钮往里伸一点才够得着
+    this.home = home; const P = home.plan, top = P.edgeOf?.(0) ? { ...RAIL, ...P.rail }.top : P.front?.top ?? 1.135; this.low = top < 0.86; this.bz = 0.045; // 按钮正在横木上头，不往里伸：矮栏杆那几家它是趴在上头的，伸进来就全在它胸口里
     const { g, rig, btn } = build(this.bz); this.root = g; this.head = rig; this.btn = btn; g.visible = false; home.scene.add(g);
     this.high = kindOf(PETS[3], top) === 'glass'; this.step = null; if (this.high) { this.box = plank(); this.box.visible = false; home.scene.add(this.box); this.box.name = 'step'; }
     this.glow = new Sprite(new SpriteMaterial({ map: glowMap(), blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })); this.glow.position.set(-0.175, 0.105, -0.16); this.glow.scale.setScalar(0.62); this.glow.visible = false; rig.add(this.glow);
@@ -101,8 +101,8 @@ export class Snapper {
   reach(p) { return kindOf(p.pet, this.stand(this.at, p).wall.top - p.y0 - (this.step?.h || 0)) !== 'glass'; }
   open(p) { const H = this.home; return this.at !== null && !this.by && !p.lv && !p.pet.hamster && this.reach(p) && H.time > this.next && !H.filming && !H.editing && !H.reel && !this.row().s.taken.some((q, i) => q && q !== this.mark && abs(i - this.at) < 2 && q.k + p.k > (i === this.at ? 0 : 1.7)) && H.mayShoot?.() !== false; }
   hold(p) { const L = this.row(), i = this.at, q = this.stand(i, p); this.by = p; L.s.taken[i] = p; p.slot = { f: L.f, s: L.s, seat: L.s.seats[i], i }; return q; }
-  // 按钮在世界里哪儿，down 按下去多深
-  button(down = 0) { return this.root.localToWorld(this.pt.set(BTN, BY + 0.062 - 0.024 * down, this.bz - 0.01)); }
+  // 按钮在世界里哪儿（按靠自己这边一点），down 按下去多深
+  button(down = 0) { return this.root.localToWorld(this.pt.set(BTN - 0.05, BY + 0.062 - 0.024 * down, this.bz - 0.01)); }
   shoot(p, how) { this.due = { p, how }; this.nod = 1; if (!this.home.still) this.flash = 1; }
 
   update(dt) {
@@ -164,7 +164,7 @@ export const poser = {
       let q = null; const paw = function* () { for (let t = 0, ok = 0; t < 1.6 && ok < 0.12;) { const dt = yield; t += dt; this.lookAt = lens; this.cling(dt); q = g.hands[1]; ok = q?.on === 'bar' && q.t >= 1 ? ok + dt : 0; } return q?.on === 'bar' && q.t >= 1; }.bind(this); // 右爪搭稳了没有
       if (!(yield* paw())) return void (yield* this.climbOff());
       // 够按钮的时候，身子往那边歪过去一点，胸口也低下来
-      let bent = 0; const T0 = g.T; const reach = clamp(0.13 * this.k - this.sideOf(wall, this.c), 0, 0.26); const lean = (to) => (_, dt) => { const d = (to - bent) * min(1, dt * 10); bent += d; this.c.x += cos(h) * d * reach; this.c.z -= sin(h) * d * reach; g.low += (to - g.low) * min(1, dt * 7); if (S.low) g.T = { ...T0, back: T0.back - 0.13 * bent }; };
+      let bent = 0; const T0 = g.T; const reach = clamp(0.13 * this.k + 0.5 * max(0, 0.9 - this.k) - this.sideOf(wall, this.c), 0, 0.26); /* 胳膊短的多歪过去一点 */ const lean = (to) => (_, dt) => { const d = (to - bent) * min(1, dt * 10); bent += d; this.c.x += cos(h) * d * reach; this.c.z -= sin(h) * d * reach; g.low += (to - g.low) * min(1, dt * 7); if (S.low) g.T = { ...T0, back: T0.back - 0.13 * bent }; };
       // 伸爪：先搭到按钮上，再按下去；爪子和按钮一起往下走
       this.status = '伸爪去按按钮'; this.action.sniff = 0.5; let hit = false; const back = q.at.clone(), go = (v) => { q.from.copy(q.now); q.at.copy(v); q.t = 1e-3; };
       for (let n = this.index === 8 || random() < 0.2 ? 2 : 1; n--;) { // 有的一下不够，再按一下

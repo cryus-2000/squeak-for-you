@@ -11,7 +11,7 @@ export const face = (i) => `<span class="portrait">${portrait(PETS[i], i)}</span
 const slot = '<button class="pet next" data-next hidden></button>';
 export const nextUp = (q) => `<span class="portrait">${q.ready ? ICONS.parcel : shade(!!PETS[q.i].hamster)}</span><span class="say"><b>${q.label}</b><small>${q.text}</small></span><i class="bar" style="--v:${q.progress.toFixed(2)}"></i>`;
 const round = (id, icon, label, dot) => `<button class="cream round" id="${id}" title="${label}" aria-label="${label}">${ICONS[icon]}${dot ? '<span class="dot" hidden></span>' : ''}</button>`;
-const top = (id, title, balance) => `<div class="shopTop"><h2 id="${id}Title">${title}</h2>${balance ? `<div class="balance">${ICONS.seed}<strong data-seeds></strong> 颗瓜子</div>` : ''}<button class="shut" aria-label="关闭">${ICONS.close}</button></div>`;
+const top = (id, title, balance) => `<div class="shopTop"><h2 id="${id}Title">${title}</h2>${balance ? `<div class="balance">${ICONS.seed}<strong data-seeds></strong><span> 颗瓜子</span></div>` : ''}<button class="shut" aria-label="关闭">${ICONS.close}</button></div>`;
 
 // 特写里能一起做的事，分三行；only 限定大鼠或仓鼠
 export const ROWS = [['eat', '吃的'], ['fun', '逗它'], ['care', '照料']];

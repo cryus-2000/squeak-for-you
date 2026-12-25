@@ -80,7 +80,7 @@ export const GIFTS = [
   { key: 'petal', name: '一片干花瓣', from: [5, 4, 10], text: '压得平平的，在它肚子底下睡过一觉。' },
   { key: 'peapod', name: '一瓣豌豆壳', from: [1, 7], text: '里面还剩一颗小的，它自己都忘了。' },
   { key: 'pebble', name: '一颗圆石子', from: [11, 9, 2], text: '挖出来的，擦干净一看是灰绿色。' },
-  { key: 'coin', name: '一毛钱硬币', from: [0, 3], text: '亮晶晶的一枚，算是付过账了。' },
+  { key: 'coin', name: '一毛钱硬币', from: [0, 3], text: '亮晶晶的一枚，不知道它从哪儿捡来的。' },
   { key: 'grain', name: '一小段谷穗', from: [10, 11, 6], text: '上面的小米就剩两粒，刚好一人一粒。' },
   { key: 'ribbon', name: '一截丝带', from: [4, 5], text: '礼物盒上拆下来的，打卷的那头它特意留着。' },
   { key: 'clip', name: '迷你木夹子', from: [2, 3, 7], text: '夹照片用的那种，弹簧还好好的。' },

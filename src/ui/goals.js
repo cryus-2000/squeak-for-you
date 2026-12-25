@@ -13,7 +13,7 @@ const TICK = '<svg class="did" aria-hidden="true" viewBox="0 0 32 32"><circle cx
 const DAY = { food: ['care', '去添粮'], water: ['care', '去换水'], clean: ['care', '去换垫料'], toy: ['toy', '拿上逗逗棒'], treat: ['treat', '拿上零食'], nestplay: ['paper', '拿上纸巾'], drive: ['car', '去叫一只'], stroke: ['close', '抱过来'], favourite: ['close', '抱过来'], weigh: ['romp', '抱过来'], treatsolo: ['romp', '抱过来'], tickle: ['romp', '抱过来'], wave: ['romp', '抱过来'], peek: ['romp', '抱过来'], stand: ['romp', '抱过来'] };
 const EXTRA = { ...DAY, treat: null, toy: null, pet: ['close', '抱过来'], spot: ['close', '抱过来'], brux: ['close', '抱过来'], snack: ['romp', '抱过来'], rouse: ['romp', '抱过来'], chase: ['toy', '拿上逗逗棒'], lift: ['lift', '去窝里'], slowcall: ['call', '去叫叫'] };
 export const wayOf = (q) => (q.id === 'more' ? EXTRA[q.key] || EXTRA[q.kind] : DAY[q.kind]) || ['watch', '去看看'];
-const LIFT = '按住它不动，等小圈画满就能托起来。', WATCH = '等它们自己来，我们看着就行。';
+const LIFT = '按住它不动，等小圈画满，就能轻轻托起来啦。', WATCH = '它们想来的时候就会来，我们陪着看看吧。';
 
 // open()：打开今天的单子；home()：眼前的小窝；arrange()：去布置
 export function createGoalsUI({ ui, sim, sound, open, home, arrange, gifts }) {

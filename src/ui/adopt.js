@@ -33,7 +33,7 @@ export function createAdopt({ renderer, canvas, sim, sound, ui, home, close, len
   async function open() {
     if (on || box.open || ui.moving || ui.view !== 'home' || home.editing || ui.scenes.on) return;
     const a = sim.adoption(); if (!a || a.full) return;
-    if (home.fresh) return ui.note('先认识一下刚来的这位。', 0, 1);
+    if (home.fresh) return ui.note('我们先认识一下刚来的这只吧。', 0, 1);
     if (home.home.key !== 'rats') { await ui.visitHome('rats'); if (home.home.key !== 'rats' || box.open) return; }
     if (!names.length) names = sim.suggest(); sure = touched = false; view.value = '0'; box.scrollTop = 0;
     draw(); ui.seeds(); ui.show('#pickBox', leave);

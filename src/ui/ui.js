@@ -152,7 +152,7 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
     diary() { newDiary = false; badges(); drawDiary(); show('#diaryBox'); }, gifts() { newGift = false; badges(); drawGifts(); show('#giftsBox'); },
     guidebook() { const s = newPage ? 'habits' : undefined; newPage = false; badges(); album.open(s); },
     photos: () => photos.show(),
-    next: () => (!sim.next() ? adopt.open() : sim.next().ready ? meetNext() : note(`${PARCEL.label}${PARCEL.wait}。摸摸、添粮、玩一会儿都算。`, 3000, 1)),
+    next: () => (!sim.next() ? adopt.open() : sim.next().ready ? meetNext() : note('还有一只在来的路上，再等等它哦。', 3000, 1)),
   };
   const bar = createHomeBar({ ui, sim, home, dock, go, mine, unseen: (ui.unseen = () => ({ diary: newDiary, guidebook: newPage, gifts: newGift, photos: photos.fresh })) });
   const badges = () => { bar.draw(); if (gated && menu.on) menu.draw(); };
@@ -244,7 +244,7 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
   const dayName = (d) => { const a = new Date(), b = new Date(`${d}T12:00:00`), n = round((new Date(a.getFullYear(), a.getMonth(), a.getDate(), 12) - b) / 864e5); return n === 0 ? '今天' : n === 1 ? '昨天' : `${b.getMonth() + 1} 月 ${b.getDate()} 日`; };
   function drawDiary() {
     const by = new Map(); for (const q of sim.diary()) by.set(q.day, [...(by.get(q.day) || []), q]);
-    $('#diaryBox .body').innerHTML = by.size ? [...by].reverse().map(([d, list]) => `<section class="day"><h3>${dayName(d)}</h3>${list.map((q) => `<p><time>${q.time}</time><span>${esc(q.text)}</span><i>${q.pets.slice(0, 2).map(face).join('')}</i></p>`).join('')}</section>`).join('') : '<p class="empty">还没写呢。待一会儿，它们干了什么都会记在这儿。</p>';
+    $('#diaryBox .body').innerHTML = by.size ? [...by].reverse().map(([d, list]) => `<section class="day"><h3>${dayName(d)}</h3>${list.map((q) => `<p><time>${q.time}</time><span>${esc(q.text)}</span><i>${q.pets.slice(0, 2).map(face).join('')}</i></p>`).join('')}</section>`).join('') : '<p class="empty">还没写呢。陪它们待一会儿，做了什么都会记在这儿。</p>';
   }
   const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -259,7 +259,7 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
   // 小剧场：放过的片子，想看就再放一遍
   function drawFilms() {
     const box = $('#filmsBox .body'), list = scenes.list();
-    box.innerHTML = list.length ? `<ul class="reel">${list.map((k) => `<li>${ICONS.film}<b>${scenes.REPLAY[k]}</b><button data-again="${k}">放一遍</button></li>`).join('')}</ul>` : '<p class="empty">这会儿放不了，过一会儿再来。</p>';
+    box.innerHTML = list.length ? `<ul class="reel">${list.map((k) => `<li>${ICONS.film}<b>${scenes.REPLAY[k]}</b><button data-again="${k}">放一遍</button></li>`).join('')}</ul>` : '<p class="empty">这会儿放不了，过一会儿再来看吧。</p>';
     box.querySelectorAll('button').forEach((b) => (b.onclick = () => { $('#filmsBox').close(); scenes.again(b.dataset.again); }));
   }
 
@@ -276,7 +276,7 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
         ${backup.html()}
         <details><summary>怎么玩</summary><div class="howto">
           <p><b>摸</b>按住一只来回划。想抱过来慢慢摸，点右下角的“摸摸”，或者双击任意一只。</p><p><b>托起来</b>按住一只不动，等小圈画满，它就进了小布兜。拖到亮着的家具那儿松手，它自己会去用；放在空地上，它就接着玩。</p><p><b>叫过来</b>点一下某一只，底下就能叫它过来。点“它那页”，能看它的脾气、喜好，还有跟你熟不熟。</p><p><b>看</b>空地上拖着转，两指捏合或滚轮拉近，两指一起拖或右键拖着平移。</p>
-          ${sim.floors().built > 1 ? '<p><b>楼层</b>点下面的楼层按钮看哪一层，再点一下看回整栋。在“布置”里，把家具拖到楼层按钮上就能搬上搬下，也能收起一层。</p>' : ''}${sim.adoption() || save.own.length ? '<p><b>再接一只</b>点下面那个家的名字，里头有只小纸箱。自己挑花色、耳朵、毛和脾气，给它取个名字，最多接三只。名字在图鉴里能改。</p>' : ''}<p><b>照看</b>点粮碗添粮，点水壶换水。也可以点“照看”，换垫料也在那儿。</p><p><b>小木车</b>点桌上那辆车，或者在“一起玩”里点“小车”，叫一只大鼠来开。点一下桌面，它自己开过去；按住桌面，它跟着你走。</p><p><b>小相机</b>夹在围板上，大鼠想拍了会自己去按。照片在“回忆”的相册里，喜欢的可以用小别针别上，也能存下来。</p><p><b>图鉴</b>在“回忆”里，日记也在。看见它们做了什么，对应的一页就会翻开。桌上要是摆着本子、盒子和小篮子，点它们也行。</p><p><b>新来的</b>摸摸、添粮、陪着玩，都会让下一位早点到。门口的小纸箱动了，点一下打开。</p>${touchy ? '' : `<p><b>键盘</b>W A S D 挪着看，按住 Shift 快一点，Q、E 和方向键转，加减号缩放，0 回正，方括号键换一只，${sim.floors().built > 1 ? `${Array.from({ length: sim.floors().built }, (_, i) => i + 1).join('、')} 看哪一层，` : ''}空格摸，回车抱到跟前，Z X C V 是下面那几格，H 去谁家，T 今天的小事，Esc 放下手里的东西。布置时选中一件，W A S D 或方向键挪它，R 转一转。抱到跟前以后，A、D 转着看它。</p>`}<button data-k="guide">再看一遍引导</button></div></details>
+          ${sim.floors().built > 1 ? '<p><b>楼层</b>点下面的楼层按钮看哪一层，再点一下看回整栋。在“布置”里，把家具拖到楼层按钮上就能搬上搬下，也能收起一层。</p>' : ''}${sim.adoption() || save.own.length ? '<p><b>再接一只</b>点下面那个家的名字，里头有只小纸箱。自己挑花色、耳朵、毛和脾气，给它取个名字，最多接三只。名字在图鉴里能改。</p>' : ''}<p><b>照看</b>点粮碗添粮，点水壶换水。也可以点“照看”，换垫料也在那儿。</p><p><b>小木车</b>点桌上那辆车，或者在“一起玩”里点“小车”，叫一只大鼠来开。点一下桌面，它自己开过去；按住桌面，它跟着你走。</p><p><b>小相机</b>夹在围板上，大鼠想拍了会自己去按。照片在“回忆”的相册里，喜欢的可以用小别针别上，也能存下来。</p><p><b>图鉴</b>在“回忆”里，日记也在。看见它们做了什么，对应的一页就会翻开。桌上要是摆着本子、盒子和小篮子，点它们也行。</p><p><b>新来的</b>摸摸、添粮、陪着玩，下一只就会早点到。门口的小纸箱动了，点一下打开。</p>${touchy ? '' : `<p><b>键盘</b>W A S D 挪着看，按住 Shift 快一点，Q、E 和方向键转，加减号缩放，0 回正，方括号键换一只，${sim.floors().built > 1 ? `${Array.from({ length: sim.floors().built }, (_, i) => i + 1).join('、')} 看哪一层，` : ''}空格摸，回车抱到跟前，Z X C V 是下面那几格，H 去谁家，T 今天的小事，Esc 放下手里的东西。布置时选中一件，W A S D 或方向键挪它，R 转一转。抱到跟前以后，A、D 转着看它。</p>`}<button data-k="guide">再看一遍引导</button></div></details>
         <details><summary>声音是哪儿来的</summary><div class="credits"><p>叫声和响动全是真实录音，裁短、调过响度。</p>
           <p>小窝的曲子有三首，白天、夜里和开小木车时各放一首，都是用 <a href="https://suno.com/" target="_blank" rel="noopener">Suno</a> 做的，也就是人写要求、AI 生成的音乐：Sunny Nest Afternoon、Hushed Little Lullaby、Tiny Wooden Car。</p>
           <p>“<a href="https://freesound.org/people/Sabacky/sounds/824747/" target="_blank" rel="noopener">Wood Shavings Crackling and Handling</a>”，Sabacky，<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>：钻垫料、刨垫料、倒粮、扯纸巾。有裁切。</p>
@@ -314,7 +314,7 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
   function swap(go) {
     return new Promise((done) => cut.after((drawn) => {
       let join = null;
-      try { const ok = drawn && cut.grab(); join = go(); paint(); if (!ok) cut.clear(); else if (ui.calm || !join) cut.fade(pick(320, 220, 160)); else join(); } catch (e) { console.error(e); cut.clear(); note('没抱稳，再试一次。'); }
+      try { const ok = drawn && cut.grab(); join = go(); paint(); if (!ok) cut.clear(); else if (ui.calm || !join) cut.fade(pick(320, 220, 160)); else join(); } catch (e) { console.error(e); cut.clear(); note('没抱稳，我们再试一次吧。'); }
       moving = false; hurry = null; ui.refresh(); done();
     }));
   }
@@ -362,7 +362,7 @@ export function createUI({ renderer, canvas, lite, gate, onView }) {
   // 点开纸箱。在大鼠家等的是大鼠，就地打开；别的情况先过去再打开
   function meetNext() {
     const q = sim.next(); if (!q?.ready || moving || home.editing || scenes.playing) return;
-    if (home.fresh) return note('先认识一下刚来的这位。', 0, 1);
+    if (home.fresh) return note('我们先认识一下刚来的这只吧。', 0, 1);
     const key = PETS[q.i].home;
     if (view === 'home' && home.home.key === key) return home.greet(sim.welcome());
     const r = sim.welcome(); if (view === 'home') return hop(r.home).then(() => home.greet(r)); // 先记下它到了，再过去

@@ -1,4 +1,5 @@
 // 两只（或更多）鼠之间的事。一只牵头，另一只跟着演；谁先被打断，这一段就到此为止。
+import { placeOf } from './scraps.js';
 import { onSkin } from './body.js';
 import { toWorld } from './nav.js';
 import { clamp, ease, pick, range, wrap } from './util.js';
@@ -223,7 +224,7 @@ export const social = {
         for (let q = 0; q < 0.8 && has() && !got;) { q += yield; const m = o.rig.mouthPoint(); this.action.mouth = m; const p = this.rig.mouthPoint(); got = hypot(p.x - m.x, p.z - m.z) < 0.3 * this.k; }
         this.action.mouth = null; this.reachOut = false;
         if (got && has() && random() < 0.6) {
-          const kind = o.prop.userData.treat; o.drop(); this.tell('steal', { with: [o.index], food: kind }); o.interrupt(o.robbed(this), 'steal'); this.status = '抢到了' + o.pet.name + '的零食'; return yield* this.enjoy(kind, true);
+          const from = placeOf(o.prop), kind = o.prop.userData.treat; o.drop(); this.tell('steal', { with: [o.index], food: kind }); o.interrupt(o.robbed(this), 'steal'); this.status = '抢到了' + o.pet.name + '的零食'; return yield* this.enjoy(kind, true, from);
         }
         this.rig.setPose('crouch', 8); yield* this.wait(0.3);
       } else {

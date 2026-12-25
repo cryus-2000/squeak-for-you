@@ -87,12 +87,12 @@ export class Critter {
     const a = this.action; a.perch = a.mouth = a.paw = a.hind = a.earTo = a.belt = a.surface = null; a.steep = 0; a.sniff = undefined; a.fold = a.kick = a.air = 0; a.boggle = false; this.jam = 0; this.perch = null; this.backing = this.planted = false; this.dodge = null; this.giving = this.heading = this.claim = null; this.yielding = this.trekking = false; this.gave = 0; this.seeking = null; this.unbend = 0;
     this.shutTo = undefined; this.lookAt = null; this.bendTo = 0; this.rollTo = 0; this.pitchTo = 0; this.rig.bob = 0; this.rig.tilt = 0; this.rig.load = 0; this.reachOut = this.leanOn = false; this.pillow = this.pal = this.nestle = null; this.speed = 0; this.duet = null; this.buddy = null; this.guest = null;
     if (this.rig.roll > PI) this.rig.roll -= PI * 2; if (this.rig.roll < -PI) this.rig.roll += PI * 2;
-    if (this.prop) { const t = this.prop.userData.treat; if (t && !this.inside) { const m = this.rig.mouthPoint(); this.home.lay(t, m.x, m.z, m.y, this.lv); } else if (this.prop.userData.paper) this.dropStrip(); this.drop(); }
+    if (this.prop) { const t = this.prop.userData.treat; if (t && !this.inside) { const m = this.rig.mouthPoint(); this.home.lay(t, m.x, m.z, max(0.1, m.y - this.y0), this.lv, true); } else if (this.prop.userData.paper) this.dropStrip(); this.drop(); }
   }
 
   // 身子在地上的投影：五个圆，跟着真实的骨头走
-  circles() { return this.settleAt ? [...this.balls, this.settleAt] : this.balls; } // settleAt：正从围栏上翻进来，落脚的那块先占着，见 over.js
-  trace() { for (const b of this.balls) { skin(this.rig, 0, this.pet.body.spineY, b.at, V); b.x = V.x; b.z = V.z; const g = this.lean; if (g) { const o = min(0, -0.02 - (g.W.stop || 0) - b.r - this.aheadOf(g.W, V)); b.x += g.n.x * o; b.z += g.n.z * o; } } } // 探到栏杆外面的脑袋不算撞着护栏
+  circles() { return this.settleAt ? [...this.balls, this.settleAt] : this.morsel ? this.laden : this.balls; } // settleAt：正从围栏上翻进来，落脚的那块先占着，见 over.js；morsel：嘴前头叼着的那颗也占地方
+  trace() { for (const b of this.balls) { skin(this.rig, 0, this.pet.body.spineY, b.at, V); b.x = V.x; b.z = V.z; const g = this.lean; if (g) { const o = min(0, -0.02 - (g.W.stop || 0) - b.r - this.aheadOf(g.W, V)); b.x += g.n.x * o; b.z += g.n.z * o; } } this.mouthful(); } // 探到栏杆外面的脑袋不算撞着护栏
 
   // —— 每帧 ——
   update(dt) {
@@ -254,6 +254,7 @@ export class Critter {
     else if (this.mode === 'still' && this.pace < 0.2 && rig.goal.hands !== 'mouth' && !this.action.mouth) y = sin(rig.time * 0.7) * 0.25;
     if (this.action.hang) { p = min(p, 0.06); y = clamp(y, -0.5, 0.5); } // 仰得太厉害，耳朵会压进布里
     if (rig.goal.hands === 'mouth') { y *= 0.3; p = clamp(p, -0.2, 0.06); } // 两只爪子正捧着吃：听见动静只转耳朵、稍微偏偏头，嘴不离开爪子
+    if (this.prop && rig.food !== this.prop && !this.action.mouth && !this.prop.userData.strip) p = clamp(p, -0.05, 0.3) + 0.2; // 嘴里叼着一颗：头抬起来一点，不拖着地走
     const up = max(rig.handW.face || 0, rig.handW.mouth || 0); y *= 1 - 0.55 * up; if (p > 0) p *= 1 - 0.75 * up; // 爪子捧在脸上、嘴边的时候只斜着瞄一眼，不把脸扭开，爪子才还在脸上
     rig.lookYaw += (y - rig.lookYaw) * min(1, dt * (this.turning ? 11 : 5)); rig.lookPitch += (p - rig.lookPitch) * min(1, dt * 5);
     this.action.earTo = hear || this.earsTo || null;
@@ -418,12 +419,17 @@ export class Critter {
     }
     this.pitchTo = 0; this.action.air = 0; this.busy = this.low = false;
   }
-  drop() { this.rig.food = null; if (this.prop) { this.prop.removeFromParent(); this.prop = null; } }
+  // 叼着的那颗这会儿在哪儿、多大；捧着吃的、纸条不算
+  mouthful() {
+    const m = this.prop; if (!m || m === this.rig.food || m.userData.strip) { this.morsel = null; return; }
+    const b = (this.held1 ||= { at: this.nose, x: 0, y: 0, z: 0, r: 0 }), q = this.rig.headPoint(m.position.x, m.position.y, m.position.z, V); b.x = q.x; b.y = q.y; b.z = q.z; b.r = 0.02 + (m.userData.kind === 'broccoli' ? 0.1 : 0.07); this.laden ||= [...this.balls, b]; this.morsel = b;
+  }
+  drop() { this.rig.food = null; this.morsel = null; if (this.prop) { this.prop.removeFromParent(); this.prop = null; } }
   // 东西叼在嘴里 / 捧在两只前爪中间
   hold(mesh, mouth, size = 0.05) {
     this.drop(); const s = this.pet.body.nose; this.prop = mesh; if (mouth && mesh.userData.strip) { mesh.userData.sway = dangle(this, mesh); this.rig.group.add(mesh); mesh.userData.sway(0); return; } // 纸条是软的，垂着晃，见 paper.js
     mesh.scale.divideScalar(this.k);
-    const q = this.rig.bite(size / this.k); if (mouth) mesh.position.set(0, s.y - 0.07 - size * 0.35 / this.k, s.z + 0.02 + size * 0.4 / this.k); else mesh.position.set(0, q.y, q.z); mesh.rotation.set(0, 0, mouth ? 0 : 0.6); this.rig.headGroup.children[0].add(mesh); if (!mouth) this.rig.food = mesh; // 前爪照着它的大小捧，见 rig.js 的 grip
+    const q = this.rig.bite(size / this.k), kind = mouth && mesh.userData.kind, r = size / this.k; if (mouth) mesh.position.set(0, s.y - 0.05 - r * 0.3, s.z + (kind === 'broccoli' ? 0.09 / this.k - 0.015 : r * 0.85)); else mesh.position.set(0, q.y, q.z); mesh.rotation.set(kind === 'broccoli' ? PI / 2 : 0, 0, !mouth ? 0.6 : kind === 'seed' ? PI / 2 : 0); /* 叼在门牙尖上，不塞进下巴里：瓜子横着衔，西兰花咬着梗、花球朝前 */ this.rig.headGroup.children[0].add(mesh); if (!mouth) this.rig.food = mesh; // 前爪照着它的大小捧，见 rig.js 的 grip
   }
   // 从 s 这边的肩膀朝 p 伸，最多伸出胳膊的几成
   armTo(p, s, q) {

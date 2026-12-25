@@ -72,7 +72,7 @@ export const arrival = {
     f.group = makeFurniture('parcel', this.unit); f.group.rotation.order = 'YXZ'; f.spots = f.def.spots; f.t = 0; f.stir = 0; f.next = 0.8; f.drop = 1; f.nosy = this.time + range(3, 6);
     this.scene.add(f.group); this.box = f; this.sync(f); this.refresh();
     for (const p of this.pets) if (!p.lv && !p.inside && !p.busy && p.circles().some((c) => hypot(...this.nav.push(c.x, c.z, c.r * 0.8)) > 0.3)) p.evict();
-    for (const L of [this.treats, this.papers]) for (const t of L) if (!t.lv) { const n = this.nav.push(t.x, t.z, 0.3); t.mesh.position.x = t.x += n[0]; t.mesh.position.z = t.z += n[1]; } for (const t of this.papers) if (!t.lv) lay(this, t);
+    for (const L of [this.treats, this.papers]) for (const t of L) if (!t.lv) { const n = this.nav.push(t.x, t.z, 0.3); t.mesh.position.x = t.x += n[0]; t.mesh.position.z = t.z += n[1]; t.low = undefined; } for (const t of this.papers) if (!t.lv) lay(this, t);
     return f;
   },
   dropBox() {

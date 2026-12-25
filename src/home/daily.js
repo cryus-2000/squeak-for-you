@@ -117,7 +117,7 @@ export const daily = {
   *idleFor(T, each) { for (let t = 0; t < T;) { const dt = yield; t += dt; if (this.touched) return true; each?.(t, dt); } return false; }, // 等着，又摸上了就返回 true
   // 摸到一半手停了：拿头顶两下，或者搭一只爪过来。又摸上了返回 true，接着享受
   *askMore() {
-    const e = this.home.eye(), k = this.k; this.status = '意犹未尽'; this.lookAt = e; this.rig.setPose('sniff', 4); if (yield* this.idleFor(0.6)) return true;
+    const e = this.home.eye(), k = this.k; this.status = '还想让你摸摸'; this.lookAt = e; this.rig.setPose('sniff', 4); if (yield* this.idleFor(0.6)) return true;
     if (this.glad() < 0.4 && this.bond < 2) return yield* this.idleFor(0.9); let again;
     if (this.pet.hamster || random() < 0.5) { // 仓鼠胳膊短，伸出来也埋在肚皮的毛里，只拿头顶
       this.status = '拿头顶你的手'; this.lookAt = null; this.rig.setPose('crouch', 6);
@@ -128,7 +128,7 @@ export const daily = {
       again = yield* this.idleFor(2.1, (t) => { if (t < 0.3) return; const w = ease(min(1, (t - 0.3) / 0.35)), p = [null, null], q = this.pit(s); q.x += sin(this.h) * k; q.y += (0.05 + 0.16 * sin(t * 6)) * k; q.z += cos(this.h) * k; p[i] = this.armTo(q, s, 0.55 + 0.4 * w); p[i].dir = { x: sin(this.h), y: 0.2, z: cos(this.h) }; this.paws(...p); }); // 往前平平地伸出来，伸到自己胳膊那么长
       this.action.paw = null;
     }
-    this.shutTo = undefined; if (again) return true; this.status = '意犹未尽'; this.lookAt = e; this.rig.setPose('sniff', 4); return yield* this.idleFor(0.7);
+    this.shutTo = undefined; if (again) return true; this.status = '还想让你摸摸'; this.lookAt = e; this.rig.setPose('sniff', 4); return yield* this.idleFor(0.7);
   },
 
   // —— 跟同伴 ——

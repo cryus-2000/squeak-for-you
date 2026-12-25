@@ -1,0 +1,58 @@
+/* —— 开门前的那幅画：小鼠叼着瓜子沿桌边回窝 —— 画面在 road.cjs，怎么走在 loading.js。
+   名字都带 r-：窝搭好以后 #gate 会挪进 #loft，别撞上里头的样式。
+   尺寸都用 --u（一格多大，跟着屏幕走）；--g 是脚踩的那条线离顶上多远，--hx 是小木屋的左边 */
+#road { display:none; position:absolute; inset:0; z-index:-1; overflow:hidden; background:#f0dcbf; }
+#road.on { display:block; }
+#road *, #road *::before, #road *::after { position:absolute; display:block; box-sizing:border-box; pointer-events:none; }
+#road img { max-width:none; }
+#road .r-far, #road .r-trail, #road .r-rat > div { overflow:hidden; }
+#road img { transform-origin:0 0; }
+#road .r-far { inset:0; }
+/* 墙纸的细条，和窗户照进来的一块光 */
+#road .r-far::before { content:""; inset:0 0 auto; height:var(--g); background:repeating-linear-gradient(90deg,#fff3dc00 0 calc(var(--u) * 17),#fff3dc66 calc(var(--u) * 17) calc(var(--u) * 19),#fff3dc00 calc(var(--u) * 19) calc(var(--u) * 34)); mask:linear-gradient(#0000 12%,#000 70%); -webkit-mask:linear-gradient(#0000 12%,#000 70%); }
+#road .r-sun { left:calc(var(--hx) - var(--u) * 150); top:calc(var(--g) - var(--u) * 235); width:calc(var(--u) * 210); height:calc(var(--u) * 170); transform:skew(-24deg,7deg); opacity:.62; filter:blur(calc(var(--u) * 2.4)); background:linear-gradient(90deg,#fff6df 47%,#fff0 47% 53%,#fff6df 53%); mask:linear-gradient(#000 46%,#0000 46% 53%,#000 53%); -webkit-mask:linear-gradient(#000 46%,#0000 46% 53%,#000 53%); }
+/* 一根麻绳，挂着碎花小旗和灯泡 */
+#road .r-string { left:0; right:0; top:var(--rope); height:calc(var(--u) * 62); }
+#road .r-flags { top:0; width:calc(var(--u) * 473.5); height:auto; filter:drop-shadow(0 calc(var(--u) * 3) calc(var(--u) * 1.5) #7a47202e); }
+#road .r-bulb { width:calc(var(--u) * 58); height:calc(var(--u) * 58); margin:calc(var(--u) * -29) 0 0 calc(var(--u) * -29); border-radius:50%; background:radial-gradient(#fffbe6 0 9%,#ffd57ad9 15%,#ffc35c52 34%,#ffb84a00 68%); opacity:0; }
+#road .r-peg { width:calc(var(--u) * 6); height:calc(var(--u) * 6); margin:calc(var(--u) * -1) 0 0 calc(var(--u) * -2); border-radius:50%; background:radial-gradient(circle at 35% 30%,#d9a870,#9c6a3c); box-shadow:0 calc(var(--u) * 1.5) calc(var(--u) * 2) #7a472055; }
+/* 桌子和垂下来的碎花布 */
+#road .r-wood { left:0; right:0; top:calc(var(--g) - var(--u) * 46); height:calc(var(--u) * 80); background-size:auto 100%; background-position:var(--hx) 0; box-shadow:0 calc(var(--u) * -.7) 0 #f7d9ab, 0 calc(var(--u) * -4) calc(var(--u) * 7) #7a472030; }
+#road .r-cloth { left:0; right:0; top:calc(var(--g) + var(--u) * 33); bottom:0; background-size:auto calc(var(--u) * 88.4); background-position:calc(var(--u) * -40) 0; background-color:#a8604f; }
+#road .r-cloth::before { content:""; inset:0; background:linear-gradient(#fff4dfcc 0 calc(var(--u) * 1),#ffe9d640 calc(var(--u) * 1) calc(var(--u) * 5.6),#6b2416a6 calc(var(--u) * 5.6),#6b241633 calc(var(--u) * 9),#6b241600 calc(var(--u) * 16) calc(var(--u) * 40),#5a1c1259 calc(var(--u) * 88)); }
+#road .r-cloth::after { content:""; left:0; right:0; top:calc(var(--u) * 3); border-top:calc(var(--u) * .6) dashed #fff6e6cc; }
+#road .r-jar { left:var(--jx); top:calc(var(--g) - var(--u) * 85); width:calc(var(--u) * 50); filter:drop-shadow(calc(var(--u) * 5) calc(var(--u) * 1) calc(var(--u) * 2) #4f28104d); }
+#road .r-seed { width:calc(var(--u) * 6.4); left:calc(var(--jx) + var(--u) * 66); top:calc(var(--g) - var(--u) * 38); rotate:38deg; filter:drop-shadow(1px 1px 1px #4f281066); }
+#road .r-s2 { left:calc(var(--jx) + var(--u) * 80); top:calc(var(--g) - var(--u) * 30); rotate:-52deg; }
+#road.slim .r-seed { display:none; } /* 窄屏上掉的那两颗正好在它嘴边，看着像叼了三颗 */
+#road .r-house { left:var(--hx); top:calc(var(--g) - var(--u) * 163); width:calc(var(--u) * 287.6); height:auto; }
+#road .r-shade { left:calc(var(--hx) + var(--u) * 6); top:calc(var(--g) - var(--u) * 26); width:calc(var(--u) * 310); height:calc(var(--u) * 56); filter:blur(calc(var(--u) * 3)); }
+#road .r-shade::before { content:""; inset:0; background:#4f281080; clip-path:polygon(1% 12%,41% 80%,46% 84%,99% 34%,92% 8%); }
+/* 门洞右边那条框和后头的墙再盖一层，裁的线就是门洞的边：小鼠进去了，身子是一点一点被门框挡住的 */
+#road .r-front { left:var(--hx); top:calc(var(--g) - var(--u) * 163); width:calc(var(--u) * 287.6); height:calc(var(--u) * 180.4); clip-path:polygon(25.3% 49.8%,27.2% 51%,28.8% 53.2%,30.3% 57.1%,31.4% 61.5%,31.9% 67.5%,31.9% 90.7%,46.8% 98%,92.3% 85.7%,92.3% 40.3%,72.1% 28.2%,27.8% 28.2%,25.3% 40.3%); }
+#road .r-front > [class][class] { left:0; top:0; }
+#road .r-lamp { left:var(--hx); top:calc(var(--g) - var(--u) * 163); width:calc(var(--u) * 287.6); height:calc(var(--u) * 180.4); opacity:0; }
+#road .r-door { inset:0; clip-path:polygon(19.8% 83.7%,19.8% 64.5%,20.6% 57.5%,22.5% 52%,24.4% 49.8%,25.3% 49.8%,27.2% 51%,28.8% 53.2%,30.3% 57.1%,31.4% 61.5%,31.9% 67.5%,31.9% 90.1%); background:radial-gradient(circle at 26% 68%,#fff2b8f2,#ffd070cc 10%,#f7a14a99 20%); }
+#road .r-pane { left:calc(var(--u) * 27.6); top:calc(var(--u) * 79.6); width:calc(var(--u) * 12.4); height:calc(var(--u) * 24.7); border-radius:50%; background:radial-gradient(#ffeaa0d9,#ffc45fa6 70%,#ffb84a00 74%); }
+#road .r-pane + .r-pane { left:calc(var(--u) * 108.2); top:calc(var(--u) * 105); }
+#road .r-pane + .r-pane + .r-pane { left:calc(var(--u) * 190.8); top:calc(var(--u) * 93); width:calc(var(--u) * 25.5); height:calc(var(--u) * 32); }
+#road .r-halo { left:calc(var(--u) * -80); top:calc(var(--u) * 20); width:calc(var(--u) * 310); height:calc(var(--u) * 210); background:radial-gradient(closest-side,#ffd27a5c,#ffc05c26 55%,#ffb84a00); }
+/* 小鼠：外头这层挪位置，里头两条长图换样子：上半身、腿。里头那层的原点在它肚子底下的地上 */
+#road .r-rat { left:0; top:var(--g); width:0; height:0; }
+#road .r-rat > i { left:calc(var(--u) * -46); top:calc(var(--u) * -7); width:calc(var(--u) * 96); height:calc(var(--u) * 15); border-radius:50%; background:radial-gradient(closest-side,#4a240f9e,#4a240f57 50%,#4a240f00); }
+#road .r-top { left:calc(var(--u) * -100.57); top:calc(var(--u) * -55.91); width:calc(var(--u) * 167.39); height:calc(var(--u) * 68.86); }
+#road .r-low { left:calc(var(--u) * -47.73); top:calc(var(--u) * -21.14); width:calc(var(--u) * 87.27); height:calc(var(--u) * 29.66); }
+#road .r-body { left:0; top:0; width:calc(var(--u) * 334.77); height:calc(var(--u) * 275.45); }
+#road .r-legs { left:0; top:0; width:calc(var(--u) * 261.82); height:calc(var(--u) * 237.27); }
+/* 走过的地方留下浅浅的小脚印：外框跟着往右挪，里头反着挪回来，露出来的就越来越长 */
+#road .r-trail { left:0; top:calc(var(--g) - var(--u) * 8.5); width:100%; height:calc(var(--u) * 17); }
+#road .r-trail i { inset:0; background-repeat:repeat-x; background-size:calc(var(--u) * 23.81) 100%; opacity:.6; }
+:root[data-night] #road { background:#3a2114; }
+:root[data-night] #road .r-far::before { opacity:.07; }
+:root[data-night] #road .r-sun { opacity:.05; }
+:root[data-night] #road :is(.r-string img,.r-wood,.r-cloth,.r-jar,.r-seed,.r-house) { filter:brightness(.6) sepia(.3) hue-rotate(-7deg) saturate(1.35); }
+:root[data-night] #road .r-rat > div { filter:brightness(.82) sepia(.18) hue-rotate(-6deg); }
+:root[data-night] #road .r-trail i { opacity:.35; }
+/* 画收走的时候（loading.js 里 __bar(2)）：底下那张纸先撤掉，按钮等画淡完了再出来 */
+#gate.in::before { opacity:0; transition:none; }
+#gate.in:not(.ready) .go { opacity:0; pointer-events:none; }

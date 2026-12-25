@@ -886,7 +886,7 @@ html, body {
 #loft .hand { display:flex; align-items:center; justify-content:space-between; min-height:44px; padding-left:11px; font-size:14px; }
 #loft .hand > span { display:flex; align-items:center; gap:7px; }
 #loft .hand .shut { margin:0; }
-#loft .hand > [data-do=other] { margin-left:auto; padding:0 10px; color:var(--accent); font-weight:600; }
+#loft .hand > :is([data-do=other], [data-do=visit]) { margin-left:auto; flex:none; white-space:nowrap; padding:0 10px; color:var(--accent); font-weight:600; }
 #loft .hand .thumb { width:30px; height:30px; }
 #loft .hand .shut svg { width:20px; height:20px; }
 #loft .hand + .cells { height:72px; }

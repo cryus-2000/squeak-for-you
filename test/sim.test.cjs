@@ -287,6 +287,8 @@ const tests = {
       const a = load(), b = load(), sa = a.loadSave(); assert.equal(a.writeSave(sa), true); const sb = b.loadSave(); sb.seeds = 12; assert.equal(b.writeSave(sb), true);
       assert.equal(a.isStale(), true); assert.equal(a.writeSave(sa), 'stale'); assert.equal(JSON.parse(mem[a.SAVE_KEY]).seeds, 12); assert.equal(b.writeSave(sb), true);
       const c = load(); assert.equal(c.loadSave().seeds, 12); assert.equal(c.isStale(), false); assert.equal(c.writeSave(c.loadSave()), true); assert.equal(b.isStale(), true);
+      { const d = load(), sd = d.loadSave(); c.loadSave(); const sc = c.loadSave(); for (let i = 0; i < 3; i++) { sc.seeds = 40 + i; assert.equal(c.writeSave(sc), true); } // d 先开着、还没写过，c 又存了几回：d 要认得出自己旧了
+        assert.equal(d.isStale(), true); sd.seeds = 1; assert.equal(d.writeSave(sd), 'stale'); assert.equal(JSON.parse(mem[c.SAVE_KEY]).seeds, 42); assert.equal(c.isStale(), false); }
       delete mem[a.WHO_KEY]; assert.equal(a.writeSave(sa), true); // 旧版存档没有这一项，照常写
     } finally { global.localStorage = saved; }
   },

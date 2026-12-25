@@ -36,7 +36,7 @@ const tests = {
   },
   '还差一样只说一回；轮到说的时候楼已经在搭了，就不说'() {
     const w = make(LIVE(7, 1, { goals: { ok: 1, done: 2 } })), s = w.sim, got = []; const v = createSim({ save: s.state, now: () => w.t, random: rng(1), onNotice: (t, g, top, m) => got.push([t, m]), around: () => null, onPage() {} });
-    for (let k = 0; k < 900; k++) { w.t += 2000; v.tick(2); } const one = got.filter(([t]) => /只差一样|再凑齐一样/.test(t)); assert.equal(one.length, 1, got.map((q) => q[0]).join('|')); assert.equal(one[0][1].ok(), true); v.state.goals.done = 3; assert.equal(one[0][1].ok(), false); assert(v.startFloor()); assert.equal(one[0][1].ok(), false);
+    for (let k = 0; k < 900; k++) { w.t += 2000; v.tick(2); } const one = got.filter(([t]) => /就差一样|还差一样/.test(t)); assert.equal(one.length, 1, got.map((q) => q[0]).join('|')); assert.equal(one[0][1].ok(), true); v.state.goals.done = 3; assert.equal(one[0][1].ok(), false); assert(v.startFloor()); assert.equal(one[0][1].ok(), false);
   },
   '别的房子不提加盖（有侧屋的提侧屋）；每座房子、每家摆什么，都不派做不了的事'() {
     const NEEDS = { nestplay: 1, huddle: 1, ratwheel: 1, tunnel: 1, hammock: 1, lookout: 1, peas: 1, hide: 1, chew: 1, ratdig: 1 }, types = make(LIVE(12, 3)).sim.houses().map((h) => h.type); assert.equal(types.length, 5); const met = new Set();
@@ -140,7 +140,7 @@ const tests = {
     const v = make(null); for (let k = 0; k < 6; k++) v.sim.stroke(5, 1); v.sim.rise(); assert.equal(v.sim.state.guide, 0); v.sim.state.homes.rats.food = 0.3; v.sim.refill('rats', 'food'); assert.equal(v.sim.state.guide, 2); v.sim.restart(); assert.equal(v.sim.state.guide, 0);
   },
   '头一件小事做完：说一声还差几样能加盖，每层只说一回'() {
-    const w = make(LIVE(5, 1)), n = () => w.said.filter((x) => x.kind === 'goal' && /再凑齐/.test(x.text)).length; w.sim.state.goals.done = 0; w.t += 60e3; wait(w, 10); assert.equal(n(), 0); w.sim.state.goals.done = 1; w.t += 60e3; wait(w, 10); assert(!w.sim.goal().ready); assert.equal(n(), 1); wait(w, 60); assert.equal(n(), 1);
+    const w = make(LIVE(5, 1)), n = () => w.said.filter((x) => x.kind === 'goal' && /^还差.样，就能/.test(x.text)).length; w.sim.state.goals.done = 0; w.t += 60e3; wait(w, 10); assert.equal(n(), 0); w.sim.state.goals.done = 1; w.t += 60e3; wait(w, 10); assert(!w.sim.goal().ready); assert.equal(n(), 1); wait(w, 60); assert.equal(n(), 1);
   },
   '文案：干净，不带名字，不重样'() {
     const all = []; (function walk(v) { if (typeof v === 'string') all.push(v); else if (v && typeof v === 'object') Object.values(v).forEach(walk); })([G.GOAL_SAY, G.MORE_SAY, G.SIGN_SAY, G.DID, G.PRINT_SAY, G.NEWS, G.NEAR, copy.TASKS]);

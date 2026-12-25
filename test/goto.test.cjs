@@ -61,6 +61,15 @@ const tests = {
       } finally { performance.now = real; } D.stop(H); H.dispose();
     } screen(1440, 900);
   },
+  async '底下那颗“去布丁家”：没上车先点也算数，点一下真开得到；在去的路上、到了、要回窝了就不放；布丁没搬来不提'() {
+    const M = await X; for (const [type, sz, early] of [['wood', [390, 844], 1], ['tree', [844, 390], 0], ['green', [1440, 900], 0]]) {
+      screen(...sz); let drawn = 0, open = true; const U = ui([]); U.dock = { refresh: () => { drawn++; D.say; } }; const w = nest(M, { type, seed: 4, folk: [3] }), H = w.H, c = H.car, t = c.trip, id = type + sz, D = M.createDrive({ ui: U, done: none, door: () => open }); ready(w); assert.ok(!D.near, id); D.visit(); assert.equal(t.sent, 0, '没在开车，点了不算');
+      assert.ok(w.run(60, () => !D.start(H)), id); D.say; const tick = () => D.frame(H, DT), go = (n, ok) => w.run(n, () => { tick(); return ok(); }); w.run(0.2, () => { tick(); }); open = false; assert.ok(!D.near, '布丁没搬来'); open = true; assert.ok(D.near, id);
+      if (!early) assert.ok(go(150, () => c.rider?.outing?.on), id); const n = t.sent, m = drawn; D.visit(); assert.equal(t.sent, n + 1); assert.ok(!D.near, id); D.visit(); assert.equal(t.sent, n + 1, '连点两下只算一回'); tick(); assert.ok(drawn > m, '底下那行要跟着重画');
+      assert.ok(go(200, () => t.mode === 'there'), id + ' 没到'); assert.equal(t.goal.thing?.pen, 'syrian', id); assert.ok(!D.near, id); const T0 = c.yard.T.c; t.send({ x: T0.x - 2, z: T0.z + 2.4 }); assert.ok(go(10, () => D.near), id + ' 去别处了，按钮要回来');
+      t.tired = true; assert.ok(!D.near, '玩够了不放'); t.tired = false; D.stop(H); assert.ok(!D.near); H.dispose();
+    } screen(1440, 900);
+  },
   async '插下的旗子、停下来的车，电脑和手机上都看得见，不在按钮底下'() {
     const M = await X, said = [], U = ui(said), bad = []; let all = 0; for (const type of KINDS) for (const s of [[1440, 900], [844, 390], [390, 844]]) {
       screen(...s); const w = nest(M, { type, seed: 6, folk: [3, 4] }), H = w.H, c = H.car, t = c.trip, id = type + ' ' + s.join('x'), D = M.createDrive({ ui: U, done: none }); ready(w); let why = 1; w.run(30, () => !(why = D.start(H))); assert.ok(!why, id + why); assert.ok(w.run(150, () => { D.frame(H, DT); return c.rider?.outing?.on; }), id); const V = c.root.position.constructor;

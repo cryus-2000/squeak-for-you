@@ -56,3 +56,6 @@
 @media (prefers-reduced-motion:reduce) { #loft #today.bump, #loft .tasks li.here, #loft #note .did * { animation:none!important; } }
 /* 左上那枚写着加盖哪一层时宽一些，横着的手机上中间那句让出地方 */
 @media (min-width:780px) and (max-width:1023px) { #loft.home:is(.low,.wide) :is(#note,#guide) { max-width:min(460px,calc(100% - 520px)); } }
+
+/* 最窄的手机：标题一行放完，瓜子只留图和数字 */
+@media (max-width:350px) { #loft .shopTop h2 { white-space:nowrap; } #loft .shopTop .balance span { display:none; } }

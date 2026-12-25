@@ -12,7 +12,7 @@ export const bedtime = {
     const T = (this.tuck = { t: 0, from, span, end: from + span + OFF, on: 1, out: 0, said: 0 }); if (this.still) T.t = T.end;
     this.pets.forEach((p, i) => {
       if (p.asleep) return; if (!p.ready || p.lean || p.link) { p.need.energy = min(p.need.energy, 0.05); return; } // 正在爬、在窝里、在忙的：忙完了自己去睡
-      p.interrupt((function* () { yield* p.wait(0.3 + 0.35 * i * k); p.status = '困了，就地趴下'; if (!(yield* p.offWay())) return yield* p.idle(); p.need.energy = min(p.need.energy, 0.3); yield* p.nap(90); })(), 'sleep');
+      p.interrupt((function* () { yield* p.wait(0.3 + 0.35 * i * k); p.status = '困了，趴下来睡'; if (!(yield* p.offWay())) return yield* p.idle(); p.need.energy = min(p.need.energy, 0.3); yield* p.nap(90); })(), 'sleep');
     });
     return T.end - T.t;
   },

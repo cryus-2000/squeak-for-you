@@ -4,12 +4,14 @@ import { AdditiveBlending, Box3, CanvasTexture, DoubleSide, Mesh, MeshBasicMater
 import { POSES } from './rig.js';
 import { depthIn } from './plan.js';
 import { toWorld } from './nav.js';
+import { cast } from './shape.js';
 import { Sling, reachOf } from './sling.js';
 import { clamp, ease, range, wrap } from './util.js';
 
 const { hypot, atan2, sin, cos, min, max, random, PI, abs, exp, sign } = Math;
 // 每样家具亮起来时写的字；没列到的新家具，按它能做的事给一个
 export const WORDS = { sleep: '睡一觉', hammock: '躺吊床', eat: '吃一口', drink: '喝水', wheel: '跑一跑', tunnel: '钻过去', lookout: '上去看看', hide: '躲进去', dig: '刨一刨', bath: '洗个沙浴', chew: '磨磨牙', nibble: '尝谷穗', fish: '捞豌豆', cool: '凉快凉快', cross: '过小桥', forage: '翻干花', smell: '闻闻花', lounge: '摊一会儿', bask: '晒晒太阳' };
+const SPOKES = [[1.02, 0, 0], [-0.85, 0, -0.1], [0, 0.45, 0], [0, -0.45, 0], [0.8, 0.28, 0], [0.8, -0.28, 0], [-0.55, 0.42, 0], [-0.55, -0.42, 0], [0, 0, -0.42], [0.7, 0, -0.35], [-0.5, 0, -0.4], [0.35, 0.27, -0.36], [0.35, -0.27, -0.36], [-0.35, 0.27, -0.38], [-0.35, -0.27, -0.38]]; // 身子有多长多宽：往前、往侧、往上
 const HOVER = 1, V = new Vector3(), B = new Box3();
 // 兜着肚子，屁股和脑袋两头都往下坠一点
 POSES.held = { hip: 1, pitch: [0.3, 0.14, -0.05, -0.02], yaw: [0, 0, 0, 0], head: 0.02, hands: 'ground' };
@@ -23,7 +25,7 @@ const glowMat = () => { glowBase ||= new ShaderMaterial({ uniforms: { k: { value
 export const hands = {
   // 这会儿托不托得起来；托不了就说为什么
   noLift(p) {
-    if (!p || this.editing || this.hand || !p.rig.group.visible) return '这会儿不行';
+    if (!p || this.editing || this.hand || !p.rig.group.visible) return '这会儿还托不了';
     if (p.outing) return '开小车去了，等它回来'; // 见 driver.js
     if (this.joining || p.over) return '先等新来的站稳了';
     if (p.link) return p.link.L.to === this.plan.wing ? `${this.plan.floors[this.plan.wing].talk?.pass || '正在过门'}，${this.plan.floors[this.plan.wing].talk ? '过去' : '进去'}了再抱` : '正在爬楼梯，到了再抱';
@@ -73,7 +75,7 @@ export const hands = {
     const at = (s, o) => { const [a, b, c] = this.span(0); o.x = clamp(cam.x + dir.x * s, a + 0.45 * k, b - 0.45 * k); o.z = max(cam.z + dir.z * s, c + 0.5 * k); o.y = cam.y + dir.y * s; const low = this.under(o.x, o.z, o.y - H.reach + 0.4) + (H.item ? 0.5 : 0.8) * u + H.reach; o.y = max(o.y, low); return o; };
     // 先按胖一圈算，提前让；真要碰上了，一步都不能少
     const R = H.ring, clear = (s, m) => { const hit = (q) => this.bump(p, at(q, R), H.reach, m) || this.hid({ origin: cam, direction: dir }, q, lv); /* 楼板挡在前面就看不见它了，也往外让 */ if (!hit(s)) return s; for (let n = 0; n < 45 && hit((s -= 0.22)); n++); let a = s, b = s + 0.22; for (let n = 0; n < 4; n++) { const q = (a + b) / 2; if (hit(q)) b = q; else a = q; } return a; };
-    H.t += (clear(t, 0.5) - H.t) * (1 - exp(-dt * 7)); const gap = H.t - clear(H.t, 0.02); H.t -= gap > 0.3 ? gap * (1 - exp(-dt * 34)) : gap; const jump = (H.t0 ?? H.t) - H.t; H.t0 = H.t; at(H.t, R); if (jump > 0.06) { H.bob.x -= dir.x * jump; H.bob.z -= dir.z * jump; } // 顺着视线让开的那一下，屏幕上看不出来，别把它晃着
+    H.t += (clear(t, 0.5) - H.t) * (1 - exp(-dt * 7)); const gap = H.t - clear(H.t, 0.02); H.t -= gap > 0.3 ? gap * (1 - exp(-dt * 60)) : gap; const jump = (H.t0 ?? H.t) - H.t; H.t0 = H.t; at(H.t, R); if (jump > 0.06) { H.bob.x -= dir.x * jump; H.bob.z -= dir.z * jump; } // 顺着视线让开的那一下，屏幕上看不出来，别把它晃着
   },
   // 只看着一层的时候，就只在那层里放
   onlyFloor(l) { const v = this.view; return this.lvs > 1 && v.mode === 'floor' && v.lv !== l; },
@@ -105,7 +107,12 @@ export const hands = {
     for (let l = 0; l <= top; l++) for (const q of P.zonesOf(l, this.lvs)) if (q.solid) { const { y } = LV[l]; if (q.rect) { const [a, b, c, d] = q.rect; if (box((a + b) / 2, (c + d) / 2, 0, (b - a) / 2, (d - c) / 2, y, y + 4)) return true; } else if (q.disc && y < hi && y + 4 > lo && [-1, 0, 1].some((s) => hypot(R.x + hx * s - q.disc[0], R.z + hz * s - q.disc[1]) < q.disc[2] + r)) return true; }
     if (this.lvs > P.base) { const [a, b, c, d] = LV[P.wing].rect, y = LV[P.wing].y, x = min(b, max(a, R.x)), z = min(d, max(c, R.z)); if (hypot(R.x - x, R.z - z) < r && y0 < y + P.ceiling(P.wing, x, z, this.lvs) + 0.3) return true; } // 侧屋有顶，从外头绕，不从玻璃里穿
     if (R.z < LV[top].front + 0.55 + r) for (let l = top; l >= 0; l--) if (R.y > LV[l].y) return R.y + 0.12 + m * 0.3 > LV[l].y + P.ceiling(l, R.x, R.z - r, this.lvs) && R.y < LV[l].y + 9;
-    return false;
+    return this.grazes(R, y0, k, sin(p.h), cos(p.h), m);
+  },
+  // 坡道、柱子、楼梯扶手这些没有写成方块的：从身子正中往前后左右、往木圈那儿看过去，真的有面挡着才算
+  grazes(R, y0, k, s, c, m) {
+    const S = this.shell(), y = y0 + 0.55 * k, e = 0.25 * m; for (const [f, l, u] of SPOKES) { const a = f * k + sign(f) * e, b = l * k + sign(l) * e; if (cast(S, R.x, y, R.z, s * a + c * b, u * k + sign(u) * e, c * a - s * b)) return true; }
+    return !!cast(S, R.x, y, R.z, 0, R.y + 0.1 - y, 0);
   },
 
   // —— 放哪儿 ——
@@ -190,7 +197,7 @@ export const handled = {
       a.sniff = kick > 0 ? 1 : 0.5; a.fold = 0.42 * need * (kick > 0 ? 1 : 0.5); rig.lookYaw += (0.02 * need + 0.006) * sin(t0 * 2.3) * dt * 60 * 0.4;
       this.shutTo = sleepy ? 0.86 : calm > 0.6 && !H.item ? 0.3 + 0.25 * smooth(1.5, 4, t0) * (0.6 + 0.4 * sin(t0 * 0.7)) : 0; if (calm > 0.6 && !sleepy && t0 > 3 && t0 % 5.5 < 1) { a.boggle = true; this.shutTo = 0.1; }
       this.lookAt = H.item ? { x: H.item.x, y: home.yOf(H.item.lv) + 0.5, z: H.item.z } : kick > 0 ? null : t0 % 7 < 3.2 ? home.eye() : null;
-      this.status = H.item ? (sleepy ? '迷迷糊糊地被你托着' : '伸着鼻子闻那边') : sleepy ? '睡眼惺忪地被你托着' : need > 0.6 ? '有点认生，在布兜里扭来扭去' : calm > 0.6 ? '趴在布兜里，脚丫都垂下来了' : '被你托着，四处张望';
+      this.status = H.item ? (sleepy ? '迷迷糊糊地被你托着' : '伸着鼻子闻那边') : sleepy ? '还没睡醒，就被你托着了' : need > 0.6 ? '有点认生，在布兜里扭来扭去' : calm > 0.6 ? '趴在布兜里，脚丫都垂下来了' : '被你托着，四处张望';
     };
     try {
       rig.setPose(calm < 0.34 && !sleepy ? 'heldShy' : 'held', 7); this.say('rustle', 0.35); this.twitch = 0.4;
@@ -205,7 +212,7 @@ export const handled = {
       while (!H.drop) {
         const dt = yield; home.aloftAt(H, dt); if (this.lv !== H.lv) this.lv = H.lv;
         mood(dt); if (kick > 0.05 && !home.still) { b.vx += cos(this.h) * sin(t0 * 17) * hang.kick * 9 * dt; b.vz -= sin(this.h) * sin(t0 * 17) * hang.kick * 9 * dt; }
-        swing(dt); const az = home.cam?.az ?? 0, g = [az + 0.85, az - 0.85].sort((p, q) => abs(wrap(p - this.h)) - abs(wrap(q - this.h)))[0]; turnTo(g + 0.09 * sin(t0 * 0.8), dt, 2.4); H.spot = home.spotFor(H);
+        const near = !home.flat && hypot(b.x - R.x, b.z - R.z) > 0.04 && home.grazes(V.set(b.x, R.y, b.z), R.y - H.reach, k, sin(this.h), cos(this.h), 0.2); H.tight = (H.tight || 0) + ((near ? 1 : 0) - (H.tight || 0)) * (1 - exp(-dt * (near ? 22 : 4))); swing(dt, 1 - 0.85 * H.tight); /* 旁边就是坡道、柱子，晃得小一点，别荡进去 */ const az = home.cam?.az ?? 0, g = [az + 0.85, az - 0.85].sort((p, q) => abs(wrap(p - this.h)) - abs(wrap(q - this.h)))[0]; turnTo(g + 0.09 * sin(t0 * 0.8), dt, 2.4); H.spot = home.spotFor(H);
       }
       // 放下：直着飘到落脚的地方上头。底下有家具、有栏杆就提前抬高，过了再放；太高抬不过去的（跑轮），绕着走
       const s = (H.spot = home.spotFor(H)); H.lv = this.lv = s.lv; const Y = this.y0, h1 = s.h, yh = R.y - H.reach, over = Y + HOVER * u, rx = R.x, ry = R.y, rz = R.z; kick = 0; hang.kick = 0; this.lookAt = null; this.shutTo = sleepy ? 0.7 : undefined; a.fold = 0; this.bendTo = 0;

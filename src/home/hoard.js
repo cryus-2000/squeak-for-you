@@ -317,8 +317,8 @@ export const hoarder = {
   // 头还低着，先把那一粒拨到爪子里，再坐起来
   *scoop(from) { const lift = this.lifted(from); yield* this.wait(0.26, lift); this.action.mouth = null; this.reachOut = false; this.backing = true; }, // backing：身子还挨着粮堆，坐起来的时候别被它一下弹开
   // 刚拿起来的那一粒，从原来躺的地方起，跟着爪子到嘴边
-  lifted(from) {
-    const m = this.prop, T = 0.24; if (!from || !m) return () => {}; const p0 = m.position.clone(), q0 = m.quaternion.clone(), v = new Vector3(), q = new Quaternion(); m.parent.updateWorldMatrix(true, false); const go = (t) => { const e = ease(min(1, t / T)); if (e < 1) { m.position.copy(m.parent.worldToLocal(v.copy(from))).lerp(p0, e); if (from.q) m.quaternion.copy(m.parent.getWorldQuaternion(q).invert().multiply(from.q)).slerp(q0, e); } else if (t < T + 0.1) { m.position.copy(p0); m.quaternion.copy(q0); } }; go(0); return go;
+  lifted(from, T = 0.24) {
+    const m = this.prop; if (!from || !m) return () => {}; const p0 = m.position.clone(), q0 = m.quaternion.clone(), v = new Vector3(), q = new Quaternion(); m.parent.updateWorldMatrix(true, false); const go = (t) => { const e = ease(min(1, t / T)); if (e < 1) { m.position.copy(m.parent.worldToLocal(v.copy(from))).lerp(p0, e); if (from.q) m.quaternion.copy(m.parent.getWorldQuaternion(q).invert().multiply(from.q)).slerp(q0, e); } else if (t < T + 0.1) { m.position.copy(p0); m.quaternion.copy(q0); } }; go(0); return go;
   },
   // 鼓着脸回家，吐出来码好
   *stash() {

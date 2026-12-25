@@ -15,17 +15,17 @@ export const FLOOR_GOAL = [null, { rats: 6, patted: 5, done: 3 }, { rats: 9, clo
 const CN = ['', '一', '两', '三'];
 // 侧屋（plan.wing.goal）：楼都搭好了才轮到它。done 从这时候往后数，close 跟别的一样
 export const GOAL_SAY = {
-  more: '再跟它们做完 {n} 件小事',
-  first: '再凑齐{n}样，我们就能{t}了。',
-  title: ['', '加盖二楼', '加盖三楼'], rats: '窝里住进 {n} 只大鼠', patted: '摸过 {n} 只大鼠', close: '有 {n} 只大鼠跟你熟了', done: '跟它们做完 {n} 件小事',
+  more: '再陪它们做 {n} 件小事',
+  first: '还差{n}样，就能{t}啦。',
+  title: ['', '加盖二楼', '加盖三楼'], rats: '窝里住进 {n} 只大鼠', patted: '摸过 {n} 只大鼠', close: '有 {n} 只大鼠跟你熟了', done: '陪它们做 {n} 件小事',
   gets: ['', '楼上会挂张吊床，放个圆窝。', '三楼铺绿格子布，角上放只纸箱。'], left: '还差{n}样', full: '都齐了',
-  go: '开工', wait: '不着急，多陪陪它们就能凑齐。', ready: '木料都备齐了，随时可以开工。', building: '木料到啦，我们要盖新楼了！手上空下来就搭。', shut: '楼梯口被挡住了，去“布置”里挪开一点就能搭。',
+  go: '开工', wait: '', ready: '木料都备齐啦，可以给它们搭起来了哦。', building: '木料到啦，我们要盖新楼了！手上空下来就搭。', shut: '楼梯口被挡住了，去“布置”里挪开一点就能搭。',
   notice: '木料都备齐啦，可以{t}了。', tall: '三层都搭好了。想换个房子住，就去“布置”里挑一座。', look: '看看还差什么',
 };
 // 每一样怎么凑：写在那一样底下。verb 是带着去的那一下
 export const HOW = {
-  knock: ['门口的小纸箱在动，打开看看。', '打开'], rat: ['摸摸、添粮、一起玩，下一位就会早点来。', '去摸摸'], hamster: ['下一位是小仓鼠，再往后是大鼠。摸摸、添粮，它们就会早点来。', '去摸摸'],
-  patted: ['还没摸过{list}呢。', '去摸摸'], close: ['先多摸摸{a}，它就快跟你熟了。', '去摸摸'], done: ['下面这几件，做哪件都算。', '看看'],
+  knock: ['门口的小纸箱在动，打开看看。', '打开'], rat: ['还有一只在来的路上，再等等它哦。', '去摸摸'], hamster: ['下一只来的是小仓鼠哦，再等等它。', '去摸摸'],
+  patted: ['还没摸过{list}呢。', '去摸摸'], close: ['{a}快跟你熟了，再多摸摸它吧。', '去摸摸'], done: ['我们先去{t}吧。', '看看'], see: ['坐下来陪它们待一会儿吧。', '看看'],
 };
 // 左上那枚写什么：有瓜子收就写几颗；能开工了、正凑着哪一层，就写那一层；都没有，就是今天做了几件
 export function headline(a, g) {
@@ -55,18 +55,18 @@ export const SIGN_SAY = {
   stomp: '看{a}踩上去跺两脚', summit: '看{a}找个最高的地方待着', pouch: '看{a}装满腮帮子拍拍脸', inspect: '看{a}去查一遍存粮', sprint: '看{a}在跑轮上猛跑一阵', sandroll: '看{a}在沙盆里打滚', tunnel: '看{a}刨着刨着钻进洞里', slowcall: '叫{a}两声，看它抬不抬头',
 };
 const NAPS = ['snooze']; // 睡着了才做得出来的那一样
-export const DID = { line: '“{t}”，做到了。', by: '这回是{a}。', among: '{a}也在里头。', care: { food: '{a}有得吃了。', water: '{a}有干净水喝了。', clean: '{a}踩着干爽了。' }, all: '大鼠们', print: '再陪{a}做 {n} 件，就能印个小脚印啦。', asleep: '它睡着了，醒了接着算', rest: '都做完啦，歇会儿', full: '今天跟{a}做满三件了，明天接着算。', again: '再来一件', next: '歇一歇，下一件马上就来。', later: '先做完上面头两件，这儿就有新的。' };
+export const DID = { line: '“{t}”，做到了。', by: '这回是{a}。', among: '{a}也在里头。', care: { food: '{a}有得吃了。', water: '{a}有干净水喝了。', clean: '{a}踩着干爽了。' }, all: '大鼠们', print: '再陪{a}做 {n} 件，就能印个小脚印啦。', asleep: '它睡着了，等它醒了再来吧', rest: '都做完啦，辛苦你啦', full: '{a}今天玩累啦，明天再陪它吧。', again: '再来一件', next: '歇一会儿，看看它们在忙什么。', later: '上面的先做两件，这里就会有新的哦。' };
 
 // —— 小脚印 ——  软陶按一个爪印，系根它颜色的带子。need 陪它做过几件；cost 瓜子
 export const PRINTS = [{ need: 3, cost: 0 }, { need: 10, cost: 30 }, { need: 22, cost: 60 }];
 export const PRINT_SAY = {
-  title: '小脚印', none: '跟同一只做满三件小事，就能给它印一枚。', name: '{a}的小脚印', notice: '给{a}印了一枚小脚印，挂到木架底下啦。', kept: '给{a}印了一枚小脚印，收在“今天的小事”里了。', did: ['拿软陶按了一下{a}的前爪，印子浅浅的，我们等它晾干再挂起来。', '给{a}的小脚印绕了一圈麻绳，拿着不硌手了。', '{a}的小脚印边上压了几朵干花，有点歪，我们都觉得好看。'],
+  title: '小脚印', none: '多陪陪同一只，能拿到它的小脚印哦。', name: '{a}的小脚印', notice: '给{a}印了一枚小脚印，挂到木架底下啦。', kept: '给{a}印了一枚小脚印，收在“今天的小事”里了。', did: ['拿软陶按了一下{a}的前爪，印子浅浅的，我们等它晾干再挂起来。', '给{a}的小脚印绕了一圈麻绳，拿着不硌手了。', '{a}的小脚印边上压了几朵干花，有点歪，我们都觉得好看。'],
   dry: '软陶上按了一下{a}的前爪，印子浅浅的，晾干就收好。', // 没有架子挂的房子里这么写
-  make: ['', '绕一圈麻绳', '压几朵干花'], more: '再陪它做 {n} 件', enough: '今天够三件了，明天接着算', full: '都做好了', short: '还差 {n} 颗瓜子', done: ['', '绕好啦。', '压好了，花一朵都没碎。'],
+  make: ['', '绕一圈麻绳', '压几朵干花'], more: '再陪它做 {n} 件', enough: '今天陪了它好久，明天再来吧', full: '都做好了', short: '还差 {n} 颗瓜子', done: ['', '绕好啦。', '压好了，花一朵都没碎。'],
 };
 export const NEWS = { one: '{x}可以换上啦，在“布置”里，不花瓜子。', styles: '有新花色可以换了：{x}。去“布置”里挑，不花瓜子。', furniture: '{home}能添新家具了：{x}。', also: '另外{home}有 {n} 样新家具能买了。', each: '另外{home}各有 {n} 样新家具能买了。', scene: '{x}可以换上了，抱过来点“换个景”，不花瓜子。', scenes: '抱过来也有新样子了，点“换个景”看看。', bedding: '有新垫料可以买了：{x}。' };
 // 好一会儿没动静、你又一直陪着的时候，说一句就快到了的那件
-export const NEAR = { goal: '离{t}只差一样了：{x}。', bond: '{a}跟你又熟了些。{next}。', more: '这会儿正好可以{t}。' };
+export const NEAR = { goal: '就差一样啦：{x}，然后就能{t}。', bond: '{a}跟你又熟了些。{next}。', more: '这会儿正好可以{t}。' };
 const HUSHED = 150e3, NEARS = 6; // 静了多久才说；一天最多几句
 const REST = 90e3, STALE = 120, HELD = 3; // 做完歇多久再说下一件；等着看的最多挂多少秒；一只鼠一天算几件
 
@@ -95,7 +95,7 @@ export function createGoals(w) {
     if (key === 'rats') { const q = next(); return q?.ready ? out(HOW.knock, 'parcel') : out(q && !isRat(q.i) ? HOW.hamster : HOW.rat, 'pet'); }
     if (key === 'patted') { const L = rats().filter((i) => !((s.pats >> i) & 1)), names = L.slice(0, 2).map(name).join('、') + (L.length > 2 ? '它们' : ''); return out([HOW.patted[0].replace('{list}', names), HOW.patted[1]], 'pet', L[0]); }
     if (key === 'close') { const i = rats().filter((k) => level(k) < 1).sort((a, b) => s.pets[b].xp - s.pets[a].xp)[0]; return out([fill(HOW.close[0], i), HOW.close[1]], 'pet', i); }
-    return out(agenda().now ? HOW.done : [DID.next, HOW.done[1]], 'tasks');
+    const t = agenda().now?.text; return out(!t ? [DID.next, HOW.done[1]] : /^[看等]/.test(t) ? HOW.see : [HOW.done[0].replace('{t}', t), HOW.done[1]], 'tasks'); // 说得出是哪一件，就说那一件
   }
   function goal() {
     if (!wooden() || s.floors.seen >= FLOOR_GOAL.length) return annex(); const F = floors(), building = F.due, lv = building ? F.seen : built(), c = FLOOR_GOAL[lv]; if (!c) return null;
