@@ -29,8 +29,8 @@ export const FLOOR = { food: 0.02, water: 0.1, clean: 0.15 };
 const BITE = 0.04;
 
 export { STEPS };
-// 每只鼠每天每种来源，前面涨得快，过了 cap 就慢下来，但一直有
-const CAPS = { stroke: 12, feed: 7, play: 5, care: 2, carry: 3 }; // carry：托去家具那儿，一天头几回算得多
+// 每只鼠每天每种来源，前面涨得快，过了 cap 就慢下来，但一直有。摸不收：摸多久就长多少，一格比一格长一点（大约半分钟、两分半、四分钟、五分钟、七分钟），不会越摸越慢
+const CAPS = { feed: 7, play: 5, care: 2, carry: 3 }; // carry：托去家具那儿，一天头几回算得多
 // 原来伸手进窝攒的那份，分给了摸和喂
 const MORE = { stroke: 1.25, feed: 1.3 };
 const curve = (u, cap) => 0.92 * cap * (1 - exp(-u / cap)) + 0.08 * u;
@@ -312,7 +312,7 @@ export function createSim({ save, now = () => Date.now(), random = Math.random, 
     if (!come(i) || !(raw > 0)) return;
     raw *= MORE[from] || 1;
     const p = s.pets[i], before = level(i), u = p.used[from] || 0, cap = CAPS[from];
-    p.xp += curve(u + raw, cap) - curve(u, cap); p.used[from] = min(1e5, u + raw);
+    p.xp += cap ? curve(u + raw, cap) - curve(u, cap) : raw; p.used[from] = min(1e5, u + raw);
     for (let l = before + 1; l <= level(i); l++) { onNotice(LEVELS[l].replace('{a}', name(i)), null, l === 5 ? i : null, { kind: 'bond', pet: i }); onLevel(i, l); if (l > 1) write({ id: `lv:${l}`, text: LEVELS[l].replace('{a}', name(i)), pets: [i] }, true); }
   }
   function count(i, what, n = 1) {

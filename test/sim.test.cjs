@@ -196,8 +196,9 @@ const tests = {
     // 家具半路收走，换一件做得到的
     const w = make(V1); w.sim.state.daily.tasks[2] = { kind: 'hammock', home: 'rats', pet: null, have: 0, taken: false }; w.sim.setLayout('rats', [{ key: 'bowl', x: 1, z: 1, r: 0 }, { key: 'bottle', x: 3, z: 1, r: 0 }]); assert.notEqual(w.sim.today()[2].kind, 'hammock');
   },
-  '亲密度：当天递减但不归零，跨天恢复'() {
-    const w = make({}); const gain = () => { const a = w.sim.state.pets[5].xp; for (let i = 0; i < 12; i++) w.sim.stroke(5, 5); return w.sim.state.pets[5].xp - a; };
+  '亲密度：摸多久长多少，越摸越慢的事不会有；喂零食当天递减但不归零，跨天恢复'() {
+    const p = make({}).sim, mins = []; for (let sec = 5; mins.length < 5; sec += 5) { p.stroke(5, 5); while (p.bond(5).level > mins.length) mins.push(sec / 60); } assert(mins[0] < 1 && mins[4] < 20, mins.join()); for (let i = 1; i < 5; i++) assert(mins[i] - mins[i - 1] < 8, mins.join());
+    const w = make({}); const gain = () => { const a = w.sim.state.pets[5].xp; for (let i = 0; i < 4; i++) w.sim.event('treat', { pet: 5, food: 'seed' }); return w.sim.state.pets[5].xp - a; };
     const a = gain(), b = gain(); for (let i = 0; i < 20; i++) gain(); const z = gain(); assert(a > b && b > z && z > 0); w.t += DAY; assert(Math.abs(gain() - a) < 1e-6);
     assert.equal(copy.TITLES.length, 6); assert.equal(STEPS.length, 6);
     const v = make({}); v.sim.state.pets[0].xp = 1e6; assert.deepEqual([v.sim.bond(0).level, v.sim.bond(0).progress], [5, 1]); assert.equal(v.sim.bond(99), null);

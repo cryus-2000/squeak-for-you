@@ -899,14 +899,15 @@ html, body {
 #loft .kinds .left svg { width:19px; height:19px; }
 #loft .stall .hint { margin:0; padding:2px 9px 5px; font-size:13px; color:var(--muted); }
 #loft .wares { display:flex; gap:6px; overflow:auto hidden; scrollbar-width:none; padding:1px 1px 2px; pointer-events:auto; }
-#loft .ware { position:relative; flex:0 0 84px; height:102px; flex-direction:column; justify-content:flex-end; padding:4px 3px 6px; border-radius:15px; border:1px solid #edddc8; background:#fffdf5; --icon:52px; }
-#loft .ware.wide { flex-basis:104px; }
+/* 卡片多宽用 width 写，别用 flex-basis：苹果的浏览器算一组有多宽时不认 flex-basis，只按字数算，后一组就压到前一组上头来，底下的点不到 */
+#loft .ware { position:relative; flex:none; width:84px; height:102px; flex-direction:column; justify-content:flex-end; padding:4px 3px 6px; border-radius:15px; border:1px solid #edddc8; background:#fffdf5; --icon:52px; }
+#loft .ware.wide { width:104px; }
 #loft .ware b { font-size:13px; font-weight:600; line-height:1.35; }
 #loft .ware small { font-size:12px; line-height:1.3; color:var(--muted); }
 #loft .ware[aria-pressed=true] { background:#fff0da; color:inherit; border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
 #loft .ware[aria-disabled=true] .thumb { opacity:.45; }
-#loft.wide .ware { flex-basis:104px; height:116px; --icon:64px; }
-#loft.wide .ware.wide { flex-basis:148px; }
+#loft.wide .ware { width:104px; height:116px; --icon:64px; }
+#loft.wide .ware.wide { width:148px; }
 /* 【共用】动、焦点 */
 #loft .nudge { box-shadow:0 0 0 3px #d98a5c,var(--shadow); }
 #loft .glow { animation:glow .9s ease-out; }
@@ -1027,7 +1028,7 @@ html, body {
 #loft.editing .wares { gap:0; overscroll-behavior:contain; }
 #loft.editing .wares.more { -webkit-mask-image:linear-gradient(270deg,transparent,#000 26px); mask-image:linear-gradient(270deg,transparent,#000 26px); }
 #loft .lot { display:flex; flex:none; gap:6px; padding-right:6px; }
-#loft .lot h3 { position:sticky; left:-1px; z-index:1; flex:none; margin:0; padding:0 3px 0 4px; display:grid; place-items:center; writing-mode:vertical-rl; font:700 16px/1.25 var(--hand); letter-spacing:.16em; color:var(--main); background:var(--tray); }
+#loft .lot h3 { flex:none; margin:0; padding:0 3px 0 4px; display:grid; place-items:center; writing-mode:vertical-rl; font:700 16px/1.25 var(--hand); letter-spacing:.16em; color:var(--main); }
 #loft.editing .ware { touch-action:pan-x; padding-inline:2px; }
 #loft.editing .ware .thumb, #loft.editing .ware .art { flex:none; width:var(--icon); height:var(--icon); margin:auto; }
 #loft.editing .ware.wide .art { width:78px; height:58px; }
@@ -1050,7 +1051,7 @@ html, body {
 #loft.low.editing .hint { position:fixed; left:var(--l); bottom:var(--b); max-width:calc(100vw - var(--l) - var(--r) - 416px); min-height:44px; padding:5px 15px; border-radius:18px; background:var(--milk); border:1px solid var(--rim); box-shadow:var(--shadow); color:var(--ink); }
 #loft.low.editing .wares { position:relative; flex:1; min-height:0; display:grid; grid-template-columns:1fr 1fr; grid-auto-rows:min-content; align-content:start; gap:6px; margin-top:3px; overflow:hidden auto; -webkit-mask-image:none; mask-image:none; }
 #loft.low.editing .lot { display:contents; }
-#loft.low.editing .lot h3 { grid-column:1/3; position:static; display:block; writing-mode:horizontal-tb; }
+#loft.low.editing .lot h3 { grid-column:1/3; display:block; writing-mode:horizontal-tb; }
 #loft.low.editing .ware { width:auto; touch-action:pan-y; }
 @media (max-width:379px) { #loft.home.tall.five:not(.editing) .chip b { display:none; } #loft.home.tall.five:not(.editing) .chip { padding:0 5px; } }
 @media (max-width:440px) { #loft.home.tall.six:not(.editing) .chip b { display:none; } #loft.home.tall.six:not(.editing) .chip { padding:0 5px; } #loft.home.tall.six:not(.editing) #floors button { padding:0 3px; } }
@@ -1126,7 +1127,7 @@ html, body {
 #loft .line3 .tile small { line-height:1.1; }
 #loft .yet { opacity:.55; }
 #loft.close.low .cloth.romp { width:max-content; }
-#loft.low .line3 .tile { flex:0 0 54px; }
+#loft.low .line3 .tile { flex:none; width:54px; }
 #loft.close.wide { --row:66px; }
 #loft.wide .line3 h3 { width:52px; font-size:19px; }
 #loft.wide .line3 .tile { flex-basis:calc((100% - 52px)/var(--n)); }

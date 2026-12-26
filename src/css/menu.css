@@ -1,7 +1,7 @@
 /* —— 开始界面：标题写在窝上头，窝前拉一根细麻绳，去哪儿的纸签挂在绳上 —— 行为在 ui/menu.js，摆哪儿的底子在 style.css 的“开始界面” */
-/* 窝还没画出来的时候是一张空纸，标题是铅笔印；窝亮出来，字再描上去 */
-#gate::before { content:""; position:fixed; inset:0; z-index:-1; background:#f0dcbf; transition:opacity .6s ease-out; }
-:root[data-night] #gate::before { background:#3a2114; }
+/* 窝还没画出来的时候是一张空纸（颜色跟 road.css 里那幅画的天一样），标题是铅笔印；窝亮出来，字再描上去 */
+#gate::before { content:""; position:fixed; inset:0; z-index:-1; background:#fbe9c9; transition:opacity .6s ease-out; }
+:root[data-night] #gate::before { background:#34314f; }
 #gate.ready::before, #gate.gone::before { opacity:0; }
 #gate h1 g { opacity:.3; }
 #gate h1.dry g { opacity:1; } /* 马上换过去：描好的那层一撤，底下的要已经是实的，不然字会闪一下 */
@@ -80,7 +80,7 @@
 /* 平板竖着：纸签和按钮别拉满一整行 */
 @media (min-width:600px) and (max-width:855px) and (min-height:550px) {
   #gate .go { justify-content:center; gap:14px 10px; }
-  #loft #enter { flex:0 1 380px; height:64px; font-size:22px; }
+  #loft #enter { flex:0 1 auto; width:380px; height:64px; font-size:22px; }
   #loft #gate .slip { flex:none; width:104px; max-width:none; height:112px; padding-top:20px; padding-bottom:10px; font-size:16px; }
   #loft #gate .slips { gap:12px; }
   #gate .slip .pic { height:46px; } #gate .slip .pic :is(img,svg) { width:44px; height:44px; } #gate .slip .portrait svg { width:52px; height:52px; }

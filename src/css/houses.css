@@ -1,5 +1,5 @@
 /* 房子：货架“房子”那一类的卡片，先看一眼、搬过去的时候界面怎么摆（ui/houses.js） */
-#loft.editing .ware.home { flex-basis:114px; padding:3px 3px 5px; justify-content:space-between; }
+#loft.editing .ware.home { width:114px; padding:3px 3px 5px; justify-content:space-between; }
 #loft.editing .ware.home .shot { display:block; flex:1; width:100%; min-height:0; border-radius:12px; object-fit:cover; pointer-events:none; }
-#loft.wide.editing .ware.home { flex-basis:168px; height:140px; padding:4px 4px 6px; }
+#loft.wide.editing .ware.home { width:168px; height:140px; padding:4px 4px 6px; }
 #loft.low.editing .ware.home { height:96px; }
